@@ -25,6 +25,11 @@ function renderPlan(){
  document.querySelector('.subscription-price').hidden=!amount;
  $('billingConsentText').textContent=copy('consent',values);
  $('billingSubscribe').textContent=copy('checkout',values);
+ const promo=!existing&&window.asafBillingPromotion?.planId===plan.id?window.asafBillingPromotion:null;
+ if(promo?.duration==='first_month'){
+  const terms=document.documentElement.lang.startsWith('he')?`$${amount} בחודש הראשון בלבד, ואז $${usdPriceText(promo.regularPrice)} לחודש עד ביטול המנוי.`:`$${amount} for the first month only, then $${usdPriceText(promo.regularPrice)}/month until cancellation.`;
+  $('billingPlanDetails').textContent=terms;$('billingConsentText').textContent=(document.documentElement.lang.startsWith('he')?'אני מאשר/ת חיוב מתחדש: ':'I agree to recurring billing: ')+terms;
+ }
  const baseBalance=state?.credits?.baseRemaining??state?.credits?.remaining,baseLimit=state?.credits?.baseLimit??state?.credits?.limit;
  $('billingCredits').textContent=state?.ownerUnlimited?ownerCreditCopy(document.documentElement.lang,'unlimited'):state?.credits?copy(state.credits.planId==='trial'?'trialBalance':'balance',{remaining:baseBalance,limit:baseLimit,date:date(state.credits.resetsAt)}):'';
  if(state?.credits?.bonusRemaining>0)$('billingCredits').textContent+=' · '+ownerCreditCopy(document.documentElement.lang,'balance',state.credits.bonusRemaining);

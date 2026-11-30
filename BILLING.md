@@ -42,3 +42,25 @@ Owner approved creating ASAF Pro Live and storing its credentials in Netlify pro
 - 574 automated tests passed, including billing, webhook signature handling, authorization, idempotency and admin trial extensions. An actual customer checkout, bank/card charge and real delivery of payment/refund events have NOT been performed; do not describe those journeys as verified.
 
 Administrators can open `/subscription.html`, look up an already registered email, and add 1–365 trial days. Grants are audited and idempotent. Active or unresolved recurring billing must be cancelled/resolved first. Existing paid access is preserved.
+## Owner discount codes
+
+The owner can create and manage coupons at `/subscription.html#promotionAdmin`.
+The default form suggests `ASAF10`, 10%, all four plans and a 30-day redemption
+window. Submitting the form creates one dedicated, verified PayPal plan per
+selected tier. The code is enabled per tier only after PayPal confirms the exact
+USD monthly price, with one paid introductory month, no setup charge, quantity pricing or tax surcharge.
+10% gives $19.80 / $27.00 / $41.40 / $130.50 for the first month only,
+then $22 / $30 / $46 / $145 monthly.
+
+Discounts apply only to the first month; regular monthly pricing follows. This is explicit in owner and
+buyer checkout copy. Start/end dates and disabling apply to new redemptions.
+Existing subscribers retain their recorded price. Coupon terms are immutable:
+create a different code for different prices or dates. There is one code per
+checkout and discounts do not stack. Legacy environment-configured codes remain
+supported.
+
+Management requires the authenticated `ASAF_CHAT_OWNER_MEMBER_ID`, also present
+in the administrator list. Prices and PayPal plan IDs are server-owned. Managed
+codes live in the existing persistent store. An interrupted sync remains disabled
+and can be resumed from its saved row using the same durable PayPal request ID.
+Creating a coupon does not create a customer subscription or charge anyone.

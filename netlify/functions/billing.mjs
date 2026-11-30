@@ -1,5 +1,5 @@
 import {isChatOwner} from '../../server/owner-chat.mjs';
-import {resolvePromotion,publicPromotion} from '../../server/promotions.mjs';
+import {resolveStoredPromotion,publicPromotion} from '../../server/promotions.mjs';
 import {NEW_TRIAL_CREDITS,PLANS,creditsEnabled,consentFor,creditCheckoutReady,CHECKOUT_PRICE_VERSION} from '../../server/plans.mjs';
 import {creditStatus} from '../../server/credits.mjs';
 import {currentUser} from '../../server/auth-core.mjs';
@@ -37,7 +37,7 @@ export function createBillingHandler({env=process.env,run=command,now=()=>Date.n
    let promotion=null;
    if(['subscribe','promo-quote'].includes(body.action)){
     if(creditsEnabled(env)&&!creditCheckoutReady(env))return reply({error:'המסלולים החדשים בהכנה. רכישה תיפתח לאחר בדיקת התשלום ומכסות השימוש.'},403);
-    try{promotion=resolvePromotion(body.promoCode,body.planId,{env,now:now()});}catch{return reply({error:'הקוד אינו זמין למסלול הזה. המחיר לא השתנה.',code:'promo_unavailable'},422);}
+    try{promotion=await resolveStoredPromotion(body.promoCode,body.planId,{env,run,now:now()});}catch{return reply({error:'הקוד אינו זמין למסלול הזה. המחיר לא השתנה.',code:'promo_unavailable'},422);}
     if(body.action==='promo-quote')return promotion?reply({promotion:publicPromotion(promotion)}):reply({error:'יש להזין קוד הטבה.'},422);
    }
    if(body.action==='subscribe'){

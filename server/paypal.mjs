@@ -36,3 +36,11 @@ export async function verifyWebhook(request,event,api,env=process.env){
  const result=await api('/v1/notifications/verify-webhook-signature',{method:'POST',body});
  return result.verification_status==='SUCCESS';
 }
+
+// A paid introductory month is represented by one finite TRIAL cycle in PayPal.
+export function validatePromotionPlan(plan,id,promotion){
+ if(promotion?.duration!=='first_month')return validatePlan(plan,id,promotion.monthlyPrice);
+ const cycles=plan?.billing_cycles,first=cycles?.[0],regular=cycles?.[1];
+ if(cycles?.length!==2||first.tenure_type!=='TRIAL'||first.sequence!==1||first.total_cycles!==1||first.frequency?.interval_unit!=='MONTH'||first.frequency.interval_count!==1||first.pricing_scheme?.fixed_price?.currency_code!=='USD'||usdCents(first.pricing_scheme.fixed_price.value)!==usdCents(promotion.monthlyPrice)||regular.sequence!==2||!(promotion.monthlyPrice>0&&promotion.monthlyPrice<promotion.regularPrice))throw Error('Invalid introductory month');
+ validatePlan({...plan,billing_cycles:[regular]},id,promotion.regularPrice);
+}
