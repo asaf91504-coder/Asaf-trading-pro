@@ -3,7 +3,7 @@ import {NEW_TRIAL_CREDITS,creditsEnabled,planFor,planEnv,LEGACY_PLAN_PRICES,CHEC
 import {randomUUID} from 'node:crypto';
 import {command,storageKey} from './storage.mjs';
 import {digest,publicAuthConfigured} from './auth-core.mjs';
-import {paypalConfigured,createPayPal,validatePlan,approvalLink} from './paypal.mjs';
+import {paypalConfigured,createPayPal,validatePlan,validatePromotionPlan,approvalLink} from './paypal.mjs';
 export const DAY=86400000,TRIAL_DAYS=7,PRICE_USD=10;
 export const billingEnabled=(env=process.env)=>env.ASAF_BILLING_ENABLED==='true';
 export const billingReady=(env=process.env)=>billingEnabled(env)&&publicAuthConfigured(env)&&paypalConfigured(env);
@@ -85,10 +85,13 @@ export function subscriptionMonthlyPrice(record,env){
  if(!record?.subscriptionId)return null;
  try{return recordedTerms(record,env).monthlyPriceCents/100}catch{return null}
 }
-const sameContract=(saved,terms)=>saved?.version===terms?.version&&saved?.paypalPlanId===terms?.paypalPlanId&&saved?.monthlyPriceCents===terms?.monthlyPriceCents;
+const sameContract=(saved,terms)=>saved?.version===terms?.version&&saved?.paypalPlanId===terms?.paypalPlanId&&saved?.monthlyPriceCents===terms?.monthlyPriceCents&&saved?.firstMonthPriceCents===terms?.firstMonthPriceCents;
 const validPayment=(t,revoked,now,priceCents)=>priceCents!==null&&t.status==='COMPLETED'&&!revoked.includes(t.id)&&t.amount_with_breakdown?.gross_amount?.currency_code==='USD'&&usdCents(t.amount_with_breakdown.gross_amount.value)===priceCents&&Date.parse(t.time)<=now;
 export function paidThrough(transactions,subscription,revoked=[],now=Date.now(),price=PRICE_USD){
  const payments=transactions.filter(t=>validPayment(t,revoked,now,usdCents(price)));
+ return paymentEnd(payments,subscription);
+}
+function paymentEnd(payments,subscription){
  const latest=payments.sort((a,b)=>Date.parse(b.time)-Date.parse(a.time))[0];if(!latest)return 0;
  const time=Date.parse(latest.time),next=Date.parse(subscription.billing_info?.next_billing_time);
  return Number.isFinite(next)&&next>time&&next<=time+32*DAY?next:nextMonth(time);
@@ -105,10 +108,10 @@ export async function syncSubscription(identity,record,{env=process.env,run=comm
  const query=new URLSearchParams({start_time:new Date(now-62*DAY).toISOString(),end_time:new Date(now).toISOString()});
  const history=await api('/v1/billing/subscriptions/'+id+'/transactions?'+query);
  if(!Array.isArray(history.transactions)||Number(history.total_pages||1)>1)throw Error('Incomplete payment history');
- const valid=history.transactions.filter(t=>validPayment(t,record.revokedTransactionIds||[],now,terms.monthlyPriceCents));
+ const valid=eligibleSubscriptionPayments(history.transactions,sub,record,terms,now);
  const first=valid.length?Math.min(...valid.map(t=>Date.parse(t.time))):null;
  const anchor=record.creditAnchor??first;
- const updated={...record,...(record.planId&&anchor!==null?{creditAnchor:anchor,bonusUntil:record.bonusUntil??nextMonth(anchor)}:{}),subscriptionStatus:sub.status,paidUntil:paidThrough(history.transactions,sub,record.revokedTransactionIds,now,terms.monthlyPriceCents/100),verifiedAt:now,approvalUrl:approvalLink(sub,env)};
+ const updated={...record,...(record.planId&&anchor!==null?{creditAnchor:anchor,bonusUntil:record.bonusUntil??nextMonth(anchor)}:{}),subscriptionStatus:sub.status,paidUntil:paymentEnd(valid,sub),verifiedAt:now,approvalUrl:approvalLink(sub,env)};
  return saveBilling(identity,updated,{env,run});
 }
 export async function createSubscription(identity,record,{env=process.env,run=command,api=createPayPal({env}),now=Date.now(),origin,planId,promotion=null}={}){
@@ -117,7 +120,7 @@ export async function createSubscription(identity,record,{env=process.env,run=co
  if(chosen&&!creditCheckoutReady(env))throw Error('New checkout is not yet available');
  const paypalPlanId=promotion?.paypalPlanId||(chosen?env[planEnv(chosen.id,CHECKOUT_PRICE_VERSION)]:env.PAYPAL_PLAN_ID);
  const price=promotion?.monthlyPrice??chosen?.price??PRICE_USD;
- const contract=chosen?{version:CHECKOUT_PRICE_VERSION,paypalPlanId,monthlyPriceCents:usdCents(price)}:undefined;
+ const contract=chosen?{version:CHECKOUT_PRICE_VERSION,paypalPlanId,monthlyPriceCents:usdCents(promotion?.duration==='first_month'?promotion.regularPrice:price),...(promotion?.duration==='first_month'?{firstMonthPriceCents:usdCents(price)}:{})}:undefined;
  if(chosen&&(!contract.monthlyPriceCents||promotion&&[env.PAYPAL_PLAN_ID,...Object.keys(LEGACY_PLAN_PRICES).flatMap(id=>[env[planEnv(id)],env[planEnv(id,CHECKOUT_PRICE_VERSION)]])].includes(paypalPlanId)))throw Error('Invalid new payment terms');
  if((record.createRequestId&&!record.subscriptionId)||(record.subscriptionId&&!['CANCELLED','EXPIRED'].includes(record.subscriptionStatus))){
   if((record.promotion?.consent||null)!==(promotion?.consent||null))throw Error('Resolve existing checkout before changing promotion');
@@ -128,7 +131,7 @@ export async function createSubscription(identity,record,{env=process.env,run=co
   if(record.subscriptionStatus==='APPROVAL_PENDING'&&record.approvalUrl){
    if(chosen){
     if(!sameContract(record.priceContract,contract))throw Error('Resolve an earlier checkout before starting a new one');
-    validatePlan(await api('/v1/billing/plans/'+paypalPlanId),paypalPlanId,price);
+    promotion?validatePromotionPlan(await api('/v1/billing/plans/'+paypalPlanId),paypalPlanId,promotion):validatePlan(await api('/v1/billing/plans/'+paypalPlanId),paypalPlanId,price);
    }else if(record.planId||record.priceContract)throw Error('Resolve an earlier checkout before starting a new one');
    return {approvalUrl:record.approvalUrl};
   }
@@ -136,7 +139,7 @@ export async function createSubscription(identity,record,{env=process.env,run=co
   if(entitlement(record,now).access)throw Error('Your paid period is still active');
  }
  if(record.createRequestId&&!record.subscriptionId&&(record.planId!==chosen?.id||chosen&&!sameContract(record.priceContract,contract)))throw Error('Unresolved checkout at different terms');
- validatePlan(await api('/v1/billing/plans/'+paypalPlanId),paypalPlanId,price);
+ promotion?validatePromotionPlan(await api('/v1/billing/plans/'+paypalPlanId),paypalPlanId,promotion):validatePlan(await api('/v1/billing/plans/'+paypalPlanId),paypalPlanId,price);
  const attempt=record.createRequestId&&!record.subscriptionId?record.createRequestId:randomUUID();
  if(record.createRequestId&&!record.subscriptionId&&now-record.createStartedAt>70*3600000)throw Error('Unresolved checkout: contact support before retrying');
  record={...record,promotion,planId:chosen?.id,priceContract:contract,createRequestId:attempt,createStartedAt:record.subscriptionId?now:(record.createStartedAt||now),subscriptionId:null,subscriptionStatus:null,approvalUrl:null};
@@ -147,4 +150,13 @@ export async function createSubscription(identity,record,{env=process.env,run=co
  await run(['SET',storageKey('billing:subscription:'+sub.id,env),identity],{env});
  await saveBilling(identity,{...record,subscriptionId:sub.id,subscriptionStatus:sub.status,approvalUrl:url,revokedTransactionIds:[]},{env,run});
  return {approvalUrl:url};
+}
+
+export function eligibleSubscriptionPayments(transactions,sub,record,terms,now){
+ const revoked=record.revokedTransactionIds||[];
+ if(terms.firstMonthPriceCents===undefined)return transactions.filter(t=>validPayment(t,revoked,now,terms.monthlyPriceCents));
+ if(!Number.isSafeInteger(terms.firstMonthPriceCents)||terms.firstMonthPriceCents<=0||terms.firstMonthPriceCents>=terms.monthlyPriceCents)throw Error('Invalid introductory terms');
+ const start=Date.parse(sub.start_time),end=nextMonth(start);
+ const intro=transactions.filter(t=>validPayment(t,[],now,terms.firstMonthPriceCents)&&Date.parse(t.time)>=start&&Date.parse(t.time)<end).sort((a,b)=>Date.parse(a.time)-Date.parse(b.time))[0];
+ return transactions.filter(t=>validPayment(t,revoked,now,terms.monthlyPriceCents)||t.id===intro?.id&&validPayment(t,revoked,now,terms.firstMonthPriceCents));
 }

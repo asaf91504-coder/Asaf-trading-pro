@@ -17,7 +17,7 @@ if(host){
    const data=await response.json();if(current!==sequence)return;
    if(!response.ok)throw Error('Unavailable');
    window.asafBillingPromotion=data.promotion;
-   status.textContent=hebrew?`הקוד תקף: $${data.promotion.monthlyPrice} בכל חודש, עד ביטול המנוי. האישור הסופי ב־PayPal.`:`Code applied: $${data.promotion.monthlyPrice} every month until cancellation. Final approval is in PayPal.`;
+   status.textContent=data.promotion.duration==='first_month'?(hebrew?`הקוד תקף: $${data.promotion.monthlyPrice} בחודש הראשון בלבד, ואז $${data.promotion.regularPrice} לחודש. האישור הסופי ב־PayPal.`:`Code applied: $${data.promotion.monthlyPrice} for the first month only, then $${data.promotion.regularPrice}/month. Final approval is in PayPal.`):hebrew?`הקוד תקף: $${data.promotion.monthlyPrice} בכל חודש, עד ביטול המנוי. האישור הסופי ב־PayPal.`:`Code applied: $${data.promotion.monthlyPrice} every month until cancellation. Final approval is in PayPal.`;
    window.dispatchEvent(new Event('asaf:promotion'));
   }catch{if(current===sequence)status.textContent=hebrew?'לא ניתן להחיל את הקוד. התחבר לחשבון ובדוק שהקוד תקף למסלול שבחרת.':'Unable to apply code. Sign in and check that the code is valid for this plan.';}
  };
