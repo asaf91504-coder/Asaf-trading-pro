@@ -1,4 +1,5 @@
 import {digest} from '../server/auth-core.mjs';
+import {randomUUID} from 'node:crypto';
 export const env={CONTEXT:'production',ASAF_PUBLIC_AUTH_ENABLED:'true',ASAF_EXTERNAL_SERVICES_APPROVED:'true',ASAF_REDIS_REST_URL:'https://test.upstash.io',ASAF_REDIS_REST_TOKEN:'mock-only',ASAF_GOOGLE_AUTH_ENABLED:'true',ASAF_GOOGLE_SIGNUP_ENABLED:'true',GOOGLE_CLIENT_ID:'123-test.apps.googleusercontent.com'};
 export const origin='https://example.test',prefix='asaf:production:';
 export function fixture(){
@@ -9,6 +10,9 @@ export function fixture(){
   if(op==='SMEMBERS')return [...(sets.get(a[1])||[])];if(op==='MGET')return a.slice(1).map(k=>db.get(k)||null);
   if(op!=='EVAL')throw Error('Unknown command');
   const script=a[1],n=Number(a[2]),k=a.slice(3,3+n),v=a.slice(3+n);
+  if(script.includes('chat-request-claim')){const old=db.get(k[0]);if(old)return [0,old,db.get(k[1])||''];db.set(k[0],v[0]);return [1,v[0],'']}
+  if(script.includes('chat-request-read'))return [db.get(k[0])||'',db.get(k[1])||''];
+  if(script.includes('chat-request-finish')){if(db.get(k[0])!==v[0])return 0;db.set(k[1],v[2]);db.set(k[0],v[1]);return 1}
   if(script.includes('alert-rules-save')){if(db.get(k[1])!==v[2]||db.get(k[2])!==v[3]||JSON.parse(v[2]).expires<=Date.now())return -1;const old=db.get(k[0]);if(old?JSON.parse(old).revision!==v[0]:v[0]!=='')return 0;db.set(k[0],v[1]);const members=sets.get(k[3])||new Set();if(v[5]==='0')members.delete(v[4]);else members.add(v[4]);sets.set(k[3],members);return 1}
   if(script.includes('alert-inbox-append')){if(db.get(k[0])!==v[0]||db.get(k[1])!==v[1])return 0;const seen=JSON.parse(db.get(k[2])||'{}'),inbox=JSON.parse(db.get(k[3])||'[]');let count=0;for(const e of JSON.parse(v[2]))if(seen[e.ruleId]!==e.key){seen[e.ruleId]=e.key;inbox.unshift(e);count++}db.set(k[2],JSON.stringify(seen));db.set(k[3],JSON.stringify(inbox.slice(0,100)));return count}
   if(script.includes('google-identity-commit')){
@@ -27,7 +31,7 @@ export function fixture(){
  };
  return {db,sets,run,set online(v){online=v},set allowed(v){allowed=v}};
 }
-export const request=(path,body,cookie='',method)=>new Request(origin+'/.netlify/functions/'+path,{method:method||(body?'POST':'GET'),headers:{origin,'content-type':'application/json',cookie},...(body?{body:JSON.stringify(body)}:{})});
+export const request=(path,body,cookie='',method)=>new Request(origin+'/.netlify/functions/'+path,{method:method||(body?'POST':'GET'),headers:{origin,'content-type':'application/json',cookie},...(body?{body:JSON.stringify(path==='free-chat'?{requestId:randomUUID(),...body}:body)}:{})});
 export function seed(state,email='member@example.test',id='12345678-1234-1234-1234-123456789abc',session='d'.repeat(64)){
  const record={id,version:'v1',enabled:true,salt:'0'.repeat(32),hash:'0'.repeat(64)};
  state.db.set(prefix+'auth:user:'+digest(email),JSON.stringify(record));state.db.set(prefix+'auth:member:'+id,JSON.stringify({id,version:'v1',enabled:true}));state.db.set(prefix+'auth:index:'+id,digest(email));state.db.set(prefix+'auth:session:'+digest(session),JSON.stringify({id,version:'v1',expires:Date.now()+600000}));return {record,cookie:'asaf_session='+session};
