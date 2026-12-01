@@ -5,6 +5,7 @@ import {billingIdentity,readBilling} from './billing.mjs';
 import {WEEK,creditWindow,creditsEnabled,creditsForCost} from './plans.mjs';
 const RESERVE=`-- weekly-credit-reserve
 local n=tonumber(redis.call('GET',KEYS[1]) or '0')
+if redis.call('EXISTS',KEYS[2])==1 then return n end
 if n+tonumber(ARGV[1])>tonumber(ARGV[2]) then return -1 end
 redis.call('INCRBY',KEYS[1],ARGV[1]);if ARGV[3]=='trial' then redis.call('PERSIST',KEYS[1]) else redis.call('EXPIRE',KEYS[1],2678400) end
 redis.call('SET',KEYS[2],ARGV[1],'EX',2678400)
@@ -27,6 +28,7 @@ export function bonusCreditTotal(record){const total=record?.bonusCredits??0;if(
 const BONUS_RESERVE=`-- gifted-credit-reserve
 local n=tonumber(redis.call('GET',KEYS[1]) or '0')
 local g=tonumber(redis.call('GET',KEYS[3]) or '0')
+if redis.call('EXISTS',KEYS[2])==1 then return {n,g} end
 local cost=tonumber(ARGV[1]);local limit=tonumber(ARGV[2]);local total=tonumber(ARGV[3])
 if not n or not g or n<0 or g<0 or n~=math.floor(n) or g~=math.floor(g) then return redis.error_reply('Invalid credit usage') end
 local base=math.min(cost,math.max(0,limit-n));local gift=cost-base
@@ -67,14 +69,15 @@ export async function creditStatus(memberId,{env=process.env,run=command,now=Dat
  if(!Number.isSafeInteger(bonusUsed)||bonusUsed<0||bonusUsed>bonusTotal)throw Error('Invalid gift usage');
  return {...window,baseRemaining:Math.max(0,window.limit-used),baseLimit:window.limit,limit:window.limit+bonusTotal,used:used+bonusUsed,bonusRemaining:bonusTotal-bonusUsed,remaining:Math.max(0,window.limit-used)+bonusTotal-bonusUsed};
 }
-export async function reserveCredits(memberId,maxCostUsd,{env=process.env,run=command,now=Date.now()}={}){
+export async function reserveCredits(memberId,maxCostUsd,{env=process.env,run=command,now=Date.now(),requestId}={}){
  if(isChatOwner({id:memberId},env))return null;
  if(!creditsEnabled(env))return null;
  const identity=await billingIdentity(memberId,{env,run}),record=await readBilling(identity,{env,run});
  if(record?.paidUntil>now&&!record.planId)return null;
  const window=accountCreditWindow(record,identity,env,now);if(!window)throw Error('No credit entitlement');
  await initializeTrial(identity,window,{env,run,now});
- const cost=creditsForCost(maxCostUsd),key=storageKey(`credits:${identity}:${window.key}`,env),reservation=key+':request:'+randomUUID();
+ if(requestId!==undefined&&!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId))throw Error('Invalid credit request ID');
+ const cost=creditsForCost(maxCostUsd),key=storageKey(`credits:${identity}:${window.key}`,env),reservation=key+':request:'+(requestId?.toLowerCase()||randomUUID());
  const bonusTotal=bonusCreditTotal(record);
  if(bonusTotal){
   const bonusKey=bonusUsedKey(identity,env),counts=await run(['EVAL',BONUS_RESERVE,'3',key,reservation,bonusKey,String(cost),String(window.limit),String(bonusTotal),window.planId],{env});

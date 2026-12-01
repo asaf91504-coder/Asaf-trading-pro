@@ -1,4 +1,6 @@
 import {subscriptionAccessError} from '../subscription-access.mjs';
+import {createChatRequestTracker} from '../chat-request-client.mjs';
+import {chatRequestCopy} from '../chat-request-copy.mjs';
 import {questionAsset,sameChatAsset,stockDiscoveryIntent} from '../chat-asset-intent.mjs';
 import {resolveDiscoveryContext} from '../chat-discovery-context.mjs';
 import {chatAnswerText} from '../chat-answer-presentation.mjs';
@@ -27,6 +29,7 @@ function setup({draft='',unavailable=false,cancelDuringAuth=false}={}){
  const element=()=>({value:'',textContent:'',disabled:false,style:{},children:[],append(v){this.children.push(v)},addEventListener(type,fn){this[type]=fn},dispatchEvent(){},focus(){this.focused=true}});
  const message=element();message.value=draft;const button=element();
  const ctx={subscriptionAccessError,chatHistory:{complete(){},newConversation(){return true}},log:{scrollTop:0,scrollHeight:0},chartRevision:0,requestsChartControl:()=>false,parseChartCommand:()=>({recognized:false,actions:[]}),message,chatBusy:false,conversationEpoch:0,conversation:[],pendingImage:null,requestController:null,authState:{enabled:true,authenticated:true,checkAvailable:!unavailable},form:{querySelector:()=>button},$:id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id)},say:(role,content)=>{const el=element();el.textContent=content;bubbles.push(el);return el},document:{createElement:element},window:{confirm:()=>true},setTimeout,clearTimeout,AbortController,DOMException,Event,sessionStorage:{removeItem(){},getItem(){return ''}},freeAiAccessKey:'test',refreshAuth:async()=>{if(cancelDuringAuth)ctx.requestController.abort()},currentContext:()=>null,loaded:null,normSymbol:()=> 'AAPL',chartAttachment:()=>null,recentAIBars:()=>[],localChart:{},fetch:async(url,options)=>{calls++;payloads.push(JSON.parse(options.body));throw Error('network failed')},imageInput:null,imageStatus:null,setAiStatus(){}};
+ ctx.chatRequests=createChatRequestTracker({storage:null});ctx.chatRequestCopy=chatRequestCopy;
  ctx.resolveDiscoveryContext=resolveDiscoveryContext;ctx.questionAsset=questionAsset;ctx.sameChatAsset=sameChatAsset;ctx.stockDiscoveryIntent=stockDiscoveryIntent;ctx.chatAnswerText=chatAnswerText;ctx.isLearningQuestion=isLearningQuestion;ctx.currentUSMarketIntent=currentUSMarketIntent;ctx.languageCode=languageCode;ctx.entryStopText=entryStopText;ctx.compactEntryStopText=compactEntryStopText;ctx.withoutScenarioText=withoutScenarioText;ctx.analysisReceipts=new Map();ctx.appendScenario=()=>{};ctx.chatThrottleDisplay=chatThrottleDisplay;ctx.localizedChatReply=localizedChatReply;ctx.renderChatReply=(el,parts)=>{ctx.lastReplyParts=parts;ctx.renderChatText(el,localizedChatReply(parts,ctx.window.asafTranslate))};
  ctx.journalIntent=journalIntent;ctx.mountJournalDraft=()=>{};ctx.isChatNearBottom=isChatNearBottom;ctx.recentAIBars=recentAIBars;
  ctx.requestsChartAnalysis=requestsChartAnalysis;ctx.hasAnalysisCandles=hasAnalysisCandles;
@@ -55,12 +58,12 @@ test('a question sent during a language switch waits for the committed interface
  assert.equal(s.payloads[0].language,'es');
 });
 
-test('retry keeps its data but follows the current interface language',async()=>{
+test('retry preserves the original request ID, data and response language',async()=>{
  const s=setup();s.ctx.document.documentElement={lang:'he'};
  await s.ctx.ask('Question in English',{newsArticleId:'chosen'});
  s.ctx.document.documentElement.lang='fr';
  await s.ctx.ask('Question in English',{retryPayload:s.payloads[0]});
- assert.deepEqual(s.payloads[1],{...s.payloads[0],language:'fr'});
+ assert.deepEqual(s.payloads[1],s.payloads[0]);assert.ok(s.payloads[0].requestId);
 });
 
 test('local tool history retains Intrinio source after chart changes or data clearing',async()=>{
@@ -297,7 +300,7 @@ test('chart changes end pending bubbles, preserve history and recover only an em
   s.ctx.fetch=async(_url,options)=>{signal=options.signal;entered();return new Promise(resolve=>finish=resolve)};
   const pending=s.ctx.ask('explain the old chart');await ready;
   s.ctx.chartSymbol.value='NVDA';s.ctx.chartSymbol.input();
-  assert.equal(signal.aborted,true);assert.equal(s.ctx.chatBusy,false);assert.match(s.bubbles[1].textContent,/הבקשה נעצרה/);
+  assert.equal(signal.aborted,true);assert.equal(s.ctx.chatBusy,false);assert.match(s.bubbles[1].textContent,/בדיקת מצב|הבקשה נעצרה/);
   assert.equal(s.message.value,draft||'explain the old chart');assert.equal(s.ctx.conversation.length,1);
   finish({ok:true,json:async()=>({answer:'late answer that must be discarded'})});await pending;
   assert.equal(s.ctx.conversation.length,1);assert.doesNotMatch(s.bubbles[1].textContent,/late answer/);
@@ -470,7 +473,7 @@ test('broad market request neither carries chart data into the chat nor warns ab
  s.ctx.currentContext=()=>s.ctx.loaded.context;
  s.ctx.providerFeed={get:async()=>{throw Error('market overview must not read the selected chart provider')}};
  s.ctx.fetch=async(url,options)=>{
-  assert.deepEqual(JSON.parse(options.body),{message:question,language:'he',webSearch:false});
+  const {requestId,...payload}=JSON.parse(options.body);assert.ok(requestId);assert.deepEqual(payload,{message:question,language:'he',webSearch:false});
   return {ok:true,json:async()=>({answer:'סקירת שוק כללית',responseLanguage:'he'})};
  };
  await s.ctx.ask(question);
@@ -579,4 +582,54 @@ test('subscription denial from normal chat redirects without reopening a model r
  s.ctx.fetch=async()=>Response.json({code:'subscription_required',error:'תקופת הניסיון הסתיימה.'},{status:402});
  await s.ctx.ask('מה ההבדל בין מניה לאגח?');
  assert.deepEqual(destinations,['/subscription.html']);assert.equal(s.bubbles.at(-1).children.length,1);assert.equal(s.ctx.chatBusy,false);
+});
+
+test('resending an uncertain question checks its original status without preparing data or posting again',async()=>{
+ const s=setup();s.ctx.authState.memberId='member-one';let posts=0,gets=0,id;
+ s.ctx.fetch=async(url,options)=>{
+  if(options.method==='POST'){posts++;id=JSON.parse(options.body).requestId;throw Error('response lost')}
+  gets++;assert.ok(url.includes(encodeURIComponent(id)));assert.equal(options.cache,'no-store');return Response.json({code:'chat_request_processing',error:'Still processing',request:{id,state:'processing'}},{status:409});
+ };
+ await s.ctx.ask('Explain moving averages');
+ s.ctx.loadMarketData=()=>assert.fail('status checks cannot load a provider');
+ await s.ctx.ask('Explain moving averages');
+ assert.equal(posts,1);assert.equal(gets,1);assert.equal(s.bubbles.at(-1).children[2].textContent,'בדוק את מצב הבקשה');assert.ok(s.ctx.chatRequests.find('member-one','Explain moving averages'));
+});
+test('a saved answer is recovered after a response loss without re-executing chart actions',async()=>{
+ const s=setup();s.ctx.authState.memberId='member-one';let posts=0,gets=0,id;
+ s.ctx.fetch=async(_url,options)=>{
+  if(options.method==='POST'){posts++;id=JSON.parse(options.body).requestId;throw Error('response lost')}
+  gets++;return Response.json({answer:'Recovered answer',actions:[{type:'indicator',indicator:'MA20',enabled:true}],request:{id,state:'completed',replayed:true},credits:{charged:0,originalCharged:4}});
+ };
+ await s.ctx.ask('Explain moving averages');s.ctx.runChatActions=()=>assert.fail('a recovered answer cannot repeat local tools');
+ await s.ctx.ask('Explain moving averages');
+ assert.equal(posts,1);assert.equal(gets,1);assert.match(s.bubbles.at(-1).textContent,/Recovered answer/);assert.equal(s.ctx.chatRequests.find('member-one','Explain moving averages'),undefined);
+});
+test('a not-yet-found delivery is explicitly resent with the original ID and payload',async()=>{
+ const s=setup();s.ctx.authState.memberId='member-one';const posts=[];
+ s.ctx.fetch=async(_url,options)=>{
+  if(options.method==='POST'){posts.push(JSON.parse(options.body));if(posts.length===1)throw Error('delivery uncertain');return Response.json({answer:'Completed',request:{state:'completed'}})}
+  return Response.json({code:'chat_request_not_found',request:{state:'not_found'}},{status:404});
+ };
+ await s.ctx.ask('Explain moving averages');await s.ctx.ask('Explain moving averages');
+ s.bubbles.at(-1).children[2].click();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(posts.length,2);assert.deepEqual(posts[1],posts[0]);
+});
+test('credit confirmation and its accepted POST share one ID and retain consent for recovery',async()=>{
+ const s=setup();s.ctx.authState.memberId='member-one';const payloads=[];
+ s.ctx.fetch=async(_url,options)=>{
+  payloads.push(JSON.parse(options.body));
+  if(payloads.length===1)return Response.json({code:'credit_consent_required',maxCredits:4},{status:428});
+  throw Error('response lost after confirmation');
+ };
+ await s.ctx.ask('Explain moving averages');
+ assert.equal(payloads.length,2);assert.equal(payloads[0].requestId,payloads[1].requestId);assert.equal(payloads[1].creditConsent,4);assert.ok(s.ctx.chatRequests.find('member-one','Explain moving averages'));
+});
+test('reload recovery retains only account-scoped metadata and retrieves the answer without a POST',async()=>{
+ const values=new Map(),storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
+ const before=createChatRequestTracker({storage}),payload={message:'Explain moving averages',language:'he',bars:[{secret:'chart-data'}],history:['private-history'],image:'private-image'};
+ before.remember(payload,'member-one');assert.doesNotMatch([...values.values()].join(''),/chart-data|private-history|private-image/);
+ const s=setup();s.ctx.authState.memberId='member-one';s.ctx.chatRequests=createChatRequestTracker({storage});assert.equal(s.ctx.chatRequests.find('another-member',payload.message),undefined);
+ s.ctx.fetch=async(url,options)=>{assert.equal(options.method,undefined);assert.ok(url.includes(payload.requestId));return Response.json({answer:'Recovered after reload',request:{state:'completed',replayed:true}})};
+ await s.ctx.ask(payload.message);assert.match(s.bubbles.at(-1).textContent,/Recovered after reload/);assert.equal(s.ctx.chatRequests.list('member-one').length,0);
 });

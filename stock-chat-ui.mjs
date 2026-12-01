@@ -1,4 +1,6 @@
 import {subscriptionAccessError} from './subscription-access.mjs';
+import {createChatRequestTracker} from './chat-request-client.mjs';
+import {chatRequestCopy} from './chat-request-copy.mjs';
 import {questionAsset,sameChatAsset,stockDiscoveryIntent} from './chat-asset-intent.mjs';
 import {resolveDiscoveryContext} from './chat-discovery-context.mjs';
 import {chatAnswerText} from './chat-answer-presentation.mjs';
@@ -37,6 +39,7 @@ const log=$("chatLog"),message=$("chatInput"),badge=$("chatDataStatus");
 const status=$("chatStatus"),form=$("chatForm"),chartSymbol=$("symbol");
 const key="asaf_market_candles_v1";
 const privateAccessKey="asaf_market_access_v1";
+const chatRequests=createChatRequestTracker();
 const marketStatus=$("marketFetchStatus");
 const marketButton=$("marketFetch");
 const localChart=createVentureChartView(initLocalChart());
@@ -213,7 +216,7 @@ async function ask(q,extra={}){
  requestInvalidated=({clearHistory})=>{
   clearTimeout(requestTimeout);clearTimeout(slowNotice);
   if(clearHistory)return;
-  renderChatReply(waiting,{before:localReceipt,answer:'הבקשה נעצרה כי בחירת הגרף או הנתונים השתנתה. אפשר לשלוח שוב על הגרף החדש.'});
+  renderChatReply(waiting,{before:localReceipt,answer:preparedPayload?.requestId?chatRequestCopy('recovery',requestLanguage):'הבקשה נעצרה כי בחירת הגרף או הנתונים השתנתה. אפשר לשלוח שוב על הגרף החדש.'});
   if(!message.value.trim()){message.value=question;message.dispatchEvent(new Event('input'))}
  };
  try{
@@ -221,15 +224,20 @@ async function ask(q,extra={}){
   if(epoch!==conversationEpoch)return;
   if(activeController.signal.aborted)throw new DOMException('Cancelled','AbortError');
   requestLanguage=languageCode(document.documentElement?.lang);
-  if(preparedPayload)preparedPayload={...preparedPayload,language:requestLanguage};
   await refreshAuth();
   if(epoch!==conversationEpoch)return;
   if(activeController.signal.aborted)throw new DOMException('Cancelled','AbortError');
   if(authState.checkAvailable===false)throw Error("לא ניתן לבדוק את החיבור לחשבון כרגע. השאלה נשמרה; נסה שוב כשהחיבור חוזר.");
+  const recovery=extra.resendRequest?null:extra.checkRequest||chatRequests.find(authState.memberId,question);
+  let code='',image=null,discovery=null,broadMarket=false;
+  if(recovery){
+   preparedPayload=preparedPayload||{requestId:recovery.id,message:question,language:recovery.language,chartRevision:-1,requestStatusOnly:true};
+   if(requestState)requestState.textContent=chatRequestCopy('check',requestLanguage);
+  }else{
   const intentQuestion=window.asafCanonicalPrompt?.(question)||question;
   const ownerWeb=authState.ownerHostedSearch===true&&(preparedPayload?preparedPayload.webSearch===true:$("chatWebSearch")?.checked===true);
-  const discovery=!extra.newsArticleId&&resolveDiscoveryContext(stockDiscoveryIntent(intentQuestion),conversation,intentQuestion);
-  const broadMarket=ownerWeb||!extra.newsArticleId&&currentUSMarketIntent(question);
+  discovery=!extra.newsArticleId&&resolveDiscoveryContext(stockDiscoveryIntent(intentQuestion),conversation,intentQuestion);
+  broadMarket=ownerWeb||!extra.newsArticleId&&currentUSMarketIntent(question);
   if(!broadMarket&&!discovery&&!extra.retryPayload&&!extra.newsArticleId&&journalIntent(question)){
    waiting.textContent='טיוטה ליומן המסחר';
    const answer='נפתחה טיוטת עסקה לבדיקה. השמירה מתבצעת רק בכפתור השמירה בטיוטה.';
@@ -301,18 +309,18 @@ async function ask(q,extra={}){
    }
   }
   if(analyzeChart)window.dispatchEvent(new Event('asaf:chart-actions'));
-  let code=authState.enabled?"":sessionStorage.getItem(freeAiAccessKey)||"";
+  code=authState.enabled?"":sessionStorage.getItem(freeAiAccessKey)||"";
   if(!authState.enabled&&!code){
    code=prompt("הכנס קוד גישה פרטי ל-AI החינמי (לא API key):")||"";
    if(!code)throw Error("כדי לקבל תשובות AI אמיתיות, יש להפעיל חיבור OpenRouter החינמי ב-Netlify ולהכניס קוד גישה.");
   }
   if(!authState.enabled&&code.length<24)throw Error("קוד הגישה הפרטי ל-AI חייב לכלול לפחות 24 תווים");
-  let image=null;
   const candidate=broadMarket||discovery?null:chartAttachment({manual:extra.image||null,auto:$('chatAutoChart')?.checked===true&&/(?:תמונה|צילום|מה רואים|\b(?:image|screenshot|visual)\b)/iu.test(question),hasMatchingData:!!activeData,snapshot:()=>{if(activeData?.presentation==='server-raster')return localChart.snapshot();if($('localChartCanvas').getBoundingClientRect().width<1)return lastVisibleChart?.symbol===activeData.symbol&&lastVisibleChart?.bars===activeData.bars?lastVisibleChart.image:null;return localChart.snapshot()}});
   if(candidate)image=await shrinkImage(candidate);
   if(epoch!==conversationEpoch)return;
   if(activeController.signal.aborted)throw new DOMException('Cancelled','AbortError');
   preparedPayload=preparedPayload||{
+    requestId:extra.requestId,
     message:question,
     language:requestLanguage,
     chartControl:!discovery&&!broadMarket&&!extra.newsArticleId&&!localReceipt&&requestsChartControl(intentQuestion),
@@ -337,29 +345,42 @@ async function ask(q,extra={}){
   // Model time starts only after authentication and chart preparation finish.
   clearTimeout(requestTimeout);
   requestTimeout=setTimeout(()=>{timedOut=true;activeController.abort()},65000);
-  if(broadMarket||discovery){
+  if((broadMarket||discovery)&&!extra.retryPayload){
    preparedPayload={message:question,language:requestLanguage,webSearch:false,...(discovery?.more?{history:selectConversationMessages(historyForModel(conversation),question)}:{})};
    localReceipt='';
   }
   if(requestState)requestState.textContent=preparedPayload.webSearch?'מחפש מקורות באינטרנט ומכין תשובה…':'הנתונים נשלחו — ממתין לניתוח…';
   slowNotice=setTimeout(()=>{if(epoch===conversationEpoch&&!activeController.signal.aborted&&requestState)requestState.textContent='המודל עדיין מעבד את הבקשה. אפשר להמתין או לבטל; אין צורך לשלוח שוב.'},20000);
-  let response=await fetch("/.netlify/functions/free-chat",{method:"POST",signal:activeController.signal,headers:{"Content-Type":"application/json",...(!authState.enabled?{"x-asaf-free-ai-code":code}:{})},body:JSON.stringify(preparedPayload)});
+  chatRequests.remember(preparedPayload,authState.memberId);
+  }
+  let response=recovery
+   ?await fetch('/.netlify/functions/chat-request?id='+encodeURIComponent(recovery.id)+'&language='+encodeURIComponent(requestLanguage),{signal:activeController.signal,cache:'no-store'})
+   :await fetch("/.netlify/functions/free-chat",{method:"POST",signal:activeController.signal,headers:{"Content-Type":"application/json",...(!authState.enabled?{"x-asaf-free-ai-code":code}:{})},body:JSON.stringify(preparedPayload)});
   if(response.status===428){
    const quote=await response.clone().json();
    if(quote.code!=='credit_consent_required'||!Number.isInteger(quote.maxCredits)||quote.maxCredits<1||quote.maxCredits>10)throw Error('Invalid credit quote');
-   if(!window.confirm('שליחת הבקשה תעלה '+quote.maxCredits+' קרדיטים. להמשיך?'))throw Error('השליחה בוטלה. לא נוכו קרדיטים.');
-   response=await fetch('/.netlify/functions/free-chat',{method:'POST',signal:activeController.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({...preparedPayload,creditConsent:quote.maxCredits})});
+   if(!window.confirm('שליחת הבקשה תעלה '+quote.maxCredits+' קרדיטים. להמשיך?')){chatRequests.resolve(preparedPayload.requestId,authState.memberId);throw Error('השליחה בוטלה. לא נוכו קרדיטים.');}
+   preparedPayload.creditConsent=quote.maxCredits;
+   response=await fetch('/.netlify/functions/free-chat',{method:'POST',signal:activeController.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(preparedPayload)});
   }
   let data;try{data=await response.json()}catch(error){
    if(error.name==='AbortError')throw error;
    const limited=chatThrottleDisplay(response.status,null,preparedPayload.language);if(limited)throw Error(limited);
    throw Error(response.ok?'התקבלה תשובה לא תקינה משירות ה-AI. השאלה נשמרה; אפשר לנסות שוב.':'שירות ה-AI החזיר שגיאת חיבור (HTTP '+response.status+'). השאלה נשמרה; אפשר לנסות שוב.');
   }
+  if(data?.request&&['completed','failed'].includes(data.request.state)||response.ok&&data?.answer)chatRequests.resolve(preparedPayload.requestId,authState.memberId);
+  if(data?.code==='chat_request_not_found'){
+   if(preparedPayload.requestStatusOnly)preparedPayload=null;
+   throw Object.assign(Error('הבקשה עדיין לא נמצאה בשרת. אפשר לנסות שוב עם אותו מזהה בקשה.'),{requestNotFound:true});
+  }
   if(response.status===402){const billingError=subscriptionAccessError(response,data);if(billingError)throw billingError;if(data?.code==='credits_exhausted')showCreditPlans();}
   if(!response.ok){
    if(response.status===401)sessionStorage.removeItem(freeAiAccessKey);
    const creditError=data?.code==='credits_exhausted'&&typeof data.error==='string'?window.asafTranslate?.(data.error):null;
-   throw Error(chatThrottleDisplay(response.status,data?.code,preparedPayload.language)||creditError||data?.error||"חיבור ה-AI נכשל (HTTP "+response.status+")");
+   if(response.status>=400&&response.status<500&&!data?.request&&response.status!==409)chatRequests.resolve(preparedPayload.requestId,authState.memberId);
+   const failure=Object.assign(Error(chatThrottleDisplay(response.status,data?.code,preparedPayload.language)||creditError||data?.error||"חיבור ה-AI נכשל (HTTP "+response.status+")"),{requestState:data?.request?.state});
+   if(failure.requestState==='failed')preparedPayload={...preparedPayload,requestId:undefined};
+   throw failure;
   }
   if(data.credits?.remaining===0)showCreditPlans();
   if(epoch!==conversationEpoch)return;
@@ -367,7 +388,7 @@ async function ask(q,extra={}){
   if(!authState.enabled)sessionStorage.setItem(freeAiAccessKey,code);
   const followAnswer=isChatNearBottom(log);
   waiting.translate=false;waiting.dir='auto';
-  const chartChanged=!broadMarket&&!discovery&&(preparedPayload.symbol!==normSymbol()||preparedPayload.chartRevision!==chartRevision);
+  const chartChanged=!!recovery||data.request?.replayed===true||!broadMarket&&!discovery&&(preparedPayload.symbol!==normSymbol()||preparedPayload.chartRevision!==chartRevision);
   let suffix='';
   if(data.historyRestricted)suffix+='\n\nהשיחה הקודמת לא צורפה לתשובה זו כי היא כוללת נתוני ספק שטרם אושרו לשימוש ב-OpenAI. אפשר לפתוח שיחה חדשה.';
   if(chartChanged)suffix+='\n\nשים לב: זו תשובה על צילום הנתונים שנשלח. הגרף השתנה בזמן ההמתנה; הניתוח אינו מתייחס לתצוגה החדשה.';
@@ -410,18 +431,19 @@ async function ask(q,extra={}){
    return;
   }
   waiting.textContent=(localReceipt?localReceipt+"\n\n":"")+"⚠️ "+(e.name==="AbortError"?(timedOut?"הזמן להמתנה לתשובה הסתיים.":"הבקשה בוטלה."):e.message);
-  // Recover text locally, without making another request or spending quota.
-  // The next send is an explicit new request using the then-visible context.
+  // An uncertain request remains recoverable across a reload. Re-entering the
+  // same question checks that request before preparing another analysis.
   if(!message.value.trim()){message.value=question;message.dispatchEvent(new Event('input'))}
   const recovery=document.createElement('p');
-  recovery.textContent=(extra.newsArticleId?'כדי לנסות שוב עם אותה כותרת, פתח אותה מחדש בלשונית החדשות. ':'')+'השאלה נשמרה כאן. לפני שליחה מחדש, בדוק את המניה, הגרף והנתונים המצורפים; ההודעה הבאה תשתמש בבחירה הנוכחית.';
+  const pendingRequest=chatRequests.find(authState.memberId,question);
+  recovery.textContent=pendingRequest?chatRequestCopy('recovery',requestLanguage):(extra.newsArticleId?'כדי לנסות שוב עם אותה כותרת, פתח אותה מחדש בלשונית החדשות. ':'')+'השאלה נשמרה כאן. לפני שליחה מחדש, בדוק את המניה, הגרף והנתונים המצורפים; ההודעה הבאה תשתמש בבחירה הנוכחית.';
   waiting.append(recovery);
   const edit=document.createElement('button');edit.type='button';edit.textContent='העתק את השאלה לעריכה';
   edit.addEventListener('click',()=>{if(message.value.trim()&&message.value.trim()!==question){if(!window.confirm('להחליף את הטיוטה הנוכחית בשאלה הזו?'))return}message.value=question;message.dispatchEvent(new Event('input'));message.focus()});
   waiting.append(edit);
   const retry=document.createElement('button');retry.type='button';
-  retry.textContent=preparedPayload?'נסה שוב עם אותם נתונים':'נסה שוב בבחירה הנוכחית';
-  retry.addEventListener('click',()=>{if(chatBusy)return;ask(question,preparedPayload?{...extra,retryPayload:preparedPayload}:extra)});
+  retry.textContent=pendingRequest&&!e.requestNotFound?chatRequestCopy('check',requestLanguage):preparedPayload||pendingRequest?chatRequestCopy('retry',requestLanguage):'נסה שוב בבחירה הנוכחית';
+  retry.addEventListener('click',()=>{if(chatBusy)return;const {checkRequest,retryPayload,resendRequest,requestId,...next}=extra;ask(question,{...next,...(preparedPayload?{retryPayload:preparedPayload}:{}),...(pendingRequest?e.requestNotFound?{resendRequest:true,requestId:pendingRequest.id}:{checkRequest:pendingRequest}:{})})});
   waiting.append(retry);
   if(e.code==='sign_in_required'){
    const login=document.createElement('button');login.type='button';login.textContent='פתח התחברות';

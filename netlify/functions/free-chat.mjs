@@ -17,6 +17,8 @@ import {MARKET_QA_POLICY,SCOPE_MARKER,unsupportedChatRequest,scopeError} from '.
 import {creditsEnabled,creditsForCost} from '../../server/plans.mjs';
 import {aiProviderConfig,openaiDataAllowed,requestAI,AIProviderError,OPENAI_REQUEST_CEILING_USD} from '../../server/ai-provider.mjs';
 import {reserveCredits} from '../../server/credits.mjs';
+import {claimChatRequest,finishChatRequest,readChatRequest,unknownChatRequest,validChatRequestId} from '../../server/chat-requests.mjs';
+import {chatRequestCopy} from '../../chat-request-copy.mjs';
 import {searchWeb,searchConfigured,WEB_RESEARCH_SYSTEM} from '../../server/web-research.mjs';
 import {responseLanguageInstruction,languageCode} from '../../interface-language.mjs';
 import {assistantReplyCopy} from '../../server/chat-reply-locales.mjs';
@@ -340,24 +342,42 @@ async function handler(request,{requireOwner=false}={}){
 export default async function creditAwareHandler(request){
  if(!creditsEnabled())return handler(request);
  if(request.method!=='POST')return handler(request);
- if(!aiProviderConfig().enabled)return handler(request);
  if(request.headers.get('origin')!==new URL(request.url).origin)return reply({error:'Origin mismatch'},403);
  if(process.env.ASAF_PUBLIC_AUTH_ENABLED!=='true')return reply({error:'Authenticated credits required'},503);
- let ticket;
+ let ticket,claim,body;
  try{
   const member=await currentUser(request);if(!member)return reply({error:'נדרשת כניסה לחשבון'},401);
   if(isChatOwner(member))return await handler(request,{requireOwner:true});
-  const block=await subscriptionGuard(member);if(block)return block;
   const raw=await request.clone().text();if(raw.length>MAX_BODY)return reply({error:'Request too large'},413);
-  let body;try{body=JSON.parse(raw)}catch{return reply({error:'Invalid JSON'},400)}
+  try{body=JSON.parse(raw)}catch{return reply({error:'Invalid JSON'},400)}
+  if(!body||typeof body!=='object'||Array.isArray(body))return reply({error:'Invalid JSON'},400);
+  // Recover a completed request even after entitlement or provider settings
+  // change. Authentication and payload matching still apply to every replay.
+  if(body.requestId!==undefined){
+   if(!validChatRequestId(body.requestId))return reply({code:'chat_request_id_required',error:chatRequestCopy('invalid',body.language)},400);
+   const existing=await readChatRequest(member.id,body.requestId,{language:body.language});
+   if(existing){const prior=await claimChatRequest(member.id,body);return prior.response;}
+  }
+  if(!aiProviderConfig().enabled)return handler(request);
+  const block=await subscriptionGuard(member);if(block)return block;
   if(unsupportedChatRequest(body?.message))return reply(scopeError(body?.language),422);
   if(body.webSearch===true)return reply({error:'חיפוש בתשלום ממתין לאימות תקרת העלות; אפשר להמשיך בשיחה ללא חיפוש.',code:'search_cost_unverified'},503);
   const maxCost=aiProviderConfig().provider==='openai'?OPENAI_REQUEST_CEILING_USD:0.02,maxCredits=creditsForCost(maxCost);
   if(body.creditConsent!==maxCredits)return reply({error:'עלות בקשה זו היא עד '+maxCredits+' קרדיטים. יש לאשר לפני שליחה.',code:'credit_consent_required',maxCredits},428);
-  ticket=await reserveCredits(member.id,maxCost);
+  if(!validChatRequestId(body.requestId))return reply({code:'chat_request_id_required',error:chatRequestCopy('invalid',body.language)},400);
+  claim=await claimChatRequest(member.id,body);if(claim.response)return claim.response;
+  // If reserving loses its storage acknowledgement, the durable claim remains
+  // unresolved. Never interpret an uncertain debit as a free retry.
+  try{ticket=await reserveCredits(member.id,maxCost,{requestId:body.requestId})}catch(e){
+   if(e.status!==402)return unknownChatRequest(body.requestId,body.language);
+   return await finishChatRequest(claim,reply({error:e.message,code:'credits_exhausted',credits:{charged:0}},402));
+  }
   const response=await handler(request);
-  if(!response.ok&&ticket)await ticket.refund();
-  if(response.ok&&ticket){const data=await response.json();if(data.answerMode==='verified-data'&&data.modelUnavailable===true){await ticket.refund();return reply({...data,credits:{charged:0,remaining:ticket.remaining+ticket.credits,resetsAt:ticket.resetsAt}})}return reply({...data,credits:{charged:ticket.credits,remaining:ticket.remaining,resetsAt:ticket.resetsAt}})}
-  return response;
- }catch(e){if(ticket)try{await ticket.refund()}catch{};return reply({error:e.status===402?e.message:'שירות הקרדיטים אינו זמין כרגע.',code:e.status===402?'credits_exhausted':'credits_unavailable'},e.status||503)}
+  if(!response.ok&&ticket){await ticket.refund();ticket=null;}
+  if(response.ok&&ticket){const data=await response.json();if(data.answerMode==='verified-data'&&data.modelUnavailable===true){await ticket.refund();const result=reply({...data,credits:{charged:0,remaining:ticket.remaining+ticket.credits,resetsAt:ticket.resetsAt}});ticket=null;return await finishChatRequest(claim,result)}return await finishChatRequest(claim,reply({...data,credits:{charged:ticket.credits,remaining:ticket.remaining,resetsAt:ticket.resetsAt}}))}
+  return await finishChatRequest(claim,response);
+ }catch(e){
+  if(claim)return unknownChatRequest(body.requestId,body.language);
+  return reply({error:e.status===402?e.message:'שירות הקרדיטים אינו זמין כרגע.',code:e.status===402?'credits_exhausted':'credits_unavailable'},e.status||503);
+ }
 }
