@@ -1,6 +1,8 @@
 /* Offline fallback only. Account, API, market, chat and application resources
    always use the network; no user content or authenticated response is cached. */
 const OFFLINE_CACHE='asaf-offline-v1';
+// The compatible, self-contained recovery page replaces the existing entry on
+// update, so clients still using the previous worker can also recover.
 const OFFLINE_PATH='/offline.html';
 const PUBLIC_PAGES=new Set(['/','/index.html','/journal','/journal.html','/data-privacy','/data-privacy.html','/accessibility','/accessibility.html','/terms','/terms.html','/help','/help.html']);
 
@@ -25,7 +27,14 @@ self.addEventListener('fetch',event=>{
  if([...url.searchParams.keys()].some(name=>!['tab','symbol'].includes(name)))return;
  event.respondWith((async()=>{
   try{return await fetch(request)}
-  catch{
+  catch(error){
+   if(request.signal?.aborted)throw error;
+   // Safari can reject one navigation while resuming a suspended installed
+   // app. Retry this public GET once before displaying the recovery screen.
+   // Never replay API requests, sign-in callbacks, or writes.
+   try{return await fetch(request,{cache:'reload'})}catch(retryError){
+    if(request.signal?.aborted)throw retryError;
+   }
    const offline=await (await caches.open(OFFLINE_CACHE)).match(OFFLINE_PATH);
    return offline||new Response('ASAF Trading Pro: אין חיבור לרשת. התחברות, צ׳אט ונתוני שוק דורשים אינטרנט.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
   }

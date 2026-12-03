@@ -1,19 +1,71 @@
 <!doctype html>
-<html lang="he" dir="rtl">
+<html lang="he" dir="rtl" data-asaf-reconnect>
 <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
  <meta name="theme-color" content="#09111f">
- <title>אין חיבור לרשת — ASAF Trading Pro</title>
+ <title>חיבור מחדש — ASAF Trading Pro</title>
  <style>
   :root{color-scheme:dark;font-family:system-ui,Arial;background:#09111f;color:#eef5ff}*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left))}main{max-width:480px;border:1px solid #304158;border-radius:20px;padding:32px;background:#111e31}strong{color:#5eead4}h1{font-size:28px;line-height:1.3}p{color:#b8c8dc;line-height:1.8}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}button,a{font:inherit;border:1px solid #426078;border-radius:10px;padding:12px 18px;min-height:44px;color:#eef5ff;background:#182b42;text-decoration:none;cursor:pointer}button{background:#116d63}button:focus-visible,a:focus-visible{outline:3px solid #5eead4;outline-offset:3px}
  </style>
 <link rel="stylesheet" href="./interface-language.css"></head>
 <body><main>
  <strong lang="en" dir="ltr">ASAF TRADING PRO</strong>
- <h1>אין כרגע חיבור לרשת</h1>
- <p>התחברות לחשבון, שיחה עם ASAF AI וטעינת נתוני שוק דורשות חיבור לאינטרנט.</p>
- <p>זהו מסך מצב בלבד. לא מוצגים כאן מחירים, שיחות או נתוני חשבון מהמטמון. חזור לאפליקציה כשהחיבור יתחדש.</p>
- <div class="actions"><button id="retry" type="button">נסה שוב</button><a href="/?tab=chat">חזרה ל־ASAF AI</a></div>
- </main><script>document.getElementById('retry').addEventListener('click',()=>location.reload());</script><script type="module" src="./interface-language-ui.mjs"></script></body>
+ <h1 id="connectionTitle">לא ניתן לטעון את האתר כרגע</h1>
+ <p>טעינת האתר נכשלה. זה יכול לקרות גם כשהמכשיר מחובר לאינטרנט.</p>
+ <p>נבדוק שוב אוטומטית ונחזור לאתר כשהוא יהיה זמין.</p>
+ <p id="connectionStatus" role="status" aria-live="polite"></p>
+ <div class="actions"><button id="retry" type="button">נסה שוב</button><a href="/index.html?tab=chat">חזרה ל־ASAF AI</a></div>
+ </main><script>
+// Keep recovery inline: the only cached resource is this public status page.
+// It must work even when every external stylesheet/module fails to load.
+(()=>{
+ const button=document.getElementById('retry'),heading=document.getElementById('connectionTitle'),status=document.getElementById('connectionStatus');
+ const target=new URL(location.href);
+ if(target.pathname==='/offline.html'){target.pathname='/';target.search='?tab=chat';target.hash=''}
+ // Never retry a sign-in callback or unknown/sensitive query parameter.
+ if([...target.searchParams.keys()].some(key=>!['tab','symbol'].includes(key)))return;
+ const translate=text=>window.asafTranslate?.(text)||text;
+ let busy=false,leaving=false,timer,delay=5000;
+ const stampKey='asaf:reconnect:last-navigation';
+ function schedule(){
+  clearTimeout(timer);
+  if(document.visibilityState==='hidden'||leaving)return;
+  timer=setTimeout(()=>check(),delay);delay=Math.min(delay*2,30000);
+ }
+ async function check(manual=false){
+  if(busy||leaving||(!manual&&document.visibilityState==='hidden'))return;
+  clearTimeout(timer);busy=true;button.disabled=true;
+  heading.textContent=translate(navigator.onLine===false?'אין כרגע חיבור לרשת':'לא ניתן לטעון את האתר כרגע');
+  status.textContent=translate('בודק את החיבור לאתר…');
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),12000);
+  try{
+   // A real, uncached public document GET tests the affected site, not merely
+   // Wi-Fi status or an unrelated Internet endpoint. It cannot consume credits.
+   const response=await fetch(target.href,{cache:'no-store',credentials:'same-origin',mode:'same-origin',redirect:'error',signal:controller.signal});
+   const html=response.ok&&response.headers.get('content-type')?.includes('text/html')?await response.text():'';
+   if(!/ASAF Trading Pro/i.test(html)||html.includes('data-asaf-reconnect'))throw Error('unavailable');
+   // Prevent a successful probe followed by a failed navigation from causing
+   // a reload loop. Manual retry remains available during the cooldown.
+   const now=Date.now();let last=0,recorded=false;
+   try{last=Number(sessionStorage.getItem(stampKey))||0}catch{}
+   if(!manual&&last>0&&now-last<60000){status.textContent=translate('האתר עדיין אינו זמין. ננסה שוב אוטומטית.');return}
+   try{sessionStorage.setItem(stampKey,String(now));recorded=true}catch{}
+   if(!manual&&!recorded){status.textContent=translate('האתר זמין. לחץ על ״נסה שוב״ כדי לחזור.');return}
+   leaving=true;status.textContent=translate('האתר זמין. חוזרים לאפליקציה…');
+   location.replace(target.href);
+  }catch{
+   leaving=false;
+   heading.textContent=translate(navigator.onLine===false?'אין כרגע חיבור לרשת':'לא ניתן לטעון את האתר כרגע');
+   status.textContent=translate('האתר עדיין אינו זמין. ננסה שוב אוטומטית.');
+  }finally{clearTimeout(timeout);busy=false;button.disabled=false;schedule()}
+ }
+ button.addEventListener('click',()=>{delay=5000;void check(true)});
+ window.addEventListener('online',()=>{delay=5000;void check()});
+ window.addEventListener('pageshow',()=>{delay=5000;void check()});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')clearTimeout(timer);else{delay=5000;void check()}});
+ void check();
+})();
+</script><script type="module" src="./interface-language-ui.mjs"></script></body>
 </html>
