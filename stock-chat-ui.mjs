@@ -167,7 +167,7 @@ async function runVentureActions(actions,{signal,epoch}={}){
  const selection=actions.filter(a=>a.type==='symbol'),symbols=[...new Set(selection.map(a=>a.symbol))];
  if(symbols.length>1)return {changed:false,messages:['אפשר לפתוח מניה אחת בכל בקשה.']};
  const selected=symbols[0];
- if(selected&&selected!==normSymbol()){chartRevision++;loaded=null;ventureActions=[];chartSymbol.value=selected;$('activeSymbol').textContent=selected;localChart.clear();rememberSymbol();renderStatus();}
+ if(selected&&selected!==normSymbol()){chartRevision++;loaded=null;ventureActions=[];$('marketInterval').value='1day';chartSymbol.value=selected;$('activeSymbol').textContent=selected;localChart.clear();rememberSymbol();renderStatus();}
  const current=()=>epoch===conversationEpoch&&!signal?.aborted;
  if(!loaded||loaded.symbol!==normSymbol()||loaded.interval!==$('marketInterval').value){
   try{await loadMarketData({fromChat:true,signal,isCurrent:current});}catch(e){if(e.subscriptionRequired)throw e;return {changed:false,dataLoadAttempted:true,messages:['לא נטענו נתונים: '+e.message]};}
@@ -188,7 +188,7 @@ async function runChatActions(actions,{signal,epoch}={}){
   signal,isCurrent:()=>epoch===conversationEpoch,
   getSymbol:normSymbol,
   getData:()=>loaded?.symbol===normSymbol()?loaded:null,
-  selectSymbol(symbol){chartRevision++;lastVisibleChart=null;loaded=null;chartSymbol.value=symbol;$('activeSymbol').textContent=symbol;localChart.clear();rememberSymbol();try{sessionStorage.removeItem(key)}catch{}renderStatus();window.dispatchEvent(new Event('asaf:dataset-cleared'));},
+  selectSymbol(symbol){chartRevision++;lastVisibleChart=null;loaded=null;$('marketInterval').value='1day';chartSymbol.value=symbol;$('activeSymbol').textContent=symbol;localChart.clear();rememberSymbol();try{sessionStorage.removeItem(key)}catch{}renderStatus();window.dispatchEvent(new Event('asaf:dataset-cleared'));},
   fetchData:()=>loadMarketData({fromChat:true,signal,isCurrent:()=>epoch===conversationEpoch}),
   applyRender:actions=>localChart.applyActions(actions)
  });
@@ -624,7 +624,12 @@ $("marketInterval").addEventListener("change",()=>{
  try{sessionStorage.removeItem(key)}catch{}
  renderStatus();window.dispatchEvent(new Event("asaf:dataset-cleared"));
 });
-chartSymbol.addEventListener("input",()=>{loadMarketData.revision=(loadMarketData.revision||0)+1;chartRevision++;rememberSymbol();resetRequest();renderStatus();window.dispatchEvent(new Event("asaf:dataset-cleared"));if(loaded&&normSymbol()===loaded.symbol){if(loaded.presentation==='server-raster')localChart.setSnapshot({...loaded,symbol:loaded.symbol,latestBarTime:loaded.context.date});else localChart.setData(loaded.symbol,loaded.bars);datasetReady()}else localChart.clear()});
+chartSymbol.addEventListener("input",event=>{
+ // Programmatic setup/layout opens apply their own explicit interval.
+ if(event?.isTrusted&&$('marketInterval').value!=='1day'){
+  $('marketInterval').value='1day';$('marketInterval').dispatchEvent(new Event('change'));
+ }
+ loadMarketData.revision=(loadMarketData.revision||0)+1;chartRevision++;rememberSymbol();resetRequest();renderStatus();window.dispatchEvent(new Event("asaf:dataset-cleared"));if(loaded&&normSymbol()===loaded.symbol){if(loaded.presentation==='server-raster')localChart.setSnapshot({...loaded,symbol:loaded.symbol,latestBarTime:loaded.context.date});else localChart.setData(loaded.symbol,loaded.bars);datasetReady()}else localChart.clear()});
 document.querySelector('[data-tab="charts"]').addEventListener("click",()=>requestAnimationFrame(()=>localChart.redraw()));
 window.addEventListener('asaf:layout',()=>requestAnimationFrame(()=>localChart.redraw()));
 restore();

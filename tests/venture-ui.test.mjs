@@ -45,3 +45,12 @@ test('annotating an existing server image preserves an explicit paid-access deni
  await assert.rejects(f.c.runChatActions([{type:'levels',kind:'both'}],{epoch:0}),e=>e.subscriptionRequired===true);
  assert.equal(f.images.length,1);
 });
+
+test('opening a different symbol from chat starts on daily without invalidating the current request',async()=>{
+ const f=fixture();f.c.$('marketInterval').value='15min';
+ const result=await f.c.runChatActions([{type:'symbol',symbol:'NVDA'},{type:'levels',kind:'both'}],{epoch:0});
+ assert.equal(result.changed,true);
+ assert.equal(f.c.conversationEpoch,0);
+ assert.equal(f.c.loaded.symbol,'NVDA');
+ assert.equal(f.requests[0].body.interval,'1day');
+});
