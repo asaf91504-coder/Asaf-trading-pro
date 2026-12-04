@@ -16,6 +16,20 @@ const dataButton=document.createElement('button');dataButton.type='button';dataB
 const accountButton=document.createElement('button');accountButton.type='button';accountButton.className='terminal-account-button';accountButton.textContent='התחברות';header.append(accountButton);
 const globalTools=document.createElement('details');globalTools.className='terminal-global-tools';const globalSummary=document.createElement('summary');globalSummary.textContent='עזרה ומצב שירותים';main.querySelector('.tabs').before(globalTools);globalTools.append(globalSummary,$('keyboardHelp'),document.querySelector('.server-tools'));
 const connection=$('charts').querySelector('.connection-settings');
+// Put candle interval next to the symbol, not inside two collapsed menus.
+const intervalControl=$('marketInterval');
+command.insertBefore(document.querySelector('label[for="marketInterval"]'),$('loadChart'));
+command.insertBefore(intervalControl,$('loadChart'));
+function openAssetOnDaily(symbol){
+ if(intervalControl.value!=='1day'){
+  intervalControl.value='1day';
+  intervalControl.dispatchEvent(new Event('change'));
+ }
+ $('symbol').value=symbol;
+ $('symbol').dispatchEvent(new Event('input'));
+ selectTab('charts');
+ $('marketFetch').click();
+}
 const dataTools=document.createElement('details');dataTools.id='terminalDataTools';dataTools.className='terminal-data-tools';const dataSummary=document.createElement('summary');dataSummary.textContent='מקור נתונים וכלים מתקדמים';dataTools.append(dataSummary);connection.before(dataTools);dataTools.append(connection);
 function selectTab(id){document.querySelector('[data-tab="'+id+'"]').click()}
 dataButton.onclick=()=>{selectTab('charts');dataTools.open=!dataTools.open;if(dataTools.open)connection.open=true;dataSummary.focus()};
@@ -61,7 +75,7 @@ function renderWatch(){
  watchList.replaceChildren();let watch=[];try{watch=watchRecords(JSON.parse(localStorage.getItem('asaf_watch_v2')||'null'))}catch{}
  // The full watchlist module owns the canonical key; fall back to its visible rows.
  if(!watch.length)watch=[...$('watchRows').querySelectorAll('article > strong')].map(el=>({symbol:el.textContent}));
- for(const item of watch){const row=document.createElement('button');row.type='button';row.className='terminal-watch-row';row.setAttribute('aria-label','פתח גרף '+item.symbol);const symbol=document.createElement('strong');symbol.textContent=item.symbol;symbol.dir='ltr';const price=document.createElement('span'),quote=quotes.get(item.symbol);price.textContent=quote?'סגירת נר: '+quote.close.toLocaleString('en-US',{maximumFractionDigits:4}):'—';price.title=quote?'נר '+quote.date+' · '+quote.source:'אין נתוני מחיר';row.append(symbol,price);row.classList.toggle('selected',normalizeSymbol($('symbol').value)===item.symbol);row.onclick=()=>{$('symbol').value=item.symbol;$('symbol').dispatchEvent(new Event('input'));selectTab('charts');$('loadChart').click()};watchList.append(row)}
+ for(const item of watch){const row=document.createElement('button');row.type='button';row.className='terminal-watch-row';row.setAttribute('aria-label','פתח גרף '+item.symbol);const symbol=document.createElement('strong');symbol.textContent=item.symbol;symbol.dir='ltr';const price=document.createElement('span'),quote=quotes.get(item.symbol);price.textContent=quote?'סגירת נר: '+quote.close.toLocaleString('en-US',{maximumFractionDigits:4}):'—';price.title=quote?'נר '+quote.date+' · '+quote.source:'אין נתוני מחיר';row.append(symbol,price);row.classList.toggle('selected',normalizeSymbol($('symbol').value)===item.symbol);row.onclick=()=>openAssetOnDaily(item.symbol);watchList.append(row)}
  if(!watchList.children.length){const p=document.createElement('p');p.textContent='הוסף מניות לרשימת המעקב שלך.';watchList.append(p)}
 }
 window.addEventListener('asaf:watch-changed',renderWatch);window.addEventListener('storage',renderWatch);$('symbol').addEventListener('input',()=>{context.textContent='אין נתוני גרף תואמים לסימול שנבחר.';renderWatch()});
@@ -116,7 +130,7 @@ const exactRange=document.createElement('div');exactRange.className='row';const 
 
 // Chart workspace occupies the page; retain a single conversation and chart instance.
 const searchBar=document.createElement('div');searchBar.className='workspace-asset-search';searchBar.setAttribute('aria-label','חיפוש מניה ופתיחת גרף');main.querySelector('.tabs').before(searchBar);
-mountAssetSearch({host:searchBar,open(symbol){$('symbol').value=symbol;$('symbol').dispatchEvent(new Event('input'));selectTab('charts');$('marketFetch').click()}});
+mountAssetSearch({host:searchBar,open:openAssetOnDaily});
 const workspaceChat=document.createElement('button');workspaceChat.type='button';workspaceChat.className='workspace-chat-toggle';workspaceChat.textContent='✦ ASAF AI';workspaceChat.setAttribute('aria-expanded','false');command.append(workspaceChat);
 function toggleWorkspaceChat(open){if(open&&!wide.matches){document.body.classList.remove('chart-chat-open');workspaceChat.setAttribute('aria-expanded','false');workspaceChat.textContent='✦ ASAF AI';selectTab('chat');$('chatInput').focus();return}document.body.classList.toggle('chart-chat-open',open);workspaceChat.setAttribute('aria-expanded',String(open));workspaceChat.textContent=open?'סגור צ׳אט':'✦ ASAF AI';if(open)$('chatInput').focus();window.dispatchEvent(new Event('asaf:layout'))}
 workspaceChat.onclick=()=>toggleWorkspaceChat(!document.body.classList.contains('chart-chat-open'));
