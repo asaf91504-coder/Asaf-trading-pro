@@ -170,7 +170,7 @@ async function runVentureActions(actions,{signal,epoch}={}){
  if(selected&&selected!==normSymbol()){chartRevision++;loaded=null;ventureActions=[];$('marketInterval').value='1day';chartSymbol.value=selected;$('activeSymbol').textContent=selected;localChart.clear();rememberSymbol();renderStatus();}
  const current=()=>epoch===conversationEpoch&&!signal?.aborted;
  if(!loaded||loaded.symbol!==normSymbol()||loaded.interval!==$('marketInterval').value){
-  try{await loadMarketData({fromChat:true,signal,isCurrent:current});}catch(e){if(e.subscriptionRequired)throw e;return {changed:false,dataLoadAttempted:true,messages:['לא נטענו נתונים: '+e.message]};}
+  try{await loadMarketData({fromChat:true,signal,isCurrent:current});}catch(e){if(e.subscriptionRequired||e.code==='chart_interval_unsupported')throw e;return {changed:false,dataLoadAttempted:true,messages:['לא נטענו נתונים: '+e.message]};}
  }
  if(!current())throw new DOMException('Cancelled','AbortError');
  const render=actions.filter(a=>a.type!=='symbol');
@@ -438,13 +438,29 @@ async function ask(q,extra={}){
   const pendingRequest=chatRequests.find(authState.memberId,question);
   recovery.textContent=pendingRequest?chatRequestCopy('recovery',requestLanguage):(extra.newsArticleId?'כדי לנסות שוב עם אותה כותרת, פתח אותה מחדש בלשונית החדשות. ':'')+'השאלה נשמרה כאן. לפני שליחה מחדש, בדוק את המניה, הגרף והנתונים המצורפים; ההודעה הבאה תשתמש בבחירה הנוכחית.';
   waiting.append(recovery);
+  const dailyRecovery=e.code==='chart_interval_unsupported'&&!preparedPayload&&!pendingRequest&&$('marketInterval').value!=='1day';
+  if(dailyRecovery){
+   const daily=document.createElement('button');daily.type='button';
+   const translate=window.asafTranslate||(text=>text);
+   daily.textContent=translate('הצג גרף')+' · '+translate('יומי');
+   daily.className='chat-daily-chart-recovery';
+   daily.addEventListener('click',()=>{
+    if(chatBusy||$('marketFetch').disabled)return;
+    const interval=$('marketInterval');
+    if(interval.value!=='1day'){interval.value='1day';interval.dispatchEvent(new Event('change'))}
+    document.querySelector('[data-tab="charts"]').click();
+    interval.focus();
+    if(!hasAnalysisCandles(loaded,normSymbol(),'1day'))$('marketFetch').click();
+   });
+   waiting.append(daily);
+  }
   const edit=document.createElement('button');edit.type='button';edit.textContent='העתק את השאלה לעריכה';
   edit.addEventListener('click',()=>{if(message.value.trim()&&message.value.trim()!==question){if(!window.confirm('להחליף את הטיוטה הנוכחית בשאלה הזו?'))return}message.value=question;message.dispatchEvent(new Event('input'));message.focus()});
   waiting.append(edit);
   const retry=document.createElement('button');retry.type='button';
   retry.textContent=pendingRequest&&!e.requestNotFound?chatRequestCopy('check',requestLanguage):preparedPayload||pendingRequest?chatRequestCopy('retry',requestLanguage):'נסה שוב בבחירה הנוכחית';
   retry.addEventListener('click',()=>{if(chatBusy)return;const {checkRequest,retryPayload,resendRequest,requestId,...next}=extra;ask(question,{...next,...(preparedPayload?{retryPayload:preparedPayload}:{}),...(pendingRequest?e.requestNotFound?{resendRequest:true,requestId:pendingRequest.id}:{checkRequest:pendingRequest}:{})})});
-  waiting.append(retry);
+  if(!dailyRecovery)waiting.append(retry);
   if(e.code==='sign_in_required'){
    const login=document.createElement('button');login.type='button';login.textContent='פתח התחברות';
    login.addEventListener('click',()=>document.querySelector('.terminal-account-button')?.click());waiting.append(login);
@@ -506,15 +522,15 @@ async function loadMarketData({fromChat=false,signal,isCurrent=()=>true,scannerC
  const requested=normSymbol(),crypto=cryptoResearchSymbol(requested),symbol=crypto||requested;
  if(!symbol)throw Error("נא להזין סימול מניה תחילה.");
  const interval=$("marketInterval").value,fetchKey=symbol+"|"+interval;
- if(crypto&&!cryptoIntervals.has(interval))throw Error('בניסוי הקריפטו זמין טווח 1day בלבד. בחר טווח נתמך; הטווח לא שונה אוטומטית.');
+ if(crypto&&!cryptoIntervals.has(interval))throw Object.assign(Error('בניסוי הקריפטו זמין טווח 1day בלבד. בחר טווח נתמך; הטווח לא שונה אוטומטית.'),{code:'chart_interval_unsupported'});
  if(!crypto)await refreshProviderFeed();
  const {intrinio:intrinioConfig,publicMarket:feed}=crypto?{intrinio:{enabled:false},publicMarket:{enabled:false}}:await providerFeed.get();
  const memberMode=authState.enabled,intrinio=!crypto&&memberMode&&!feed.enabled&&intrinioConfig.enabled===true;
- if(intrinio&&interval!=='1day')throw Error('ניסיון Intrinio תומך כרגע בנרות יומיים בלבד. בחר 1day.');
+ if(intrinio&&interval!=='1day')throw Object.assign(Error('ניסיון Intrinio תומך כרגע בנרות יומיים בלבד. בחר 1day.'),{code:'chart_interval_unsupported'});
  if(crypto){
   if(!authState.authenticated)throw Error('יש להיכנס לחשבון בעל הפרויקט לפני טעינת נתוני ניסוי הקריפטו.');
  }else{
-  if(feed.enabled&&Array.isArray(feed.intervals)&&!feed.intervals.includes(interval))throw Error('טווח הזמן אינו כלול בחיבור הנתונים הנוכחי. בחר טווח נתמך.');
+  if(feed.enabled&&Array.isArray(feed.intervals)&&!feed.intervals.includes(interval))throw Object.assign(Error('טווח הזמן אינו כלול בחיבור הנתונים הנוכחי. בחר טווח נתמך.'),{code:'chart_interval_unsupported'});
   if((memberMode||fromChat)&&!feed.enabled&&!intrinio)throw Error('נתוני השוק טרם חוברו. ממתינים לספק ולאישור רישוי; לא ניתן להציג גרף או לסמן רמות ללא נרות.');
   if(memberMode&&!authState.authenticated)throw Error('יש להיכנס לחשבון לפני טעינת נתונים.');
   if(fromChat&&!memberMode)throw Error('טעינה בצ׳אט זמינה רק דרך חיבור הנתונים של האתר.');

@@ -633,3 +633,22 @@ test('reload recovery retains only account-scoped metadata and retrieves the ans
  s.ctx.fetch=async(url,options)=>{assert.equal(options.method,undefined);assert.ok(url.includes(payload.requestId));return Response.json({answer:'Recovered after reload',request:{state:'completed',replayed:true}})};
  await s.ctx.ask(payload.message);assert.match(s.bubbles.at(-1).textContent,/Recovered after reload/);assert.equal(s.ctx.chatRequests.list('member-one').length,0);
 });
+
+test('unsupported interval recovery opens and loads daily from chat without sending to the model',async()=>{
+ const s=setup();const interval=s.ctx.$('marketInterval');interval.value='intraday';
+ const actions=[];
+ s.ctx.loadMarketData=async()=>{throw Object.assign(Error('טווח הזמן אינו כלול בחיבור הנתונים הנוכחי. בחר טווח נתמך.'),{code:'chart_interval_unsupported'})};
+ s.ctx.document.querySelector=selector=>({click(){actions.push(selector)}});
+ interval.dispatchEvent=e=>actions.push(e.type);
+ s.ctx.$('marketFetch').click=()=>actions.push('load:'+interval.value);
+ const question='נתח את הגרף הנוכחי והצג נקודת כניסה וסטופ־לוס';
+ await s.ctx.ask(question);
+ const recovery=s.bubbles[1].children.find(x=>x.className==='chat-daily-chart-recovery');
+ assert.equal(s.calls(),0);assert.ok(recovery);
+ assert.equal(s.message.value,question);
+ assert.equal(s.bubbles[1].children.some(x=>x.textContent==='נסה שוב בבחירה הנוכחית'),false);
+ recovery.click();
+ assert.deepEqual(actions,['change','[data-tab="charts"]','load:1day']);
+ assert.equal(interval.focused,true);
+ assert.equal(s.message.value,question);assert.equal(s.calls(),0);
+});

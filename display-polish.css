@@ -170,3 +170,5 @@ body .asaf-support-launcher{position:static;display:block;width:fit-content;max-
 @media(max-width:600px){.terminal-app .workspace-setups-link{display:flex;inline-size:100%}}
 
 .terminal-app #charts>.terminal-command #marketInterval{min-height:44px;max-width:100%;font-size:16px}
+
+.bubble.bot button.chat-daily-chart-recovery{display:block;min-height:44px;border-color:#46cdb3;font-weight:700;margin-block:8px}
