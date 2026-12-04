@@ -54,3 +54,12 @@ test('opening a different symbol from chat starts on daily without invalidating 
  assert.equal(f.c.loaded.symbol,'NVDA');
  assert.equal(f.requests[0].body.interval,'1day');
 });
+
+test('an unsupported chart interval reaches explicit daily recovery without attempting rendering',async()=>{
+ const f=fixture();
+ const unsupported=Object.assign(Error('Unsupported interval'),{code:'chart_interval_unsupported'});
+ f.c.loadMarketData=async()=>{throw unsupported};
+ await assert.rejects(f.c.runChatActions([{type:'levels',kind:'both'}],{epoch:0}),e=>e===unsupported);
+ assert.equal(f.requests.length,0);
+ assert.equal(f.images.length,0);
+});
