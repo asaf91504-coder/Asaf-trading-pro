@@ -8,6 +8,7 @@ import {priceResearchLevels} from '../../price-research-levels.mjs';
 import {readUSMarketOverview,BROAD_MARKET_SYSTEM} from '../../server/us-market-overview.mjs';
 import {withMichaKnowledge,neutralEducationalText} from '../../server/micha-knowledge.mjs';
 import {ownerWebPilotLimit,requestOwnerWebPilot} from '../../server/owner-web-pilot.mjs';
+import {cryptoNewsIntent} from '../../chat-crypto-news-intent.mjs';
 import {currentUSMarketIntent} from '../../chat-market-intent.mjs';
 import {readUSMarketHeadlines} from '../../server/us-market-headlines.mjs';
 import {isChatOwner,reserveOwnerChatBurst} from '../../server/owner-chat.mjs';
@@ -189,6 +190,13 @@ async function handler(request,{requireOwner=false}={}){
  discovery=resolveDiscoveryContext(discovery,payload.history,question);
  const excludedSymbols=[...new Set([...(discovery?.excludeSymbols||[]),...(discovery?.more?previousScannerSymbols(payload.history,approvedMarketSymbols()):[])])].slice(0,1000);
  const broadMarket=!payload.newsArticleId&&currentUSMarketIntent(question);
+ const cryptoNews=publicMode&&!payload.newsArticleId&&cryptoNewsIntent(question);
+ if(cryptoNews){
+  // This route is independent of chart availability and never uses chart data.
+  // Existing approval, owner identity and finite allowance still gate live search.
+  if(!ownerChat||!ownerWebPilotLimit())return reply({error:({he:'חיפוש חדשות עדכניות על קריפטו אינו זמין כרגע. לא נותחו נתוני גרף ולא נוכו קרדיטים.',en:'Current crypto news search is unavailable. No chart data was analyzed and no credits were charged.'})[responseLanguage]||'Current crypto news search is unavailable. No chart data was analyzed and no credits were charged.',code:'crypto_news_search_unavailable'},503);
+  payload={message:question,language:responseLanguage,webSearch:true};
+ }
  // A market overview does not inherit the visible instrument, licensed data,
  // image, prior conversation, client receipts or chart-action mode.
  if(broadMarket||discovery)payload={message:question,language:responseLanguage,webSearch:false};
@@ -361,6 +369,7 @@ export default async function creditAwareHandler(request){
   if(!aiProviderConfig().enabled)return handler(request);
   const block=await subscriptionGuard(member);if(block)return block;
   if(unsupportedChatRequest(body?.message))return reply(scopeError(body?.language),422);
+  if(!body.newsArticleId&&cryptoNewsIntent(body.message))return await handler(request);
   if(body.webSearch===true)return reply({error:'חיפוש בתשלום ממתין לאימות תקרת העלות; אפשר להמשיך בשיחה ללא חיפוש.',code:'search_cost_unverified'},503);
   const maxCost=aiProviderConfig().provider==='openai'?OPENAI_REQUEST_CEILING_USD:0.02,maxCredits=creditsForCost(maxCost);
   if(body.creditConsent!==maxCredits)return reply({error:'עלות בקשה זו היא עד '+maxCredits+' קרדיטים. יש לאשר לפני שליחה.',code:'credit_consent_required',maxCredits},428);
