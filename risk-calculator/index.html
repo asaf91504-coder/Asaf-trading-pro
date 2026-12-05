@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10151b">
+  <title>מחשבון סיכון וגודל פוזיציה למסחר במניות | ASAF Pro</title>
+  <meta name="description" content="מחשבון סיכון חינמי למסחר במניות. חשבו כמה מניות נכנסות לעסקה לפי גודל התיק, מחיר הכניסה והסטופ. כולל יחס סיכוי לסיכון, בלי הרשמה.">
+  <link rel="canonical" href="https://asafpro.com/risk-calculator/">
+  <link rel="icon" type="image/png" href="/icons/app-192.png">
+  <link rel="stylesheet" href="/risk-planner.css">
+  <link rel="stylesheet" href="/risk-calculator/page.css">
+  <script type="module" src="/risk-planner.mjs"></script>
+</head>
+<body class="terminal-app">
+  <header class="public-top">
+    <a href="/" dir="ltr">ASAF <b>PRO</b></a>
+    <a href="#risk">למחשבון</a>
+  </header>
+  <main>
+    <div class="public-intro">
+      <span class="public-label">כלי חינמי · בלי הרשמה</span>
+      <h1 id="calculator-heading">מחשבון סיכון וגודל פוזיציה למסחר במניות</h1>
+      <p>כמה מניות אפשר לקנות או למכור בשורט בלי לעבור את הסיכון שתכננתם? הזינו את גודל התיק, מחיר הכניסה והסטופ כדי לראות את גודל העסקה וההפסד המתוכנן.</p>
+    </div>
+    <noscript><p class="public-intro">כדי להפעיל את המחשבון יש לאפשר JavaScript. אפשר לקרוא את הדוגמה גם בלעדיו.</p></noscript>
+    <section id="risk" class="panel" data-public-risk aria-labelledby="calculator-heading">
+
+
+<div class="risk-layout"><div class="risk-input-card">
+<label class="risk-direction" for="riskSide">כיוון העסקה<select id="riskSide"><option value="long">קנייה — מרוויחים מעלייה (לונג)</option><option value="short">מכירה בחסר — מרוויחים מירידה (שורט)</option></select></label>
+<fieldset><legend><span>1</span> כמה אני מוכן לסכן?</legend><div class="risk-fields">
+<label for="account">גודל תיק ההשקעות ($)<input id="account" type="number" inputmode="decimal" min="0.01" step="any" value="10000" aria-describedby="accountHelp"><small id="accountHelp">הסכום הכולל בתיק, לא מחיר העסקה.</small></label>
+<label for="pct">סיכון מהתיק (%)<input id="pct" type="number" inputmode="decimal" min="0.01" max="100" step="any" value="1" aria-describedby="riskBudgetHint"><small id="riskBudgetHint">הפסד מתוכנן מרבי לעסקה.</small></label></div></fieldset>
+<fieldset><legend><span>2</span> איפה נכנסים ואיפה יוצאים?</legend><div class="risk-fields">
+<label for="entry">מחיר כניסה למניה ($)<input id="entry" type="number" inputmode="decimal" min="0.00000001" step="any" value="50"><small>המחיר שבו מתכננים לפתוח את העסקה.</small></label>
+<label for="stop">מחיר סטופ למניה ($)<input id="stop" type="number" inputmode="decimal" min="0.00000001" step="any" value="48" aria-describedby="stopHelp"><small id="stopHelp">מחיר היציאה אם העסקה הולכת נגדך.</small></label></div></fieldset>
+<details class="risk-options" id="riskOptions"><summary>אפשרויות נוספות — יעד ומגבלת סכום</summary><div class="risk-fields">
+<label for="target">יעד רווח למניה ($)<input id="target" type="number" inputmode="decimal" min="0.00000001" step="any" placeholder="לא חובה"><small>להצגת רווח אפשרי ויחס סיכוי/סיכון.</small></label>
+<label for="positionBudget">סכום מרבי להקצאה ($)<input id="positionBudget" type="number" inputmode="decimal" min="0.01" step="any" placeholder="ברירת מחדל: גודל התיק"><small>אם רוצים להגביל כמה כסף ייכנס לעסקה.</small></label></div></details>
+<button id="calc" type="button" class="primary">חשב כמות מניות</button><p class="risk-example">הערכים הראשוניים הם דוגמה בלבד — החלף אותם בתוכנית שלך.</p><p id="riskError" role="alert" aria-atomic="true"></p></div>
+<div id="publicRiskResult" tabindex="-1" class="risk-result-card" aria-label="תוצאת תכנון העסקה"><span class="risk-eyebrow">התוכנית במספרים</span><div class="risk-share-result"><strong id="shares" dir="ltr">—</strong><span>מניות שלמות</span></div><p id="riskSummary" role="status" aria-live="polite"></p>
+<div class="risk-result-row"><span>סכום העסקה</span><strong id="positionValue" dir="ltr">—</strong></div>
+<div class="risk-result-row risk-loss"><span>הפסד מתוכנן בהגעה לסטופ</span><strong id="riskAmount" dir="ltr">—</strong></div>
+<div class="risk-result-row"><span>מתוך תיק ההשקעות</span><strong id="actualRiskPct" dir="ltr">—</strong></div>
+<div id="riskTargetResults" hidden><div class="risk-result-row"><span>רווח מתוכנן בהגעה ליעד</span><strong id="targetProfit" dir="ltr">—</strong></div><div class="risk-result-row"><span>יחס רווח לסיכון</span><strong id="rr" dir="ltr">—</strong></div></div>
+<p id="riskLimit" class="muted" role="status"></p><details class="risk-explanation"><summary>איך חושבה הכמות?</summary><p>תקציב הסיכון ÷ ההפרש בין הכניסה לסטופ. הכמות מעוגלת מטה למניות שלמות ומוגבלת גם לסכום שהוקצה לעסקה.</p></details></div></div>
+<p class="risk-disclaimer">זהו חישוב תכנוני, לא המלצה לעסקה. סטופ אינו מבטיח מחיר ביצוע; פערי מחיר, החלקה ועמלות עלולים להגדיל את ההפסד. בשורט, שווי הפוזיציה אינו דרישת הביטחונות ועלויות השאלה אינן כלולות.</p></section>
+    <section class="public-content" aria-labelledby="example">
+      <h2 id="example">דוגמה: איך מחשבים גודל פוזיציה לפי סטופ?</h2>
+      <p>נניח שיש בתיק 10,000 דולר ואתם בוחרים לסכן 1% בעסקה. תקציב הסיכון הוא 100 דולר. אם הכניסה ב־50 דולר והסטופ ב־48 דולר, הסיכון למניה הוא 2 דולר. 100 חלקי 2 נותן <strong>50 מניות</strong>, בשווי 2,500 דולר.</p>
+      <p>אם מקצים לעסקה רק 1,500 דולר, המגבלה השנייה גוברת: <strong>30 מניות</strong> והפסד מתוכנן של 60 דולר אם הסטופ מתבצע במחיר שהוזן.</p>
+      <h2>מה אומר יחס רווח לסיכון?</h2>
+      <p>אם היעד הוא 56 דולר, הפוטנציאל עד היעד הוא 6 דולר למניה מול 2 דולר עד הסטופ. היחס הוא <bdi>3:1</bdi>. היחס אינו אומר מה הסיכוי שהעסקה תגיע ליעד.</p>
+      <p>המחשבון מתכנן את העסקה לפי המחירים שהזנתם, לא לפי נתוני שוק חיים. ההפסד בפועל עלול להיות גבוה יותר בגלל פערי מחיר, החלקה ועמלות.</p>
+      <a class="public-cta" href="/">להכיר את כלי המחקר של ASAF Pro</a>
+    </section>
+  </main>
+  <footer class="public-footer"><a href="/">אסף פרו</a><a href="/accessibility.html">נגישות</a><a href="/data-privacy.html">פרטיות ונתונים</a></footer>
+</body>
+</html>
