@@ -163,7 +163,9 @@ function publicSearchReply(result,{language,owner,ai,crypto=false}){
   const message=unused?(language==='he'?'אין כרגע חיפוש אינטרנט זמין לשאלה הזאת. לא הצגתי תשובה לא מאומתת.':'Web research is unavailable for this question. No unverified answer was presented.'):(language==='he'?'החיפוש לא החזיר תשובה עם מקורות שאפשר לצטט. לא נשלח חיפוש חוזר.':'Search did not return an answer with citable sources. No automatic retry was made.');
   return reply({error:message,code:crypto&&result.code==='search_cost_unverified'?'crypto_news_search_unavailable':result.code},result.status);
  }
- return reply({answer:chatAnswerText(neutralEducationalText(result.answer,language)),responseLanguage:language,...(owner?{ownerChatNoAppCredits:true}:{}),analysisContext:null,source:'none',provider:ai.provider,model:ai.model,webSearch:{status:'available',kind:owner?'owner-hosted-search':'market-hosted-search',searchedAt:result.searchedAt,sources:result.sources}});
+ const answer=chatAnswerText(neutralEducationalText(result.answer,language),{inlineCitations:true});
+ if(!result.sources.some(source=>answer.includes('['+source.id+']')))return reply({error:language==='he'?'לא התקבלה תשובה עם מקור שניתן להציג.':'Search did not return an answer with a displayable citation.',code:'owner_web_no_citations'},502);
+ return reply({answer,responseLanguage:language,...(owner?{ownerChatNoAppCredits:true}:{}),analysisContext:null,source:'none',provider:ai.provider,model:ai.model,webSearch:{status:'available',kind:owner?'owner-hosted-search':'market-hosted-search',searchedAt:result.searchedAt,sources:result.sources}});
 }
 async function handler(request,{requireOwner=false,reservedCreditMemberId=null}={}){
  const startedAt=Date.now();
@@ -234,7 +236,7 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null}=
    owner_web_unavailable:['שירות החיפוש לא השלים את הבקשה. לא בוצע ניסיון חוזר.','Search did not complete. No automatic retry was made.']
   };
   if(result.status!==200)return reply({error:(copy[result.code]||copy.owner_web_unavailable)[responseLanguage==='he'?0:1],code:result.code},result.status);
-  return reply({answer:chatAnswerText(neutralEducationalText(result.answer,responseLanguage)),responseLanguage,ownerChatNoAppCredits:true,analysisContext:null,source:'none',provider:ai.provider,model:ai.model,webSearch:{status:'available',kind:'owner-hosted-search',searchedAt:result.searchedAt,sources:result.sources}});
+  return publicSearchReply(result,{language:responseLanguage,owner:true,ai});
  }
  if(ownerChat&&payload.webSearch===true)return reply({error:'חיפוש בתשלום אינו זמין בגישת הבעלים. אפשר לשלוח בלי חיפוש.',code:'search_cost_unverified'},503);
  if(ai.provider==='openai'&&payload.webSearch===true)return reply({error:'חיפוש באינטרנט אינו כלול בחיבור OpenAI הנוכחי. אפשר לשלוח בלי חיפוש.',code:'web_search_unavailable'},503);

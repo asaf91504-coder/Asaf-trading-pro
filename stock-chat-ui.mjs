@@ -32,7 +32,7 @@ import {parseChartCommand,requestsChartControl} from './chat-chart-actions.mjs';
 import {executeChartActions} from './chart-command-controller.mjs';
 import {requestsChartAnalysis,hasAnalysisCandles} from './chart-analysis-request.mjs';
 import {historyForModel,selectConversationMessages} from './conversation-context.mjs';
-import {renderChatText} from './chat-text.mjs';
+import {renderChatText,cleanCitationSources} from './chat-text.mjs';
 import {chartLoadState} from './chart-load-state.mjs';
 
 const $=id=>document.getElementById(id);
@@ -122,7 +122,7 @@ function rememberSymbol(){const symbol=normSymbol();if(symbol){const url=new URL
 function datasetReady(){rememberSymbol();if(loaded?.presentation==='server-raster'){window.dispatchEvent(new Event('asaf:dataset-cleared'));window.dispatchEvent(new CustomEvent('asaf:provider-image-ready',{detail:{symbol:loaded.symbol,interval:loaded.interval,receivedAt:loaded.receivedAt,latestBarTime:loaded.context.date}}));return;}if(loaded)window.dispatchEvent(new CustomEvent('asaf:dataset-ready',{detail:{symbol:loaded.symbol,bars:loaded.bars,source:loaded.source,interval:loaded.interval,receivedAt:loaded.receivedAt,...marketSnapshotMetadata(loaded),...(loaded.source==='CoinLore'?{internalResearchOnly:true,coverage:loaded.coverage,quote:loaded.quote,latestBarMayBePartial:loaded.latestBarMayBePartial}:{})}}))}
 // Changing the chart invalidates pending analysis, not the conversation itself.
 // Previous messages retain their own chartContext and are historical references.
-const chatHistory=mountChatHistory({host:log,isBusy:()=>chatBusy,onNew:()=>{resetRequest({clearHistory:true});log.replaceChildren()},onOpen:messages=>{resetRequest({clearHistory:true});conversation=messages.slice();log.replaceChildren();for(const m of conversation){const bubble=say(m.role==='user'?'user':'bot','');if(m.uiReceipt){renderChatReply(bubble,{before:m.content,answer:''});continue}renderChatReply(bubble,{before:m.toolReceipt||'',answer:withoutScenarioText(m.content,m.tradeScenario,m.responseLanguage||'he')});if(m.tradeScenario)appendScenario(bubble,m.tradeScenario)}}});
+const chatHistory=mountChatHistory({host:log,isBusy:()=>chatBusy,onNew:()=>{resetRequest({clearHistory:true});log.replaceChildren()},onOpen:messages=>{resetRequest({clearHistory:true});conversation=messages.slice();log.replaceChildren();for(const m of conversation){const bubble=say(m.role==='user'?'user':'bot','');if(m.uiReceipt){renderChatReply(bubble,{before:m.content,answer:''});continue}renderChatReply(bubble,{before:m.toolReceipt||'',answer:withoutScenarioText(m.content,m.tradeScenario,m.responseLanguage||'he'),citationSources:m.citationSources});if(m.tradeScenario)appendScenario(bubble,m.tradeScenario)}}});
 function resetRequest({clearHistory=false}={}){
  const invalidate=requestInvalidated;requestInvalidated=null;
  lastVisibleChart=null;conversationEpoch++;requestController?.abort();requestController=null;chatBusy=false;
@@ -399,21 +399,16 @@ async function ask(q,extra={}){
    else{try{const execution=await runChatActions(data.actions,{signal:activeController.signal,epoch});if(epoch!==conversationEpoch)return;localReceipt=[localReceipt,...execution.messages].filter(Boolean).join('\n');}catch(error){if(error.name==='AbortError'||error.subscriptionRequired)throw error;suffix+='\nלא ניתן לבצע את פעולות הגרף. נסה שוב.';}}
   }
   const scenarioText=data.tradeScenario?compactEntryStopText(data.tradeScenario,data.responseLanguage||preparedPayload.language):'';
-  const modelAnswer=chatAnswerText(withoutScenarioText(data.answer,data.tradeScenario,data.responseLanguage||preparedPayload.language));
-  const replyParts={before:localReceipt,answer:modelAnswer,after:suffix};
+  const hosted=['owner-hosted-search','market-hosted-search'].includes(data.webSearch?.kind);
+  const citationSources=hosted?cleanCitationSources(data.webSearch.sources):[];
+  const modelAnswer=chatAnswerText(withoutScenarioText(data.answer,data.tradeScenario,data.responseLanguage||preparedPayload.language),{inlineCitations:citationSources.length>0});
+  const replyParts={before:localReceipt,answer:modelAnswer,after:suffix,...(citationSources.length?{citationSources}:{})};
   const translate=window.asafTranslate|| (text=>text);
   const completedAnswer=localizedChatReply({...replyParts,before:''},translate)+(scenarioText?'\n\n'+scenarioText:'');
   renderChatReply(waiting,replyParts);
-  if(['owner-hosted-search','market-hosted-search'].includes(data.webSearch?.kind)&&Array.isArray(data.webSearch.sources)&&data.webSearch.sources.length){
-   const sources=document.createElement('p');
-   sources.className='chat-analysis-receipt';
-   const label=(data.responseLanguage||requestLanguage)==='he'?'מקורות מהחיפוש: ':'Web sources: ';
-   renderChatText(sources,label+data.webSearch.sources.slice(0,5).map(source=>'['+source.id+']').join(' '),document,data.webSearch.sources);
-   waiting.append(sources);
-  }
   if(data.tradeScenario)appendScenario(waiting,data.tradeScenario);
 
-  conversation.push({role:"user",content:question,chartContext:{symbol:preparedPayload.symbol,source:broadMarket||discovery?data.source:preparedPayload.source,interval:preparedPayload.interval,receivedAt:preparedPayload.receivedAt}},{role:"assistant",content:completedAnswer,responseLanguage:data.responseLanguage||preparedPayload.language,...(localReceipt?{toolReceipt:localReceipt}:{}),...(data.tradeScenario?{tradeScenario:data.tradeScenario}:{}),chartContext:{symbol:preparedPayload.symbol,source:broadMarket||discovery?data.source:preparedPayload.source,interval:preparedPayload.interval,receivedAt:preparedPayload.receivedAt}});
+  conversation.push({role:"user",content:question,chartContext:{symbol:preparedPayload.symbol,source:broadMarket||discovery?data.source:preparedPayload.source,interval:preparedPayload.interval,receivedAt:preparedPayload.receivedAt}},{role:"assistant",content:completedAnswer,responseLanguage:data.responseLanguage||preparedPayload.language,...(citationSources.length?{citationSources}:{}),...(localReceipt?{toolReceipt:localReceipt}:{}),...(data.tradeScenario?{tradeScenario:data.tradeScenario}:{}),chartContext:{symbol:preparedPayload.symbol,source:broadMarket||discovery?data.source:preparedPayload.source,interval:preparedPayload.interval,receivedAt:preparedPayload.receivedAt}});
   chatHistory.complete(conversation);conversation=conversation.slice(-400);
   if(data.analysisContext){const sourceDetails=document.createElement('details'),sourceSummary=document.createElement('summary');sourceSummary.textContent=(chatPresentationCopy[languageCode(document.documentElement.lang)]||chatPresentationCopy.en).details;sourceDetails.append(sourceSummary);waiting.append(sourceDetails);const receipt=document.createElement('p');receipt.className='chat-analysis-receipt';receipt.dir='auto';const source=analysisReceipt(data.analysisContext);receipt.textContent=window.asafTranslate?.(source)||source;analysisReceipts.set(receipt,source);sourceDetails.append(receipt);
    const volume=data.analysisContext.volumeComparison;

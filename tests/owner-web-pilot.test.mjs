@@ -240,3 +240,11 @@ test('a stalled public research answer switches to one search within its time bu
   assert.deepEqual(calls,[['model'],['search',q],['model']]);
  }finally{t.mock.timers.reset();process.env=oldEnv;globalThis.fetch=oldFetch;}
 });
+
+test('inline citation targets survive stored replies without raw metadata entering model history',async()=>{
+ const {cleanChatMessage}=await import('../chat-history-core.mjs');
+ const {selectConversationMessages}=await import('../conversation-context.mjs');
+ const m=cleanChatMessage({role:'assistant',content:'Verified answer [1]',citationSources:[{id:1,url:'https://sec.gov/filing',excerpt:'private snippet'},{id:2,url:'javascript:alert(1)'}]},'assistant');
+ assert.deepEqual(m.citationSources,[{id:1,url:'https://sec.gov/filing'}]);
+ assert.doesNotMatch(JSON.stringify(selectConversationMessages([m])),/sec\.gov|citationSources|private snippet/);
+});

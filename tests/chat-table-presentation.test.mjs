@@ -23,3 +23,13 @@ test('table conversion still removes citation appendices without removing preced
  const input='| Asset | Trigger |\n|---|---|\n| AMD | below 402.10 [1] |\nHold only while below 469.22.\n\nSources\n[1] example';
  assert.equal(chatAnswerText(input),'- Asset: AMD · Trigger: below 402.10\nHold only while below 469.22.');
 });
+
+test('hosted answer keeps inline markers and removes pasted URLs and duplicate source heading',()=>{
+ const sample='הנתון אושר. (［apnews.com](https://apnews.com/a?utm_source=openai)) [1]\n\nעדיין אין ודאות לסיבה. [2]\n\nמקורות מהחיפוש\nhttps://example.org/list';
+ assert.equal(chatAnswerText(sample,{inlineCitations:true}),'הנתון אושר. [1]\n\nעדיין אין ודאות לסיבה. [2]');
+ assert.equal(chatAnswerText(sample),'הנתון אושר.\n\nעדיין אין ודאות לסיבה.');
+ const embedded='הנתון אושר (［apnews.com](https://apnews.com/a [1])).';
+ assert.match(chatAnswerText(embedded,{inlineCitations:true}),/הנתון אושר\s+\[1\]\./);
+ assert.equal(chatAnswerText('קישור [לכלי](https://example.org/tool)'), 'קישור [לכלי](https://example.org/tool)');
+ assert.doesNotMatch(chatAnswerText(embedded,{inlineCitations:true}),/apnews|https/);
+});
