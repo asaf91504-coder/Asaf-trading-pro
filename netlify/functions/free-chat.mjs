@@ -53,6 +53,7 @@ const reply=(payload,status=200)=>Response.json(payload,{status,headers:{"Cache-
 const throttleReply=(code,language,status=429)=>reply({code,error:chatThrottleCopy(code,language)},status);
 const seen=new Map();
 const MAX_BODY=700000;
+const AUTO_RESEARCH_MODEL_MS=20000,AUTO_RESEARCH_TOTAL_MS=49000;
 const SYSTEM=`אתה ASAF MARKET AI — אנליסט מסחר המנהל שיחה טבעית בעברית. ההתמחות המרכזית שלך היא שוקי ההון: מניות, מדדים, אג"ח, קריפטו, מט"ח, גרפים, ניתוח טכני, דוחות, סקטורים, תמחור וסיכון.
 אין לך כלי לביצוע מסחר או לשמירת עסקאות מתוך תשובת טקסט. אל תטען ששמרת, קנית או מכרת. בקשת תיעוד ביומן פותחת טיוטה בממשק, ורק אישור השמירה והצלחתו מעידים על רישום.
 אתה **לא** מנוע תשובות מוכנות. ענה לעניין, התייחס לשאלת המשתמש המסוימת ולקונטקסט ההודעות הקודמות; אפשר לשאול שאלות המשך.
@@ -155,6 +156,7 @@ function rateLimit(){
  recent.push(now);seen.set(key,recent);return true;
 }
 function publicSearchReply(result,{language,owner,ai,crypto=false}){
+ if(result.code==='web_search_time_budget')return reply({error:language==='he'?'הזמן לחיפוש נגמר לפני שהתקבלה תשובה עם מקורות. השאלה נשמרה.':'Search time ran out before a sourced answer was ready. Your question was saved.',code:result.code},504);
  if(result.status===429&&['owner_chat_burst_limited','chat_web_search_quota_exhausted'].includes(result.code))return throttleReply(result.code,language);
  if(result.status!==200){
   const unused=['search_cost_unverified','owner_web_quota_unavailable','owner_web_question_not_supported'].includes(result.code);
@@ -204,11 +206,13 @@ async function handler(request,{requireOwner=false}={}){
  const canAutoSearch=publicMode&&!!(ownerChat?ownerWebPilotLimit():memberWebMonthlyLimit());
  const automaticResearch=publicMode&&!payload.newsArticleId&&!discovery&&publicMarketResearchEligible(question);
  const freshResearch=automaticResearch&&publicMarketFreshIntent(question);
+ let publicSearchRequest;
+ const searchThisQuestion=(ownerBurstReserved=false)=>publicSearchRequest??=requestPublicWebFallback({member,question,language:responseLanguage,ownerBurstReserved,deadlineAt:startedAt+AUTO_RESEARCH_TOTAL_MS,signal:request.signal})
+  .then(result=>publicSearchReply(result,{language:responseLanguage,owner:ownerChat,ai,crypto:cryptoNews}));
  if(freshResearch&&(canAutoSearch||!broadMarket)){
   // Only this question goes out. Entitlement and durable quota are checked
   // before the hosted request; do not consult candles, history or receipts.
-  const result=await requestPublicWebFallback({member,question,language:responseLanguage});
-  return publicSearchReply(result,{language:responseLanguage,owner:ownerChat,ai,crypto:cryptoNews});
+  return await searchThisQuestion();
  }
  // A market overview does not inherit the visible instrument, licensed data,
  // image, prior conversation, client receipts or chart-action mode.
@@ -337,32 +341,34 @@ async function handler(request,{requireOwner=false}={}){
   return reply({...fallback,responseLanguage,tradeScenario:null,analysisContext,source:context?.source||'Twelve Data',provider:ai.provider,model:ai.model,...(ownerChat?{ownerChatNoAppCredits:true}:{}),...(discoverySnapshot?{scannerDiscovery:{scanned:discoverySnapshot.scanned,total:discoverySnapshot.total,updatedAt:discoverySnapshot.updatedAt,candidates:discoverySnapshot.candidates.map(c=>({symbol:c.symbol,side:c.side,status:c.status,asOf:c.asOf,receivedAt:c.receivedAt}))}}:{})});
  };
  // Keep the complete function below the host's 60-second execution ceiling.
- const remainingMs=Math.min(45000,50000-(Date.now()-startedAt));
+ const canSignalWeb=automaticResearch&&!webResearch&&!payload.chartControl&&!needsScenario&&!bars&&!image;
+ const canFallbackOnDelay=canSignalWeb&&canAutoSearch;
+ const elapsedMs=Date.now()-startedAt;
+ if(canFallbackOnDelay&&elapsedMs>=AUTO_RESEARCH_MODEL_MS)return await searchThisQuestion(ownerChat);
+ const remainingMs=canFallbackOnDelay?AUTO_RESEARCH_MODEL_MS-elapsedMs:Math.min(45000,50000-elapsedMs);
  if(remainingMs<=0)return fallbackResponse()||reply({error:'הכנת הנתונים התעכבה. השאלה נשמרה ואפשר לנסות שוב.',code:'preparation_timeout'},504);
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),remainingMs);
+ const modelSignal=AbortSignal.any([controller.signal,request.signal]);
  try{
   // Storage/quota preparation can cross the trial boundary. Do not send a
   // previously authorized snapshot or inherited derived prices after expiry.
   if(privateTrial&&(twelveRequested||discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length||hasTwelveHistory&&!historyRestricted)&&!marketAccessAllowed(member?.id,process.env,Date.now()))return reply({error:'תקופת הניסיון או הרשאת בעל החשבון אינן פעילות עוד. לא נשלחו נתוני שוק למודל.',code:'market_trial_unavailable'},403);
-  const canSignalWeb=automaticResearch&&!webResearch&&!payload.chartControl&&!needsScenario&&!bars&&!image;
   const promptMessages=[{role:'system',content:SYSTEM+MARKET_QA_POLICY+(canSignalWeb?PUBLIC_WEB_DECISION_POLICY:'')+(broadMarket?BROAD_MARKET_SYSTEM:'')+(discovery?SCANNER_CHAT_POLICY:'')+(!broadMarket&&!discovery?'\nCURRENT ASSET: The verified context symbol belongs to the current question. Earlier messages may describe other stocks; never copy their prices, levels, direction or limitations into the current asset. A new conversation is never required to change symbols.\n':'')+(!broadMarket&&!selectedArticleId&&needsScenario?TECHNICAL_REVIEW_SYSTEM:'')+(meta.source==='Twelve Data'||discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length?VENTURE_AI_POLICY:'')+(webResearch?WEB_RESEARCH_SYSTEM:'')+(payload.chartControl===true?CHART_CONTROL_SYSTEM:'')+responseLanguageInstruction(responseLanguage)},...history,{role:'user',content}];
-  const result=await requestAI({signal:controller.signal,messages:withMichaKnowledge(promptMessages,question)});
+  const result=await requestAI({signal:modelSignal,messages:withMichaKnowledge(promptMessages,question)});
+  if(canFallbackOnDelay&&controller.signal.aborted&&!request.signal.aborted)return await searchThisQuestion(ownerChat);
   const {truncated}=result;
   const answer=chatAnswerText(neutralEducationalText(result.answer,responseLanguage));
   const ownerState=ownerChat?{ownerChatNoAppCredits:true}:{};
   if(answer.includes(SCOPE_MARKER))return reply(scopeError(payload.language),422);
   if(canSignalWeb&&!truncated&&answer===PUBLIC_WEB_NEEDED){
-   if(Date.now()-startedAt>21500)return reply({error:responseLanguage==='he'?'לא היה מספיק מידע אמין ולא נשאר זמן לחיפוש. אפשר לנסות שוב.':'There was not enough reliable information and the search window expired. You can try again.',code:'web_search_time_budget'},503);
-   // The owner already used the per-turn burst slot above. The hosted call
-   // still reserves a separate web allowance and never sends model output.
-   const web=await requestPublicWebFallback({member,question,language:responseLanguage,ownerBurstReserved:ownerChat});
-   return publicSearchReply(web,{language:responseLanguage,owner:ownerChat,ai,crypto:cryptoNews});
+   // The search has its own time limit and never receives model output.
+   return await searchThisQuestion(ownerChat);
   }
 
   if(payload.chartControl===true){const parsed=parseChartToolResponse(result.answer,{truncated,language:responseLanguage});return reply({...ownerState,...parsed,answer:chatAnswerText(neutralEducationalText(parsed.answer,responseLanguage))+scenarioSuffix,tradeScenario,responseLanguage,truncated,historyRestricted,analysisContext,...(webSearch?{webSearch}:{}),...(discoverySnapshot?{scannerDiscovery:{scanned:discoverySnapshot.scanned,total:discoverySnapshot.total,updatedAt:discoverySnapshot.updatedAt,candidates:discoverySnapshot.candidates.map(c=>({symbol:c.symbol,side:c.side,status:c.status,asOf:c.asOf,receivedAt:c.receivedAt}))}}:{}),provider:result.provider,model:result.model,source:context?.source||(discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length?"Twelve Data":"none"),latestBarTime:context?.lastCandleTime||null,...(newsArticle?{newsArticle}:{})})};
   const text=answer.slice(0,7500)+(truncated?"\n\n⚠️ "+assistantReplyCopy(responseLanguage).textTruncated:"");
   return reply({...ownerState,answer:text+scenarioSuffix,tradeScenario,responseLanguage,truncated,historyRestricted,analysisContext,...(webSearch?{webSearch}:{}),...(discoverySnapshot?{scannerDiscovery:{scanned:discoverySnapshot.scanned,total:discoverySnapshot.total,updatedAt:discoverySnapshot.updatedAt,candidates:discoverySnapshot.candidates.map(c=>({symbol:c.symbol,side:c.side,status:c.status,asOf:c.asOf,receivedAt:c.receivedAt}))}}:{}),provider:result.provider,model:result.model,source:context?.source||(discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length?"Twelve Data":"none"),latestBarTime:context?.lastCandleTime||null,...(newsArticle?{newsArticle}:{})});
- }catch(error){const fallback=fallbackResponse();if(fallback)return fallback;if(error instanceof AIProviderError)return error.status===429?throttleReply(error.code,responseLanguage):reply({error:error.message,code:error.code},error.status);return reply({error:error?.name==='AbortError'?'מודל ה-AI לא ענה בזמן. השאלה נשמרה ואפשר לנסות שוב.':'אין כרגע חיבור למודל ה-AI',code:error?.name==='AbortError'?'model_timeout':'model_unavailable'},502)}
+ }catch(error){if(canFallbackOnDelay&&controller.signal.aborted&&!request.signal.aborted)return await searchThisQuestion(ownerChat);const fallback=fallbackResponse();if(fallback)return fallback;if(error instanceof AIProviderError)return error.status===429?throttleReply(error.code,responseLanguage):reply({error:error.message,code:error.code},error.status);return reply({error:error?.name==='AbortError'?'מודל ה-AI לא ענה בזמן. השאלה נשמרה ואפשר לנסות שוב.':'אין כרגע חיבור למודל ה-AI',code:error?.name==='AbortError'?'model_timeout':'model_unavailable'},502)}
  finally{clearTimeout(timeout)}
 }
 

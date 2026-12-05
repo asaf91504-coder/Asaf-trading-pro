@@ -174,3 +174,47 @@ test('automatic public research applies to unknown market facts, not well-known 
   assert.equal(all.length,4);
  }finally{process.env=oldEnv;globalThis.fetch=oldFetch;}
 });
+
+test('a stalled public research answer switches to one search within its time budget, not after user cancellation',async t=>{
+ const oldEnv=process.env,oldFetch=globalThis.fetch,state=fixture(),calls=[];
+ const owner=seed(state,'owner@example.test',id,'f'.repeat(64));
+ process.env={...identityEnv,...env};
+ t.mock.timers.enable({apis:['setTimeout']});
+ let started;
+ globalThis.fetch=async(url,options)=>{
+  const body=JSON.parse(options.body);
+  if(url==='https://fixture.upstash.io'){
+   if(body[0]==='EVAL'&&(body[1].includes('owner-chat-burst')||body[1].includes('owner-web-pilot')))return Response.json({result:1});
+   return Response.json({result:await state.run(body)});
+  }
+  assert.equal(url,'https://api.openai.com/v1/responses');
+  if(body.tools){
+   calls.push(['search',body.input]);
+   return Response.json(response());
+  }
+  calls.push(['model']);
+  return new Promise((resolve,reject)=>{
+   options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true});
+   started();
+  });
+ };
+ const q='How do bonds described as make-whole callable differ from standard callable bonds?';
+ try{
+  const reached=new Promise(resolve=>{started=resolve});
+  const pending=chat(request('free-chat',{message:q,language:'en'},owner.cookie));
+  await reached;
+  t.mock.timers.tick(20000);
+  const result=await pending;
+  assert.equal(result.status,200);
+  assert.equal((await result.json()).webSearch.kind,'owner-hosted-search');
+  assert.deepEqual(calls,[['model'],['search',q]]);
+  const cancelled=new AbortController();
+  const reachedAgain=new Promise(resolve=>{started=resolve});
+  const pendingAgain=chat(new Request(request('free-chat',{message:q,language:'en'},owner.cookie),{signal:cancelled.signal}));
+  await reachedAgain;
+  cancelled.abort();
+  t.mock.timers.tick(20000);
+  assert.equal((await pendingAgain).status,502);
+  assert.deepEqual(calls,[['model'],['search',q],['model']]);
+ }finally{t.mock.timers.reset();process.env=oldEnv;globalThis.fetch=oldFetch;}
+});
