@@ -61,7 +61,7 @@ test('one billed attempt is pre-reserved and carries only current question plus 
 });
 import chat from '../netlify/functions/free-chat.mjs';
 import auth from '../netlify/functions/auth.mjs';
-import {fixture,seed,seedPaid,request,env as identityEnv,origin} from './identity-fixture.mjs';
+import {fixture,seed,seedPaid,request,env as identityEnv,origin,prefix} from './identity-fixture.mjs';
 import {renderChatText} from '../chat-text.mjs';
 
 test('configured owner uses isolated hosted route and non-owner never gets access or provider calls',async()=>{
@@ -127,15 +127,24 @@ test('automatic public research applies to unknown market facts, not well-known 
  const oldEnv=process.env,oldFetch=globalThis.fetch,state=fixture(),all=[],searches=[];
  const owner=seed(state,'owner@example.test',id,'d'.repeat(64));
  const other=seed(state,'other@example.test','fedcbafe-fedc-fedc-fedc-fedcbafedcba','e'.repeat(64));
+ const legacy=seed(state,'legacy@example.test','12345678-aaaa-bbbb-cccc-123456789abc','a'.repeat(64));
+ seedPaid(state,legacy,Date.now()+86400000);
  seedPaid(state,other,Date.now()+86400000);
+ const recordKey=[...state.db.keys()].filter(k=>k.startsWith(prefix+'billing:account:')).at(-1);
+ state.db.set(recordKey,JSON.stringify({...JSON.parse(state.db.get(recordKey)),planId:'starter',creditAnchor:Date.now()-1000}));
  process.env={...identityEnv,...env,ASAF_WEEKLY_CREDITS_ENABLED:'true',ASAF_MEMBER_OPENAI_WEB_APPROVED:'true',ASAF_MEMBER_OPENAI_WEB_MONTHLY_LIMIT:'5'};
- let reservations=0,bursts=0,memberAvailable=true;
+ let reservations=0,bursts=0,memberAvailable=true,availableCredits=20,creditReservations=0,refunds=0;
  globalThis.fetch=async(url,options)=>{
   const body=JSON.parse(options.body);
   if(url==='https://fixture.upstash.io'){
    if(body[0]==='EVAL'&&body[1].includes('owner-chat-burst')){bursts++;return Response.json({result:1});}
    if(body[0]==='EVAL'&&body[1].includes('owner-web-pilot'))return Response.json({result:1});
    if(body[0]==='EVAL'&&body[1].includes('member-public-web')){reservations++;return Response.json({result:memberAvailable?1:0});}
+   if(body[0]==='EVAL'&&body[1].includes('weekly-credit-reserve')){
+    const amount=Number(body[5]);if(availableCredits<amount)return Response.json({result:-1});
+    availableCredits-=amount;creditReservations++;return Response.json({result:amount});
+   }
+   if(body[0]==='EVAL'&&body[1].includes('weekly-credit-refund')){refunds++;return Response.json({result:1});}
    return Response.json({result:await state.run(body)});
   }
   assert.equal(url,'https://api.openai.com/v1/responses');
@@ -164,15 +173,22 @@ test('automatic public research applies to unknown market facts, not well-known 
   const {maxCredits}=await needed.json();
   assert.equal(searches.length,1);
   const success=await (await ask(q3,other,{...fields,creditConsent:maxCredits})).json();
-  assert.equal(success.webSearch.kind,'market-hosted-search');
+  assert.equal(success.webSearch.kind,'market-hosted-search');assert.equal(success.credits.charged,maxCredits);
   assert.equal(searches.at(-1).input,q3);
   assert.doesNotMatch(JSON.stringify(searches.at(-1)),/CoinLore|BTCUSD/);
   const replay=await (await ask(q3,other,{...fields,creditConsent:maxCredits})).json();
   assert.equal(replay.webSearch.kind,'market-hosted-search');
-  assert.equal(searches.length,2);assert.equal(reservations,1);
+  assert.equal(searches.length,2);assert.equal(reservations,1);assert.equal(creditReservations,1);
+  const legacyResponse=await ask(q3,legacy,{creditConsent:maxCredits});
+  assert.equal(legacyResponse.status,403);assert.equal((await legacyResponse.json()).code,'web_search_credits_required');
+  assert.equal(reservations,1);
   memberAvailable=false;
   assert.equal((await ask(q3,other,{creditConsent:maxCredits})).status,429);
-  assert.equal(searches.length,2);
+  assert.equal(searches.length,2);assert.equal(refunds,1);
+  availableCredits=0;memberAvailable=true;
+  const noCredit=await ask(q3,other,{creditConsent:maxCredits});
+  assert.equal(noCredit.status,402);assert.equal((await noCredit.json()).credits.charged,0);
+  assert.equal(reservations,2);assert.equal(searches.length,2);
   delete process.env.ASAF_MEMBER_OPENAI_WEB_APPROVED;
   assert.equal((await ask(q3,other)).status,503);
   assert.equal(searches.length,2);

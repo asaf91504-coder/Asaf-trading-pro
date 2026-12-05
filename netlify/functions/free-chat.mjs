@@ -165,7 +165,7 @@ function publicSearchReply(result,{language,owner,ai,crypto=false}){
  }
  return reply({answer:chatAnswerText(neutralEducationalText(result.answer,language)),responseLanguage:language,...(owner?{ownerChatNoAppCredits:true}:{}),analysisContext:null,source:'none',provider:ai.provider,model:ai.model,webSearch:{status:'available',kind:owner?'owner-hosted-search':'market-hosted-search',searchedAt:result.searchedAt,sources:result.sources}});
 }
-async function handler(request,{requireOwner=false}={}){
+async function handler(request,{requireOwner=false,reservedCreditMemberId=null}={}){
  const startedAt=Date.now();
  if(request.method!=="POST")return reply({error:"POST only"},405);
  const ai=aiProviderConfig();
@@ -203,12 +203,19 @@ async function handler(request,{requireOwner=false}={}){
  const excludedSymbols=[...new Set([...(discovery?.excludeSymbols||[]),...(discovery?.more?previousScannerSymbols(payload.history,approvedMarketSymbols()):[])])].slice(0,1000);
  const broadMarket=!payload.newsArticleId&&currentUSMarketIntent(question);
  const cryptoNews=publicMode&&!payload.newsArticleId&&cryptoNewsIntent(question);
- const canAutoSearch=publicMode&&!!(ownerChat?ownerWebPilotLimit():memberWebMonthlyLimit());
+ const memberSearchConfigured=publicMode&&!ownerChat&&!!memberWebMonthlyLimit();
+ const memberCreditReserved=memberSearchConfigured&&reservedCreditMemberId===member?.id;
+ const canAutoSearch=publicMode&&(ownerChat?!!ownerWebPilotLimit():memberCreditReserved);
  const automaticResearch=publicMode&&!payload.newsArticleId&&!discovery&&publicMarketResearchEligible(question);
  const freshResearch=automaticResearch&&publicMarketFreshIntent(question);
  let publicSearchRequest;
- const searchThisQuestion=(ownerBurstReserved=false)=>publicSearchRequest??=requestPublicWebFallback({member,question,language:responseLanguage,ownerBurstReserved,deadlineAt:startedAt+AUTO_RESEARCH_TOTAL_MS,signal:request.signal})
-  .then(result=>publicSearchReply(result,{language:responseLanguage,owner:ownerChat,ai,crypto:cryptoNews}));
+ const searchThisQuestion=(ownerBurstReserved=false)=>{
+  // No customer search allowance can be used until this exact request
+  // reserves credits for the same authenticated member.
+  if(memberSearchConfigured&&!memberCreditReserved)return Promise.resolve(reply({error:responseLanguage==='he'?'חיפוש אוטומטי דורש חשבון עם קרדיטים זמינים. לא בוצע חיפוש.':'Automatic search requires available chat credits. No search was made.',code:'web_search_credits_required',credits:{charged:0}},403));
+  return publicSearchRequest??=requestPublicWebFallback({member,question,language:responseLanguage,ownerBurstReserved,deadlineAt:startedAt+AUTO_RESEARCH_TOTAL_MS,signal:request.signal})
+   .then(result=>publicSearchReply(result,{language:responseLanguage,owner:ownerChat,ai,crypto:cryptoNews}));
+ };
  if(freshResearch&&(canAutoSearch||!broadMarket)){
   // Only this question goes out. Entitlement and durable quota are checked
   // before the hosted request; do not consult candles, history or receipts.
@@ -409,7 +416,7 @@ export default async function creditAwareHandler(request){
    if(e.status!==402)return unknownChatRequest(body.requestId,body.language);
    return await finishChatRequest(claim,reply({error:e.message,code:'credits_exhausted',credits:{charged:0}},402));
   }
-  const response=await handler(request);
+  const response=await handler(request,{reservedCreditMemberId:ticket?.credits>0?member.id:null});
   if(!response.ok&&ticket){await ticket.refund();ticket=null;}
   if(response.ok&&ticket){const data=await response.json();if(data.answerMode==='verified-data'&&data.modelUnavailable===true){await ticket.refund();const result=reply({...data,credits:{charged:0,remaining:ticket.remaining+ticket.credits,resetsAt:ticket.resetsAt}});ticket=null;return await finishChatRequest(claim,result)}return await finishChatRequest(claim,reply({...data,credits:{charged:ticket.credits,remaining:ticket.remaining,resetsAt:ticket.resetsAt}}))}
   return await finishChatRequest(claim,response);
