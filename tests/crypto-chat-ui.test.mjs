@@ -3,6 +3,7 @@ import {questionAsset,sameChatAsset,stockDiscoveryIntent} from '../chat-asset-in
 import {resolveDiscoveryContext} from '../chat-discovery-context.mjs';
 import {chatAnswerText} from '../chat-answer-presentation.mjs';
 import {isLearningQuestion} from '../chat-request-intent.mjs';
+import {publicMarketFreshIntent,publicMarketResearchEligible} from '../chat-public-research-intent.mjs';
 import {currentUSMarketIntent} from '../chat-market-intent.mjs';
 import {chatThrottleDisplay} from '../chat-throttle-copy.mjs';
 import {languageCode} from '../interface-language.mjs';
@@ -66,7 +67,7 @@ test('AI receives a server-crypto request flag rather than a stock-provider or u
  c.localChart.settings=()=>({style:'candles',indicators:['MA20']});
  c.fetch=async(url,options)=>{assert.equal(url,'/.netlify/functions/free-chat');payload=JSON.parse(options.body);return {ok:true,json:async()=>({answer:'ניתוח נתוני CoinLore'})}};
  Object.assign(c,{renderSearchSources,requestsChartAnalysis,hasAnalysisCandles,historyForModel,renderChatText:(el,text)=>{el.textContent=text}});c.window.dispatchEvent=()=>{};
- c.resolveDiscoveryContext=resolveDiscoveryContext;c.questionAsset=questionAsset;c.sameChatAsset=sameChatAsset;c.stockDiscoveryIntent=stockDiscoveryIntent;c.chatAnswerText=chatAnswerText;c.isLearningQuestion=isLearningQuestion;c.currentUSMarketIntent=currentUSMarketIntent;c.languageCode=languageCode;c.entryStopText=entryStopText;c.compactEntryStopText=compactEntryStopText;c.withoutScenarioText=withoutScenarioText;c.analysisReceipts=new Map();c.appendScenario=()=>{};c.chatThrottleDisplay=chatThrottleDisplay;c.localizedChatReply=localizedChatReply;c.renderChatReply=(el,parts)=>c.renderChatText(el,localizedChatReply(parts,c.window.asafTranslate));
+ c.resolveDiscoveryContext=resolveDiscoveryContext;c.questionAsset=questionAsset;c.sameChatAsset=sameChatAsset;c.stockDiscoveryIntent=stockDiscoveryIntent;c.chatAnswerText=chatAnswerText;c.isLearningQuestion=isLearningQuestion;c.currentUSMarketIntent=currentUSMarketIntent;c.publicMarketFreshIntent=publicMarketFreshIntent;c.publicMarketResearchEligible=publicMarketResearchEligible;c.languageCode=languageCode;c.entryStopText=entryStopText;c.compactEntryStopText=compactEntryStopText;c.withoutScenarioText=withoutScenarioText;c.analysisReceipts=new Map();c.appendScenario=()=>{};c.chatThrottleDisplay=chatThrottleDisplay;c.localizedChatReply=localizedChatReply;c.renderChatReply=(el,parts)=>c.renderChatText(el,localizedChatReply(parts,c.window.asafTranslate));
  c.journalIntent=journalIntent;c.selectConversationMessages=selectConversationMessages;
  c.chatRequests=createChatRequestTracker({storage:null});c.chatRequestCopy=chatRequestCopy;
  vm.runInContext(source.slice(source.indexOf('async function ask('),source.indexOf("$('clearConversation')")),c);await c.ask('explain this chart');
