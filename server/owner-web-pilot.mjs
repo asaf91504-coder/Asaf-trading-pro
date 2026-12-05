@@ -11,7 +11,7 @@ import {cryptoNewsIntent} from '../chat-crypto-news-intent.mjs';
 import {currentUSMarketIntent} from '../chat-market-intent.mjs';
 import {CONCISE_CHAT_POLICY,responseDepthPolicy} from '../chat-request-intent.mjs';
 
-const MAX_QUESTIONS=10,MAX_BYTES=1200;
+const MAX_QUESTIONS=1000,MAX_BYTES=1200;
 const RESERVE=`-- owner-web-pilot
 local n=tonumber(redis.call('GET',KEYS[1]) or '0')
 if not n or n>=tonumber(ARGV[1]) then return 0 end
@@ -19,7 +19,7 @@ redis.call('INCR',KEYS[1])
 return 1`;
 export function ownerWebPilotLimit(env=process.env){
  const ai=aiProviderConfig(env),raw=env.ASAF_OWNER_OPENAI_WEB_PILOT_TOTAL;
- if(env.ASAF_OWNER_OPENAI_WEB_PILOT_APPROVED!=='true'||env.ASAF_PUBLIC_AUTH_ENABLED!=='true'||ai.provider!=='openai'||!ai.enabled||!storeConfigured(env)||typeof raw!=='string'||!/^(?:[1-9]|10)$/.test(raw))return 0;
+ if(env.ASAF_OWNER_OPENAI_WEB_PILOT_APPROVED!=='true'||env.ASAF_PUBLIC_AUTH_ENABLED!=='true'||ai.provider!=='openai'||!ai.enabled||!storeConfigured(env)||typeof raw!=='string'||!/^(?:[1-9][0-9]{0,2}|1000)$/.test(raw))return 0;
  return Math.min(MAX_QUESTIONS,Number(raw));
 }
 const forbidden=/(?:https?:\/\/|[\p{L}\p{N}_.+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}|\b(?:sk-|AKIA)[A-Z0-9_-]{10}|\b(?:bearer|secret|password|token|api[ _-]?key)\s*[=:]|סיסמ[ההת]\s*[:=]|\b(?:quote|share price|stock price|current price|now trading|trade for me|submit an order)\b|(?:מחיר|ציטוט) (?:המניה|עדכני|חי|עכשיו|זמן אמת)|כמה (?:עולה|שווה|נסחרת?))/iu;
@@ -96,7 +96,7 @@ export async function requestOwnerWebPilot({member,question,language,env=process
  try{
   if(!ownerBurstReserved&&!await reserveOwnerChatBurst(member,{env,run,now}))return {code:'owner_chat_burst_limited',status:429};
   // No rotation, TTL, refund on uncertain provider use, or automatic retries.
-  if(await run(['EVAL',RESERVE,'1',storageKey('ai:owner-web-pilot:v1',env),String(limit)],{env})!==1)return {code:'chat_web_search_quota_exhausted',status:429};
+  if(await run(['EVAL',RESERVE,'1',storageKey('ai:owner-web-pilot:v1',env),String(limit)],{env})!==1)return {code:'owner_web_search_quota_exhausted',status:429};
  }catch{return {code:'owner_web_quota_unavailable',status:503}}
  return callHostedPublicSearch({question,language,env,fetcher,now,deadlineAt,signal});
 }

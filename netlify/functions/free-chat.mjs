@@ -157,7 +157,7 @@ function rateLimit(){
 }
 function publicSearchReply(result,{language,owner,ai,crypto=false}){
  if(result.code==='web_search_time_budget')return reply({error:language==='he'?'הזמן לחיפוש נגמר לפני שהתקבלה תשובה עם מקורות. השאלה נשמרה.':'Search time ran out before a sourced answer was ready. Your question was saved.',code:result.code},504);
- if(result.status===429&&['owner_chat_burst_limited','chat_web_search_quota_exhausted'].includes(result.code))return throttleReply(result.code,language);
+ if(result.status===429&&['owner_chat_burst_limited','owner_web_search_quota_exhausted','chat_web_search_quota_exhausted'].includes(result.code))return throttleReply(result.code,language);
  if(result.status!==200){
   const unused=['search_cost_unverified','owner_web_quota_unavailable','owner_web_question_not_supported'].includes(result.code);
   const message=unused?(language==='he'?'אין כרגע חיפוש אינטרנט זמין לשאלה הזאת. לא הצגתי תשובה לא מאומתת.':'Web research is unavailable for this question. No unverified answer was presented.'):(language==='he'?'החיפוש לא החזיר תשובה עם מקורות שאפשר לצטט. לא נשלח חיפוש חוזר.':'Search did not return an answer with citable sources. No automatic retry was made.');
@@ -219,7 +219,7 @@ async function handler(request,{requireOwner=false}={}){
  if(broadMarket||discovery)payload={message:question,language:responseLanguage,webSearch:false};
  if(ownerChat&&payload.webSearch===true&&ownerWebPilotLimit()){
   const result=await requestOwnerWebPilot({member,question,language:responseLanguage});
-  if(result.status===429&&['owner_chat_burst_limited','chat_web_search_quota_exhausted'].includes(result.code))return throttleReply(result.code,responseLanguage);
+  if(result.status===429&&['owner_chat_burst_limited','owner_web_search_quota_exhausted','chat_web_search_quota_exhausted'].includes(result.code))return throttleReply(result.code,responseLanguage);
   const copy={
    owner_web_question_not_supported:['הפיילוט מיועד למחקר ציבורי על השוק, חדשות ודוחות. אל תצרף פרטים אישיים או תבקש ציטוטי מחיר.','The pilot searches public market, news and filing questions only. Do not include private information or request price quotes.'],
    owner_web_no_citations:['לא התקבלה תשובה עם מקורות מאומתים. אפשר להמשיך בלי חיפוש.','No answer with validated source links was returned. You can continue without search.'],

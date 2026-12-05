@@ -7,10 +7,11 @@ const env={ASAF_EXTERNAL_SERVICES_APPROVED:'true',ASAF_REDIS_REST_URL:'https://f
 const text='דוח חדש [2]';
 const citation={type:'url_citation',start_index:0,end_index:7,url:'https://www.sec.gov/filings/123',title:'Source'};
 const response=(annotations=[citation])=>({status:'completed',output:[{type:'web_search_call',status:'completed'},{type:'message',role:'assistant',content:[{type:'output_text',text,annotations}]}]});
-test('pilot is disabled by default and accepts only a finite explicit total capped at ten',()=>{
- for(const v of [undefined,'0','11','1e1',' 1','1.1'])assert.equal(ownerWebPilotLimit({...env,ASAF_OWNER_OPENAI_WEB_PILOT_TOTAL:v}),0);
+test('pilot is disabled by default and accepts only a finite explicit total capped at one thousand',()=>{
+ for(const v of [undefined,'0','1001','1e3',' 1','1.1','01000'])assert.equal(ownerWebPilotLimit({...env,ASAF_OWNER_OPENAI_WEB_PILOT_TOTAL:v}),0);
  assert.equal(ownerWebPilotLimit({...env,ASAF_OWNER_OPENAI_WEB_PILOT_APPROVED:undefined}),0);
  assert.equal(ownerWebPilotLimit(env),10);
+ assert.equal(ownerWebPilotLimit({...env,ASAF_OWNER_OPENAI_WEB_PILOT_TOTAL:'1000'}),1000);
 });
 test('supports bounded public broad market, equities and crypto research, not private or price requests',()=>{
  for(const q of ['מה אתה חושב על השוק היום','What did Nvidia report in its latest earnings?','מה חדש בשוק הקריפטו?','What is the latest Bitcoin ETF news?'])assert.equal(ownerWebPilotQuestion(q),true,q);
@@ -35,11 +36,12 @@ test('eligibility and exhausted distributed allowance fail before any hosted sea
  const unexpected=()=>assert.fail('unexpected outbound');
  assert.equal((await requestOwnerWebPilot({member:{id:'wrong'},env,run:unexpected,fetcher:unexpected})).status,503);
  assert.equal((await requestOwnerWebPilot({member,env,question:'personal advice',run:unexpected,fetcher:unexpected})).status,422);
- const cmds=[];const out=await requestOwnerWebPilot({member,env,question:'מה אתה חושב על השוק היום',run:async args=>{cmds.push(args);return cmds.length===1?1:0},fetcher:unexpected});
- assert.equal(out.status,429);
+ const cmds=[];const out=await requestOwnerWebPilot({member,env:{...env,ASAF_OWNER_OPENAI_WEB_PILOT_TOTAL:'1000'},question:'מה אתה חושב על השוק היום',run:async args=>{cmds.push(args);return cmds.length===1?1:0},fetcher:unexpected});
+ assert.equal(out.status,429);assert.equal(out.code,'owner_web_search_quota_exhausted');
  assert.match(cmds[0][1],/owner-chat-burst/);
  assert.match(cmds[1][1],/owner-web-pilot/);
  assert.match(cmds[1][3],/ai:owner-web-pilot:v1$/);
+ assert.equal(cmds[1][4],'1000');
 });
 test('one billed attempt is pre-reserved and carries only current question plus constrained instructions',async()=>{
  const calls=[],question='What did NVDA say in its latest earnings?';
@@ -97,7 +99,11 @@ test('configured owner uses isolated hosted route and non-owner never gets acces
   assert.equal(withStaleChart.status,200);
   assert.equal((await withStaleChart.json()).webSearch.kind,'owner-hosted-search');
   assert.equal(calls.at(-1).input,move.message);
-  assert.equal((await chat(request('free-chat',move,owner.cookie))).status,429);
+  const exhausted=await chat(request('free-chat',move,owner.cookie));
+  assert.equal(exhausted.status,429);
+  const message=await exhausted.json();
+  assert.equal(message.code,'owner_web_search_quota_exhausted');
+  assert.doesNotMatch(message.error,/חודשית/);
   assert.equal(calls.length,2);
   delete process.env.ASAF_OWNER_OPENAI_WEB_PILOT_APPROVED;
   const withoutPilot=await chat(request('free-chat',move,owner.cookie));
