@@ -24,7 +24,7 @@ export function positionInputErrors(input={}) {
  return errors;
 }
 
-if (typeof document!=='undefined') {
+if (typeof document!=='undefined' && document.getElementById('risk') && document.getElementById('calc')) {
   const $=id=>document.getElementById(id), outputs=['riskAmount','shares','rr','positionValue','targetProfit','actualRiskPct'];
   const number=n=>n.toLocaleString('en-US',{maximumFractionDigits:2}), money=n=>'$'+number(n);
   const fieldIds={account:'account',riskPercent:'pct',entry:'entry',stop:'stop',target:'target',budget:'positionBudget',side:'riskSide'};
@@ -55,6 +55,7 @@ if (typeof document!=='undefined') {
       $('riskTargetResults').hidden=r.ratio==null;
       $('riskSummary').textContent=r.shares?'לפי הכניסה והסטופ שהזנת, הסיכון המתוכנן למניה הוא '+money(Math.abs(input.entry-input.stop))+'.':'אין כמות מניות שלמות שעומדת במגבלות שהזנת.';
       $('riskLimit').textContent=!r.shares?'התקציב אינו מספיק למניה שלמה אחת במסגרת הסיכון שנבחר.':r.capitalLimited?'הכמות הוגבלה לפי ההון הזמין לעסקה. תקציב הסיכון המרבי: '+money(r.riskBudget)+'.':'הכמות הוגבלה לפי תקציב הסיכון: '+money(r.riskBudget)+'.';
+      if(focusError && $('risk').hasAttribute('data-public-risk')) $('publicRiskResult')?.focus();
     } catch(err){outputs.forEach(id=>$(id).textContent='—');$('riskLimit').textContent='';$('riskSummary').textContent='השלם או תקן את השדות כדי לראות תוצאה.';$('riskTargetResults').hidden=true;$('riskError').textContent=err.message}
   }
   $('rr').dir='ltr';$('calc').onclick=()=>calculate({focusError:true});
