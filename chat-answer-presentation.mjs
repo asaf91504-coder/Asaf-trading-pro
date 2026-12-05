@@ -1,13 +1,21 @@
-// Evidence stays in server metadata. Customer replies contain the answer only.
-// Also clean old persisted replies when they are reopened, without rewriting history.
-export function chatAnswerText(value){
+// Keep source transport and display separate. Hosted answers preserve only
+// server-numbered annotations, never model-written links or a source dump.
+export function chatAnswerText(value,{inlineCitations=false}={}){
  let text=String(value??'');
- const heading=/^\s*(?:#{1,4}\s*)?(?:\*\*)?(?:מקורות(?: מהחיפוש באינטרנט| שנמצאו בחיפוש)?|sources(?: from (?:the )?(?:web )?search)?|fuentes|sources de recherche|quellen|fontes|источники|المصادر|来源|情報源)(?:\*\*)?\s*:?\s*$/imu;
+ const heading=/^\s*(?:#{1,4}\s*)?(?:\*\*)?(?:מקורות(?: מהחיפוש(?: באינטרנט)?| שנמצאו בחיפוש)?|sources(?: from (?:the )?(?:web )?search)?|web sources|fuentes|sources de recherche|quellen|fontes|источники|المصادر|来源|情報源)(?:\*\*)?\s*:?\s*$/imu;
  const match=heading.exec(text);
  if(match)text=text.slice(0,match.index);
- return readableChatTables(text).replace(/\s*[\[［]\d{1,2}(?:\s*[,،–-]\s*\d{1,2})*[\]］]/gu,'')
+ // The provider may also embed Markdown citations into the prose. The
+ // annotation can land inside that markup, so lift its marker before removal.
+ const keepMarkers=part=>inlineCitations?[...new Set(part.match(/\[[1-5]\]/gu)||[])].join(' '):'';
+ text=text.replace(/\(?[［\[][^\]\r\n]{1,230}\]\s*\(\s*https?:\/\/[^)\r\n]+\)\)?/giu,part=>{
+  if(!inlineCitations&&!part.includes('［'))return part;
+  const marker=keepMarkers(part);return marker?' '+marker:'';
+ });
+ if(inlineCitations)text=text.replace(/<?https?:\/\/[^\s<>()\[\]［］]+>?/giu,'');
+ return readableChatTables(text).replace(/\s*[\[［]\d{1,2}(?:\s*[,،–-]\s*\d{1,2})*[\]］]/gu,part=>inlineCitations&&/^\s*\[[1-5]\]$/u.test(part)?part:'')
   .replace(/cite[^]*/gu,'')
-  .replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+  .replace(/ {2,}(?=\[[1-5]\])/gu,' ').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
 }
 
 // Compact financial tables become labeled rows that wrap on a phone. Keep the
