@@ -42,10 +42,23 @@ const ownerCopy={
  zh:['短时间内请求过多。请在几秒后重试。','暂时无法检查请求频率。请求未发送给模型。'],
  ja:['短時間にリクエストが集中しています。数秒待ってからお試しください。','リクエスト頻度を確認できませんでした。リクエストはモデルに送信されていません。'],
 };
+const ownerWebQuotaCopy={
+ he:'מכסת חיפושי האינטרנט של חשבון הבעלים נוצלה. קרדיטי הצ׳אט נפרדים ממנה.',
+ en:'The owner account’s web search allowance has been used. Chat credits are separate.',
+ es:'Se agotó la cuota de búsqueda web de la cuenta del propietario. Los créditos de chat son independientes.',
+ ar:'استُنفد حدّ البحث على الويب لحساب المالك. رصيد الدردشة منفصل.',
+ fr:'Le quota de recherche web du compte propriétaire est épuisé. Les crédits de discussion sont distincts.',
+ de:'Das Websuchkontingent des Inhaberkontos ist ausgeschöpft. Chat-Guthaben ist separat.',
+ pt:'A cota de busca na web da conta do proprietário foi usada. Os créditos do chat são separados.',
+ ru:'Лимит веб-поиска аккаунта владельца исчерпан. Кредиты чата учитываются отдельно.',
+ zh:'所有者账户的网页搜索额度已用完。聊天额度是单独计算的。',
+ ja:'オーナーアカウントのウェブ検索枠を使い切りました。チャットのクレジットは別枠です。',
+};
 const availabilityCodes=['chat_quota_unavailable','owner_chat_burst_unavailable'];
 
 export function chatThrottleCopy(code,language){
  const locale=languageCode(language),additional=additionalCodes.indexOf(code);
+ if(code==='owner_web_search_quota_exhausted')return ownerWebQuotaCopy[locale];
  if(code==='owner_chat_burst_limited')return ownerCopy[locale][0];
  if(code==='owner_chat_burst_unavailable')return ownerCopy[locale][1];
  if(additional>=0)return additionalCopy[locale][additional];
