@@ -6,7 +6,7 @@ import {resolveDiscoveryContext} from './chat-discovery-context.mjs';
 import {chatAnswerText} from './chat-answer-presentation.mjs';
 import {chatPresentationCopy} from './chat-presentation-copy.mjs';
 import {isLearningQuestion,mergeResearchActions} from './chat-request-intent.mjs';
-import {cryptoNewsIntent} from './chat-crypto-news-intent.mjs';
+import {publicMarketFreshIntent,publicMarketResearchEligible} from './chat-public-research-intent.mjs';
 import {currentUSMarketIntent} from './chat-market-intent.mjs';
 import {chatThrottleDisplay} from './chat-throttle-copy.mjs';
 import {localizedChatReply,renderChatReply} from './chat-reply-ui.mjs';
@@ -230,7 +230,7 @@ async function ask(q,extra={}){
   if(activeController.signal.aborted)throw new DOMException('Cancelled','AbortError');
   if(authState.checkAvailable===false)throw Error("לא ניתן לבדוק את החיבור לחשבון כרגע. השאלה נשמרה; נסה שוב כשהחיבור חוזר.");
   const recovery=extra.resendRequest?null:extra.checkRequest||chatRequests.find(authState.memberId,question);
-  let code='',image=null,discovery=null,broadMarket=false,cryptoNews=!extra.newsArticleId&&cryptoNewsIntent(question);
+  let code='',image=null,discovery=null,broadMarket=false,freshResearch=!extra.newsArticleId&&publicMarketFreshIntent(question),textResearch=false;
   if(recovery){
    preparedPayload=preparedPayload||{requestId:recovery.id,message:question,language:recovery.language,chartRevision:-1,requestStatusOnly:true};
    if(requestState)requestState.textContent=chatRequestCopy('check',requestLanguage);
@@ -238,7 +238,8 @@ async function ask(q,extra={}){
   const intentQuestion=window.asafCanonicalPrompt?.(question)||question;
   const ownerWeb=authState.ownerHostedSearch===true&&(preparedPayload?preparedPayload.webSearch===true:$("chatWebSearch")?.checked===true);
   discovery=!extra.newsArticleId&&resolveDiscoveryContext(stockDiscoveryIntent(intentQuestion),conversation,intentQuestion);
-  broadMarket=ownerWeb||cryptoNews||!extra.newsArticleId&&currentUSMarketIntent(question);
+  broadMarket=ownerWeb||!discovery&&(freshResearch||!extra.newsArticleId&&currentUSMarketIntent(question));
+  textResearch=!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&publicMarketResearchEligible(intentQuestion)&&/(?:דוח(?:ות)?|דו[״"׳']ח|הכנסות|רווח למניה|הודיעה|פרסמה|מה זה |מה ההבדל|(?:מי|מתי) |\b(?:earnings|filings?|revenue|founded|CEO|what is|what are|who|when)\b)/iu.test(intentQuestion);
   if(!broadMarket&&!discovery&&!extra.retryPayload&&!extra.newsArticleId&&journalIntent(question)){
    waiting.textContent='טיוטה ליומן המסחר';
    const answer='נפתחה טיוטת עסקה לבדיקה. השמירה מתבצעת רק בכפתור השמירה בטיוטה.';
@@ -249,7 +250,7 @@ async function ask(q,extra={}){
 
   const command=!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId?parseChartCommand(intentQuestion,{currentSymbol:normSymbol()}):null;
   if(command?.unresolvedSymbol||command?.recognized&&!command.actions.length&&/לא לבצע פעולה/.test(command.message||'')){waiting.textContent=command.message||'לא בוצע שינוי בגרף.';return;}
-  const requestedAsset=!broadMarket&&!discovery&&!extra.newsArticleId&&!extra.retryPayload?questionAsset(intentQuestion):null;
+  const requestedAsset=!broadMarket&&!textResearch&&!discovery&&!extra.newsArticleId&&!extra.retryPayload?questionAsset(intentQuestion):null;
   const assetChanged=requestedAsset&&!sameChatAsset(requestedAsset,normSymbol());
   if(!command?.actions?.some(a=>a.type==='symbol')&&(assetChanged||requestedAsset&&!hasAnalysisCandles(loaded,normSymbol(),$('marketInterval').value))){
    waiting.textContent='טוען נתונים של '+requestedAsset+' לשאלה הנוכחית…';
@@ -292,7 +293,7 @@ async function ask(q,extra={}){
    localReceipt=[localReceipt,'הגרף של '+loaded.symbol+' מוכן: '+(loaded.context.bars||loaded.bars?.length)+' נרות בשרת · '+loaded.source+' · '+loaded.interval+' · נר אחרון: '+loaded.context.date+'.'].filter(Boolean).join('\n');
   }
   const learningQuestion=isLearningQuestion(intentQuestion);
-  const context=broadMarket||discovery||learningQuestion?null:currentContext();
+  const context=broadMarket||textResearch||discovery||learningQuestion?null:currentContext();
   const activeData=context&&loaded?.symbol===normSymbol()?loaded:null;
   let allowIntrinioHistory=false;
   // The server independently enforces this gate. Check before screenshots or
@@ -327,7 +328,7 @@ async function ask(q,extra={}){
     chartControl:!discovery&&!broadMarket&&!extra.newsArticleId&&!localReceipt&&requestsChartControl(intentQuestion),
     chartRevision,
     chartToolReceipt:localReceipt,
-    symbol:broadMarket||discovery?'':activeData?.symbol||normSymbol(),
+    symbol:broadMarket||textResearch||discovery?'':activeData?.symbol||normSymbol(),
     source:activeData?.source||"none",
     interval:activeData?.interval||$('marketInterval').value||"1day",
     receivedAt:activeData?.receivedAt||null,
@@ -347,7 +348,7 @@ async function ask(q,extra={}){
   clearTimeout(requestTimeout);
   requestTimeout=setTimeout(()=>{timedOut=true;activeController.abort()},65000);
   if((broadMarket||discovery)&&!extra.retryPayload){
-   preparedPayload={message:question,language:requestLanguage,webSearch:cryptoNews&&authState.ownerHostedSearch===true,...(discovery?.more?{history:selectConversationMessages(historyForModel(conversation),question)}:{})};
+   preparedPayload={message:question,language:requestLanguage,webSearch:ownerWeb&&!freshResearch,...(discovery?.more?{history:selectConversationMessages(historyForModel(conversation),question)}:{})};
    localReceipt='';
   }
   if(requestState)requestState.textContent=preparedPayload.webSearch?'מחפש מקורות באינטרנט ומכין תשובה…':'הנתונים נשלחו — ממתין לניתוח…';
@@ -389,7 +390,7 @@ async function ask(q,extra={}){
   if(!authState.enabled)sessionStorage.setItem(freeAiAccessKey,code);
   const followAnswer=isChatNearBottom(log);
   waiting.translate=false;waiting.dir='auto';
-  const chartChanged=!!recovery||data.request?.replayed===true||!cryptoNews&&!broadMarket&&!discovery&&(preparedPayload.symbol!==normSymbol()||preparedPayload.chartRevision!==chartRevision);
+  const chartChanged=!!recovery||data.request?.replayed===true||!freshResearch&&!textResearch&&!broadMarket&&!discovery&&(preparedPayload.symbol!==normSymbol()||preparedPayload.chartRevision!==chartRevision);
   let suffix='';
   if(data.historyRestricted)suffix+='\n\nהשיחה הקודמת לא צורפה לתשובה זו כי היא כוללת נתוני ספק שטרם אושרו לשימוש ב-OpenAI. אפשר לפתוח שיחה חדשה.';
   if(chartChanged)suffix+='\n\nשים לב: זו תשובה על צילום הנתונים שנשלח. הגרף השתנה בזמן ההמתנה; הניתוח אינו מתייחס לתצוגה החדשה.';
@@ -403,7 +404,7 @@ async function ask(q,extra={}){
   const translate=window.asafTranslate|| (text=>text);
   const completedAnswer=localizedChatReply({...replyParts,before:''},translate)+(scenarioText?'\n\n'+scenarioText:'');
   renderChatReply(waiting,replyParts);
-  if(cryptoNews&&data.webSearch?.kind==='owner-hosted-search'&&Array.isArray(data.webSearch.sources)&&data.webSearch.sources.length){
+  if(['owner-hosted-search','market-hosted-search'].includes(data.webSearch?.kind)&&Array.isArray(data.webSearch.sources)&&data.webSearch.sources.length){
    const sources=document.createElement('p');
    sources.className='chat-analysis-receipt';
    const label=(data.responseLanguage||requestLanguage)==='he'?'מקורות מהחיפוש: ':'Web sources: ';
@@ -444,7 +445,7 @@ async function ask(q,extra={}){
   if(!message.value.trim()){message.value=question;message.dispatchEvent(new Event('input'))}
   const recovery=document.createElement('p');
   const pendingRequest=chatRequests.find(authState.memberId,question);
-  recovery.textContent=pendingRequest?chatRequestCopy('recovery',requestLanguage):!extra.newsArticleId&&cryptoNewsIntent(question)?(requestLanguage==='he'?'השאלה נשמרה בטיוטה. אין צורך לטעון גרף כדי לחפש חדשות.':'Your question is saved. No chart is needed for news search.'):(extra.newsArticleId?'כדי לנסות שוב עם אותה כותרת, פתח אותה מחדש בלשונית החדשות. ':'')+'השאלה נשמרה כאן. לפני שליחה מחדש, בדוק את המניה, הגרף והנתונים המצורפים; ההודעה הבאה תשתמש בבחירה הנוכחית.';
+  recovery.textContent=pendingRequest?chatRequestCopy('recovery',requestLanguage):!extra.newsArticleId&&publicMarketFreshIntent(question)?(requestLanguage==='he'?'השאלה נשמרה בטיוטה. אין צורך לטעון גרף כדי לחפש חדשות.':'Your question is saved. No chart is needed for news search.'):(extra.newsArticleId?'כדי לנסות שוב עם אותה כותרת, פתח אותה מחדש בלשונית החדשות. ':'')+'השאלה נשמרה כאן. לפני שליחה מחדש, בדוק את המניה, הגרף והנתונים המצורפים; ההודעה הבאה תשתמש בבחירה הנוכחית.';
   waiting.append(recovery);
   const dailyRecovery=e.code==='chart_interval_unsupported'&&!preparedPayload&&!pendingRequest&&$('marketInterval').value!=='1day';
   if(dailyRecovery){

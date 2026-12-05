@@ -59,7 +59,7 @@ test('one billed attempt is pre-reserved and carries only current question plus 
 });
 import chat from '../netlify/functions/free-chat.mjs';
 import auth from '../netlify/functions/auth.mjs';
-import {fixture,seed,request,env as identityEnv,origin} from './identity-fixture.mjs';
+import {fixture,seed,seedPaid,request,env as identityEnv,origin} from './identity-fixture.mjs';
 import {renderChatText} from '../chat-text.mjs';
 
 test('configured owner uses isolated hosted route and non-owner never gets access or provider calls',async()=>{
@@ -115,4 +115,62 @@ test('cited answer renders an inline link, rejecting model-written or unsafe lin
  const anchors=target.children.filter(x=>x.tag==='a');
  assert.deepEqual(anchors,[{tag:'a',href:'https://sec.gov/filing',target:'_blank',rel:'noopener noreferrer',textContent:'[1]'}]);
  assert.ok(target.children.some(x=>x.text==='[3]'));
+});
+
+test('automatic public research applies to unknown market facts, not well-known answers, charts or personal requests',async()=>{
+ const oldEnv=process.env,oldFetch=globalThis.fetch,state=fixture(),all=[],searches=[];
+ const owner=seed(state,'owner@example.test',id,'d'.repeat(64));
+ const other=seed(state,'other@example.test','fedcbafe-fedc-fedc-fedc-fedcbafedcba','e'.repeat(64));
+ seedPaid(state,other,Date.now()+86400000);
+ process.env={...identityEnv,...env,ASAF_WEEKLY_CREDITS_ENABLED:'true',ASAF_MEMBER_OPENAI_WEB_APPROVED:'true',ASAF_MEMBER_OPENAI_WEB_MONTHLY_LIMIT:'5'};
+ let reservations=0,bursts=0,memberAvailable=true;
+ globalThis.fetch=async(url,options)=>{
+  const body=JSON.parse(options.body);
+  if(url==='https://fixture.upstash.io'){
+   if(body[0]==='EVAL'&&body[1].includes('owner-chat-burst')){bursts++;return Response.json({result:1});}
+   if(body[0]==='EVAL'&&body[1].includes('owner-web-pilot'))return Response.json({result:1});
+   if(body[0]==='EVAL'&&body[1].includes('member-public-web')){reservations++;return Response.json({result:memberAvailable?1:0});}
+   return Response.json({result:await state.run(body)});
+  }
+  assert.equal(url,'https://api.openai.com/v1/responses');
+  all.push(body);
+  if(body.tools){searches.push(body);return Response.json(response());}
+  assert.match(body.instructions,/ASAF_NEEDS_PUBLIC_WEB/);
+  const known=JSON.stringify(body.input).includes('ATR');
+  return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:known?'ATR measures average true range.':'ASAF_NEEDS_PUBLIC_WEB'}]}]});
+ };
+ try{
+  const ask=(q,actor=owner,fields={})=>chat(request('free-chat',{message:q,language:'en',...fields},actor.cookie));
+  const q1='What is ATR?';
+  assert.match((await (await ask(q1)).json()).answer,/average true range/);
+  assert.equal(searches.length,0);
+  const q2='How do bonds described as make-whole callable differ from standard callable bonds?';
+  const priorBursts=bursts;
+  const fallback=await (await ask(q2,owner,{history:[{role:'user',content:'LICENSED_HISTORY_MARKER'}]})).json();
+  assert.equal(fallback.webSearch.kind,'owner-hosted-search');
+  assert.equal(searches.at(-1).input,q2);
+  assert.equal(bursts-priorBursts,1);
+  assert.doesNotMatch(JSON.stringify(searches),/LICENSED_HISTORY_MARKER/);
+  const q3='What did NVDA announce in its latest earnings?';
+  const fields={requestId:'67bcbafe-fedc-fedc-fedc-fedcbafedcba',symbol:'COINLORE:BTCUSD',source:'CoinLore',useServerCrypto:true};
+  const needed=await ask(q3,other,fields);
+  assert.equal(needed.status,428);
+  const {maxCredits}=await needed.json();
+  assert.equal(searches.length,1);
+  const success=await (await ask(q3,other,{...fields,creditConsent:maxCredits})).json();
+  assert.equal(success.webSearch.kind,'market-hosted-search');
+  assert.equal(searches.at(-1).input,q3);
+  assert.doesNotMatch(JSON.stringify(searches.at(-1)),/CoinLore|BTCUSD/);
+  const replay=await (await ask(q3,other,{...fields,creditConsent:maxCredits})).json();
+  assert.equal(replay.webSearch.kind,'market-hosted-search');
+  assert.equal(searches.length,2);assert.equal(reservations,1);
+  memberAvailable=false;
+  assert.equal((await ask(q3,other,{creditConsent:maxCredits})).status,429);
+  assert.equal(searches.length,2);
+  delete process.env.ASAF_MEMBER_OPENAI_WEB_APPROVED;
+  assert.equal((await ask(q3,other)).status,503);
+  assert.equal(searches.length,2);
+  assert.equal((await ask('Help me with my relationship and Bitcoin')).status,422);
+  assert.equal(all.length,4);
+ }finally{process.env=oldEnv;globalThis.fetch=oldFetch;}
 });
