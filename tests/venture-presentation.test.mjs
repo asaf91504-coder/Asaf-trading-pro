@@ -31,6 +31,19 @@ test('static chart emits PNG pixels and bounded metadata, without OHLCV, SVG coo
  assert.ok(result.accessibleLevels.length>0);assert.ok(result.accessibleLevels.length<=12);
  for(const level of result.accessibleLevels){assert.deepEqual(Object.keys(level).sort(),['kind','price']);assert.ok(['support','resistance','entry','stop','target'].includes(level.kind));assert.ok(Number.isFinite(level.price)&&level.price>0)}
 });
+test('annotation receipt counts only marks actually rendered in the visible image',async()=>{
+ const knots=[[0,100],[20,140],[60,90],[100,130],[135,80],[170,120],[199,75]];
+ const history=Array.from({length:200},(_,i)=>{
+  const k=knots.findIndex(([index])=>index>=i),close=k===0?knots[0][1]:knots[k-1][1]+(knots[k][1]-knots[k-1][1])*(i-knots[k-1][0])/(knots[k][0]-knots[k-1][0]);
+  return {...bars[i],open:close,close,high:close+1,low:close-1};
+ });
+ const result=await ventureChart({...snapshot,bars:history},[{type:'levels',kind:'both'},{type:'trendlines'}]);
+ // The trendline has one historical endpoint outside the 120 visible bars,
+ // so only the two horizontal levels are rendered in this image.
+ assert.equal(result.annotationCount,2);
+ assert.match(result.messages.join('\n'),/סומנו 2 סימוני מחקר/);
+ assert.doesNotMatch(result.messages.join('\n'),/סומנו 3 סימוני מחקר/);
+});
 test('authenticated image and AI use the same server snapshot and repeated annotations make no provider request',async()=>{
  const {state,user}=seeded();let calls=0;const handler=createPublicMarketHandler({env,run:state.run,now:()=>now,fetcher:async()=>{calls++;throw Error('No provider call')}});
  const response=await handler(request('public-market',{symbol:'NASDAQ:AAPL',actions:[{type:'indicator',indicator:'MA150',enabled:true}],cachedOnly:true},user.cookie));assert.equal(response.status,200);const image=await response.json();noRawFields(image);

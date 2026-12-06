@@ -3,7 +3,7 @@ import {comparableDailyVolume} from '../comparable-volume.mjs';
 import {Resvg} from '@resvg/resvg-js';
 import {resolve} from 'node:path';
 import {chartIndicators} from '../chart-indicators.mjs';
-import {executeChartActions} from '../chart-command-controller.mjs';
+import {executeChartActions,chartAnnotationReceipt} from '../chart-command-controller.mjs';
 import {validateChartActions} from '../chat-chart-actions.mjs';
 import {MarketError} from './market-feed.mjs';
 import {entryStopScenario} from '../entry-stop-scenario.mjs';
@@ -64,7 +64,10 @@ export async function ventureChart(snapshot,input=[],options={}){
  for(const i of [0,Math.floor(visible.length/2),visible.length-1])svg+=`<text x="${x(i)}" y="595" text-anchor="middle" font-size="12">${escape(visible[i].date.slice(0,16))}</text>`;
  svg+=legend.join('')+`<text x="25" y="650" font-size="14">Data provided by Twelve Data | Static research image | No raw data export</text><text x="25" y="674" font-size="12">${snapshot.interval==='1day'?'Previous daily sessions only. EOD volume; not live intraday volume.':'Latest candle may be incomplete.'} Conditional research, not a trade order.</text></g></svg>`;
  const png=new Resvg(svg,{font:rasterFontOptions()}).render().asPng();
- return {presentation:'server-raster',source:'Twelve Data',symbol:snapshot.symbol,interval:snapshot.interval,receivedAt:snapshot.receivedAt,latestBarTime:snapshot.latestBarTime,candleCount:bars.length,chartSettings:{style,indicators:[...indicators],visibleRange:{start:visible[0].date,end:snapshot.latestBarTime}},indicatorLegend:[...indicators].map((id,i)=>({id,color:colors[i],available:series[id].slice(start).some(Number.isFinite)})),researchLegend:[...new Map(marks.map(m=>[m.kind,m])).values()],accessibleLevels,annotationCount:marks.length,firstVisibleBarTime:visible[0].date,exchangeTimezone:snapshot.exchangeTimezone,coverage:marketCoverage(snapshot.interval,chartVolumeCoverage),barPolicy:snapshot.barPolicy,latestBarMayBePartial:snapshot.latestBarMayBePartial,delayMinutes:snapshot.delayMinutes,cached:snapshot.cached===true,image:'data:image/png;base64,'+Buffer.from(png).toString('base64'),messages:receipt.messages};
+ // Historical endpoints can fall outside this image's visible window. The
+ // receipt must count the same rendered marks as annotationCount.
+ const messages=receipt.messages.map(message=>message===chartAnnotationReceipt(annotations.length)?chartAnnotationReceipt(marks.length):message);
+ return {presentation:'server-raster',source:'Twelve Data',symbol:snapshot.symbol,interval:snapshot.interval,receivedAt:snapshot.receivedAt,latestBarTime:snapshot.latestBarTime,candleCount:bars.length,chartSettings:{style,indicators:[...indicators],visibleRange:{start:visible[0].date,end:snapshot.latestBarTime}},indicatorLegend:[...indicators].map((id,i)=>({id,color:colors[i],available:series[id].slice(start).some(Number.isFinite)})),researchLegend:[...new Map(marks.map(m=>[m.kind,m])).values()],accessibleLevels,annotationCount:marks.length,firstVisibleBarTime:visible[0].date,exchangeTimezone:snapshot.exchangeTimezone,coverage:marketCoverage(snapshot.interval,chartVolumeCoverage),barPolicy:snapshot.barPolicy,latestBarMayBePartial:snapshot.latestBarMayBePartial,delayMinutes:snapshot.delayMinutes,cached:snapshot.cached===true,image:'data:image/png;base64,'+Buffer.from(png).toString('base64'),messages};
 }
 
 // Explicit allowlist: never spread a scan record, summary or pattern candidate.

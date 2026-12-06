@@ -126,3 +126,17 @@ const tradeMessages={
  ja:['入口、ストップ、利用可能な測定目標を表示しました。条件付き水準で約定は保証されません。','入口とストップは未表示です。確認済みサーバーシナリオがありません。']
 };
 for(const [code,[drawn,noScenario]] of Object.entries(tradeMessages))Object.assign(chatPresentationCopy[code],{drawn,noScenario});
+
+const analysisFailures={
+ he:['לא התקבל ניתוח לבקשה הזו. אפשר לנסות שוב.','הגרף עודכן, אך ניתוח ה-AI לא הושלם.'],
+ en:['No analysis was received for this request. You can try again.','The chart was updated, but the AI analysis did not finish.'],
+ es:['No se recibió un análisis para esta solicitud. Puedes volver a intentarlo.','El gráfico se actualizó, pero el análisis de IA no se completó.'],
+ ar:['لم يتم استلام تحليل لهذا الطلب. يمكنك المحاولة مرة أخرى.','تم تحديث الرسم البياني، لكن تحليل الذكاء الاصطناعي لم يكتمل.'],
+ fr:['Aucune analyse reçue pour cette demande. Vous pouvez réessayer.','Le graphique a été mis à jour, mais l’analyse par IA n’a pas abouti.'],
+ de:['Für diese Anfrage wurde keine Analyse empfangen. Du kannst es erneut versuchen.','Der Chart wurde aktualisiert, aber die KI-Analyse wurde nicht abgeschlossen.'],
+ pt:['Não foi recebida uma análise para este pedido. Você pode tentar novamente.','O gráfico foi atualizado, mas a análise de IA não foi concluída.'],
+ ru:['Анализ по этому запросу не получен. Можно попробовать снова.','График обновлен, но анализ ИИ не завершен.'],
+ zh:['未收到此请求的分析结果。可以重试。','图表已更新，但 AI 分析尚未完成。'],
+ ja:['このリクエストの分析結果を受信できませんでした。再試行できます。','チャートは更新されましたが、AI 分析は完了しませんでした。']
+};
+for(const [code,[missingDelivery,partialAnalysis]] of Object.entries(analysisFailures))Object.assign(chatPresentationCopy[code],{missingDelivery,partialAnalysis});

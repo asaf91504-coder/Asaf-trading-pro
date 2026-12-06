@@ -4,6 +4,7 @@ import {chatRequestCopy} from '../chat-request-copy.mjs';
 import {questionAsset,sameChatAsset,stockDiscoveryIntent} from '../chat-asset-intent.mjs';
 import {resolveDiscoveryContext} from '../chat-discovery-context.mjs';
 import {chatAnswerText} from '../chat-answer-presentation.mjs';
+import {chatPresentationCopy} from '../chat-presentation-copy.mjs';
 import {isLearningQuestion} from '../chat-request-intent.mjs';
 import {publicMarketFreshIntent,publicMarketResearchEligible} from '../chat-public-research-intent.mjs';
 import {currentUSMarketIntent} from '../chat-market-intent.mjs';
@@ -11,7 +12,7 @@ import {chatThrottleCopy,chatThrottleDisplay} from '../chat-throttle-copy.mjs';
 import {launchTranslations} from "../launch-translations.mjs";
 import {languageCode,createTranslator} from '../interface-language.mjs';
 import {entryStopText,compactEntryStopText,withoutScenarioText} from '../entry-stop-scenario.mjs';
-import {localizedChatReply} from '../chat-reply-ui.mjs';
+import {localizedChatReply,renderChatReply} from '../chat-reply-ui.mjs';
 import {journalIntent} from '../journal-chat-core.mjs';
 import {renderSearchSources,labelChatSource} from '../web-search-ui.mjs';
 import test from 'node:test';
@@ -31,6 +32,7 @@ function setup({draft='',unavailable=false,cancelDuringAuth=false}={}){
  const message=element();message.value=draft;const button=element();
  const ctx={subscriptionAccessError,chatHistory:{complete(){},newConversation(){return true}},log:{scrollTop:0,scrollHeight:0},chartRevision:0,requestsChartControl:()=>false,parseChartCommand:()=>({recognized:false,actions:[]}),message,chatBusy:false,conversationEpoch:0,conversation:[],pendingImage:null,requestController:null,authState:{enabled:true,authenticated:true,checkAvailable:!unavailable},form:{querySelector:()=>button},$:id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id)},say:(role,content)=>{const el=element();el.textContent=content;bubbles.push(el);return el},document:{createElement:element},window:{confirm:()=>true},setTimeout,clearTimeout,AbortController,DOMException,Event,sessionStorage:{removeItem(){},getItem(){return ''}},freeAiAccessKey:'test',refreshAuth:async()=>{if(cancelDuringAuth)ctx.requestController.abort()},currentContext:()=>null,loaded:null,normSymbol:()=> 'AAPL',chartAttachment:()=>null,recentAIBars:()=>[],localChart:{},fetch:async(url,options)=>{calls++;payloads.push(JSON.parse(options.body));throw Error('network failed')},imageInput:null,imageStatus:null,setAiStatus(){}};
  ctx.chatRequests=createChatRequestTracker({storage:null});ctx.chatRequestCopy=chatRequestCopy;
+ ctx.chatPresentationCopy=chatPresentationCopy;
  ctx.resolveDiscoveryContext=resolveDiscoveryContext;ctx.questionAsset=questionAsset;ctx.sameChatAsset=sameChatAsset;ctx.stockDiscoveryIntent=stockDiscoveryIntent;ctx.chatAnswerText=chatAnswerText;ctx.isLearningQuestion=isLearningQuestion;ctx.currentUSMarketIntent=currentUSMarketIntent;ctx.publicMarketFreshIntent=publicMarketFreshIntent;ctx.publicMarketResearchEligible=publicMarketResearchEligible;ctx.languageCode=languageCode;ctx.entryStopText=entryStopText;ctx.compactEntryStopText=compactEntryStopText;ctx.withoutScenarioText=withoutScenarioText;ctx.analysisReceipts=new Map();ctx.appendScenario=()=>{};ctx.chatThrottleDisplay=chatThrottleDisplay;ctx.localizedChatReply=localizedChatReply;ctx.renderChatReply=(el,parts)=>{ctx.lastReplyParts=parts;ctx.renderChatText(el,localizedChatReply(parts,ctx.window.asafTranslate))};
  ctx.journalIntent=journalIntent;ctx.mountJournalDraft=()=>{};ctx.isChatNearBottom=isChatNearBottom;ctx.recentAIBars=recentAIBars;
  ctx.requestsChartAnalysis=requestsChartAnalysis;ctx.hasAnalysisCandles=hasAnalysisCandles;
@@ -615,6 +617,64 @@ test('a not-yet-found delivery is explicitly resent with the original ID and pay
  await s.ctx.ask('Explain moving averages');await s.ctx.ask('Explain moving averages');
  s.bubbles.at(-1).children[2].click();await new Promise(resolve=>setImmediate(resolve));
  assert.equal(posts.length,2);assert.deepEqual(posts[1],posts[0]);
+});
+test('a failed chart analysis keeps the execution log collapsed and reports only confirmed partial work',async()=>{
+ const doc={documentElement:{lang:'he'},createElement:tag=>node(tag),createTextNode:value=>node('#text',value)};
+ function node(tag,value=''){
+  return {tagName:tag,ownerDocument:doc,children:[],value,open:false,
+   append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items;this.value=''},
+   get textContent(){return this.value+this.children.map(child=>child.textContent).join('')},
+   set textContent(text){this.value=text;this.children=[]}};
+ }
+ for(const changed of [false,true]){
+  const s=setup();let rendered;
+  s.ctx.parseChartCommand=parseChartCommand;
+  const receipt=['תמונת המחקר עודכנה בשרת.','נוספו 2 סימוני מחקר.','סומנו 5 סימוני מחקר.'].join('\n');
+  s.ctx.runChatActions=async()=>({changed,messages:[receipt]});
+  s.ctx.renderChatReply=(_bubble,parts)=>{rendered=node('div');renderChatReply(rendered,parts)};
+  s.ctx.fetch=async()=>Response.json({code:'chat_request_not_found',request:{state:'not_found'}},{status:404});
+  await s.ctx.ask('תנתח את הגרף הנוכחי והצג נקודת כניסה וסטופ־לוס');
+  const body=rendered.children[0],visible=body.children[0],details=body.children.find(child=>child.tagName==='details');
+  assert.match(visible.textContent,/לא התקבל ניתוח/);
+  assert.doesNotMatch(visible.textContent,/סימוני מחקר|בשרת|מזהה בקשה/);
+  assert.equal(visible.textContent.includes('הגרף עודכן'),changed);
+  assert.ok(details);assert.equal(details.open,false);assert.match(details.textContent,/נוספו 2 סימוני מחקר/);
+  assert.equal(s.message.value,'תנתח את הגרף הנוכחי והצג נקודת כניסה וסטופ־לוס');
+  assert.equal(s.ctx.conversation.length,0);
+ }
+});
+test('the chart conclusion appears before the entry and stop card',()=>{
+ const s=setup(),bubble={children:[{textContent:'כרגע ממתינים לאישור פריצה.'}],append(child){this.children.push(child)}};
+ s.ctx.scenarioBubbles=new Map();s.ctx.renderScenario=(section)=>{section.textContent='כניסה: 100 · סטופ: 95'};
+ vm.runInContext(source.slice(source.indexOf('function appendScenario('),source.indexOf("window.addEventListener('asaf:language'")),s.ctx);
+ s.ctx.appendScenario(bubble,{available:true});
+ assert.equal(bubble.children[0].textContent,'כרגע ממתינים לאישור פריצה.');
+ assert.equal(bubble.children[1].className,'chat-entry-stop');assert.match(bubble.children[1].textContent,/כניסה: 100/);
+});
+test('missing-delivery errors use the current interface language without exposing request internals',async()=>{
+ for(const language of Object.keys(chatPresentationCopy)){
+  const s=setup();s.ctx.document.documentElement={lang:language};
+  s.ctx.fetch=async()=>Response.json({code:'chat_request_not_found',request:{state:'not_found'}},{status:404});
+  await s.ctx.ask('Explain moving averages');
+  assert.equal(s.ctx.lastReplyParts.answer,'⚠️ '+chatPresentationCopy[language].missingDelivery);
+  if(language!=='en')assert.doesNotMatch(s.ctx.lastReplyParts.answer,/No analysis was received/);
+  assert.doesNotMatch(s.ctx.lastReplyParts.answer,/מזהה|בשרת|request ID|server/i);
+ }
+});
+test('Spanish and Arabic partial chart completion and missing delivery use the selected language',async()=>{
+ const expected={
+  es:'⚠️ El gráfico se actualizó, pero el análisis de IA no se completó. No se recibió un análisis para esta solicitud. Puedes volver a intentarlo.',
+  ar:'⚠️ تم تحديث الرسم البياني، لكن تحليل الذكاء الاصطناعي لم يكتمل. لم يتم استلام تحليل لهذا الطلب. يمكنك المحاولة مرة أخرى.'
+ };
+ for(const [language,answer] of Object.entries(expected)){
+  const s=setup();s.ctx.authState.memberId='member-locale-test';s.ctx.document.documentElement={lang:language};s.ctx.parseChartCommand=parseChartCommand;
+  s.ctx.runChatActions=async()=>({changed:true,messages:['תמונת המחקר עודכנה בשרת.']});
+  s.ctx.fetch=async()=>Response.json({code:'chat_request_not_found',request:{state:'not_found'}},{status:404});
+  await s.ctx.ask('תנתח את הגרף הנוכחי והצג נקודת כניסה וסטופ־לוס');
+  assert.equal(s.ctx.lastReplyParts.answer,answer);
+  assert.doesNotMatch(s.ctx.lastReplyParts.answer,/[\u0590-\u05ff]|The chart was updated|No analysis was received/);
+  assert.ok(s.ctx.chatRequests.find(s.ctx.authState.memberId,'תנתח את הגרף הנוכחי והצג נקודת כניסה וסטופ־לוס'));
+ }
 });
 test('credit confirmation and its accepted POST share one ID and retain consent for recovery',async()=>{
  const s=setup();s.ctx.authState.memberId='member-one';const payloads=[];

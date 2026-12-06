@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {executeChartActions} from '../chart-command-controller.mjs';
+import {createTranslator,languageNames} from '../interface-language.mjs';
+import {launchTranslations} from '../launch-translations.mjs';
+import {readFileSync} from 'node:fs';
 
 const candles=Array.from({length:40},(_,i)=>({date:new Date(Date.UTC(2026,7,i+1)).toISOString().slice(0,10),open:100+i,high:102+i,low:98+i,close:100+i,volume:1000}));
 function fixture({missing=false,fetchFailure=false,stale=false}={}){
@@ -60,4 +63,30 @@ test('failed indicator fetch saves the preference but never claims a visible ind
 test('hiding an indicator does not fetch data and loaded charts are reused',async()=>{
  const missing=fixture({missing:true});await executeChartActions([{type:'indicator',indicator:'RSI14',enabled:false}],missing.tools);assert.equal(missing.fetches(),0);
  const loaded=fixture();await executeChartActions([{type:'indicator',indicator:'MA50',enabled:true}],loaded.tools);assert.equal(loaded.fetches(),0);
+});
+
+test('mixed chart tools report one final count and scope missing geometry to the requested tool',async()=>{
+ const f=fixture();
+ f.tools.getTradeScenario=()=>({available:true,entry:142,stop:134,target:160,asOf:candles.at(-1).date});
+ const result=await executeChartActions([{type:'levels',kind:'both'},{type:'trendlines'},{type:'tradelevels',side:'long'}],f.tools);
+ const message=result.messages.join('\n');
+ assert.equal(f.rendered[0].items.length,5);
+ assert.deepEqual([...message.matchAll(/(?:סומנו|נוספו) (\d+) סימוני/gu)].map(match=>Number(match[1])),[5]);
+ assert.match(message,/לא נמצא קו מגמה שעומד בתנאי הבדיקה/);
+ assert.doesNotMatch(message,/לא נמצאה גאומטריה|לא הומצאו סימונים/);
+ assert.equal(message.match(/מבוסס על עד 200/gu).length,1);
+ for(const language of Object.keys(languageNames).filter(language=>language!=='he')){
+  const catalog={...JSON.parse(readFileSync(new URL('../locales/'+language+'.json',import.meta.url))),...launchTranslations[language]};
+  assert.doesNotMatch(createTranslator(catalog)(message),/[\u0590-\u05ff]/u,language);
+ }
+});
+
+test('a support-only command counts the filtered annotation and clear discards prior success receipts',async()=>{
+ const support=fixture(),result=await executeChartActions([{type:'levels',kind:'support'}],support.tools);
+ assert.match(result.messages.join('\n'),/סומנו 1 סימוני מחקר/);
+ assert.doesNotMatch(result.messages.join('\n'),/נוספו 2/);
+ const cleared=fixture();cleared.tools.getTradeScenario=()=>({available:true,entry:142,stop:134,target:160,asOf:candles.at(-1).date});
+ const afterClear=await executeChartActions([{type:'tradelevels',side:'long'},{type:'clear_annotations'}],cleared.tools);
+ assert.deepEqual(cleared.rendered,[{type:'clear_annotations'}]);
+ assert.doesNotMatch(afterClear.messages.join('\n'),/סומנו|טריגר/);
 });
