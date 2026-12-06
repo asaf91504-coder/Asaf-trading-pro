@@ -1,4 +1,5 @@
 import {billingIdentity,saveBilling} from '../server/billing.mjs';
+import {entryStopScenario,compactEntryStopText} from '../entry-stop-scenario.mjs';
 import {analysisMarket} from '../server/analysis-sources.mjs';
 import {marketSnapshotKey} from '../server/market-feed.mjs';
 import {storageKey} from '../server/storage.mjs';
@@ -150,5 +151,72 @@ test('an outage data summary refunds the reserved application credits',async()=>
  try{
   const response=await handler(request('free-chat',{message:'מניות ללונג',language:'he',creditConsent:4},user.cookie)),data=await response.json();
   assert.equal(response.status,200,JSON.stringify(data));assert.equal(data.answerMode,'verified-data');assert.equal(data.credits.charged,0);assert.equal(data.credits.remaining,50);assert.equal(refunds,1);assert.equal(f.db.get(usageKey),'0');
+ }finally{process.env=oldEnv;globalThis.fetch=oldFetch;Date.now=oldNow}
+});
+
+
+test('chart model outages retain the same server-calculated entry and stop with clear recovery labeling',async()=>{
+ for(const side of ['long','short']){
+  const oldEnv=process.env,oldFetch=globalThis.fetch,oldNow=Date.now,f=fixture();process.env={...env};Date.now=()=>now;
+  const user=seed(f,'owner@example.test',id),r=records[0];f.db.set(marketSnapshotKey(r.symbol,'1day',env),JSON.stringify(r));let calls=0,system;
+  globalThis.fetch=async(url,init)=>{
+   const b=JSON.parse(init.body);if(url==='https://test.upstash.io'){if(b[0]==='EVAL'&&b[1].includes('owner-chat-burst'))return Response.json({result:1});return Response.json({result:await f.run(b)})}
+   assert.equal(url,'https://api.openai.com/v1/responses');calls++;system=b.instructions;return Response.json({error:{}},{status:503});
+  };
+  try{
+   const response=await handler(request('free-chat',{message:'נתח את הגרף הנוכחי והצג נקודת כניסה וסטופ עם התנאים לתרחיש'+(side==='short'?' שורט':''),language:'he',symbol:r.symbol,interval:'1day',source:'Twelve Data',useServerMarket:true,receivedAt:r.receivedAt,chartToolReceipt:'לא נמצאה גאומטריה לכלי קו מגמה'},user.cookie)),data=await response.json();
+   const expected=entryStopScenario(r.bars,{...r,provenance:'server-provider-cache'},side);
+   assert.equal(expected.available,true);assert.equal(response.status,200,JSON.stringify(data));assert.equal(data.answerMode,'verified-data');assert.equal(data.modelUnavailable,true);assert.equal(calls,1);
+   assert.deepEqual(data.tradeScenario,expected);assert.ok(data.answer.endsWith(compactEntryStopText(expected,'he')));assert.match(data.answer,/ניתוח ה־AI לא הושלם/);assert.doesNotMatch(data.answer,/לא נמצאה גאומטריה/);
+   assert.match(system,/Lead with the chart conclusion/);assert.match(system,/optional trendline or pattern with no match does not mean/);
+  }finally{process.env=oldEnv;globalThis.fetch=oldFetch;Date.now=oldNow}
+ }
+});
+
+test('chart recovery never exposes levels after a private trial expires during inference',async()=>{
+ const oldEnv=process.env,oldFetch=globalThis.fetch,oldNow=Date.now,f=fixture(),expires=now+1000;
+ const trial={...env,ASAF_TWELVE_PRIVATE_TRIAL:'true',ASAF_TWELVE_TRIAL_MEMBER_ID:id,ASAF_TWELVE_TRIAL_ENDS_AT:new Date(expires).toISOString()};process.env=trial;Date.now=()=>now;
+ const user=seed(f,'owner@example.test',id),r=records[0];f.db.set(marketSnapshotKey(r.symbol,'1day',trial),JSON.stringify(r));let calls=0;
+ globalThis.fetch=async(url,init)=>{
+  const b=JSON.parse(init.body);if(url==='https://test.upstash.io'){if(b[0]==='EVAL'&&b[1].includes('owner-chat-burst'))return Response.json({result:1});return Response.json({result:await f.run(b)})}
+  calls++;Date.now=()=>expires;return Response.json({error:{}},{status:503});
+ };
+ try{
+  const response=await handler(request('free-chat',{message:'נתח את הגרף והצג כניסה וסטופ',language:'he',symbol:r.symbol,interval:'1day',source:'Twelve Data',useServerMarket:true,receivedAt:r.receivedAt},user.cookie)),data=await response.json();
+  assert.ok(response.status>=400);assert.equal(data.answer,undefined);assert.equal(data.tradeScenario,undefined);assert.equal(calls,1);
+ }finally{process.env=oldEnv;globalThis.fetch=oldFetch;Date.now=oldNow}
+});
+
+test('unverified browser candles never become calculated recovery levels during a model outage',async()=>{
+ const oldEnv=process.env,oldFetch=globalThis.fetch,oldNow=Date.now,f=fixture();process.env={...env};Date.now=()=>now;
+ const user=seed(f,'owner@example.test',id);let calls=0;
+ globalThis.fetch=async(url,init)=>{
+  const b=JSON.parse(init.body);if(url==='https://test.upstash.io'){if(b[0]==='EVAL'&&b[1].includes('owner-chat-burst'))return Response.json({result:1});return Response.json({result:await f.run(b)})}
+  calls++;return Response.json({error:{}},{status:503});
+ };
+ try{
+  const response=await handler(request('free-chat',{message:'נתח את הגרף והצג כניסה וסטופ',language:'he',symbol:'AMD',source:'CSV',interval:'1day',bars:records[0].bars},user.cookie)),data=await response.json();
+  assert.ok(response.status>=400);assert.equal(data.answer,undefined);assert.equal(data.tradeScenario,undefined);assert.equal(calls,1);
+ }finally{process.env=oldEnv;globalThis.fetch=oldFetch;Date.now=oldNow}
+});
+
+
+test('a recovered chart scenario refunds the reserved application credits',async()=>{
+ const oldEnv=process.env,oldFetch=globalThis.fetch,oldNow=Date.now,f=fixture();process.env={...env,ASAF_WEEKLY_CREDITS_ENABLED:'true',ASAF_BILLING_ENABLED:'true',PAYPAL_ENVIRONMENT:'sandbox',PAYPAL_CLIENT_ID:'mock',PAYPAL_CLIENT_SECRET:'mock',PAYPAL_WEBHOOK_ID:'mock',PAYPAL_PLAN_STARTER_ID:'P-STARTER',PAYPAL_PLAN_PLUS_ID:'P-PLUS',PAYPAL_PLAN_PRO_ID:'P-PRO',PAYPAL_PLAN_PREMIUM_ID:'P-PREMIUM'};Date.now=()=>now;
+ const user=seed(f,'customer@example.test','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+ const identity=await billingIdentity(user.record.id,{env:process.env,run:f.run});await saveBilling(identity,{trialStartedAt:now-86400000,trialEndsAt:now+6*86400000,trialTotalCredits:50},{env:process.env,run:f.run});
+ const r=records[0];f.db.set(marketSnapshotKey(r.symbol,'1day',env),JSON.stringify(r));let refunds=0,usageKey;
+ globalThis.fetch=async(url,init)=>{
+  const b=JSON.parse(init.body);if(url!=='https://test.upstash.io')return Response.json({error:{}},{status:503});
+  if(b[0]==='EVAL'){
+   if(b[1].includes('trial-total-migration'))return Response.json({result:1});
+   if(b[1].includes('weekly-credit-reserve')){const [key,res,cost]=b.slice(3);usageKey=key;f.db.set(key,cost);f.db.set(res,cost);return Response.json({result:Number(cost)})}
+   if(b[1].includes('weekly-credit-refund')){const [key,res]=b.slice(3);refunds++;f.db.set(key,'0');f.db.delete(res);return Response.json({result:1})}
+  }
+  return Response.json({result:await f.run(b)});
+ };
+ try{
+  const response=await handler(request('free-chat',{message:'נתח את הגרף והצג כניסה וסטופ',language:'he',creditConsent:4,symbol:r.symbol,source:'Twelve Data',interval:'1day',useServerMarket:true,receivedAt:r.receivedAt},user.cookie)),data=await response.json();
+  assert.equal(response.status,200,JSON.stringify(data));assert.equal(data.answerMode,'verified-data');assert.equal(data.credits.charged,0);assert.equal(data.credits.remaining,50);assert.equal(refunds,1);assert.equal(f.db.get(usageKey),'0');assert.equal(data.tradeScenario.available,true);assert.ok(data.answer.endsWith(compactEntryStopText(data.tradeScenario,'he')));
  }finally{process.env=oldEnv;globalThis.fetch=oldFetch;Date.now=oldNow}
 });

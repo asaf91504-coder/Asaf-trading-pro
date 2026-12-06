@@ -1,6 +1,9 @@
 // Complete interface sentences; do not translate user or provider content.
 export const remainingTranslations = {
   "en": {
+    "לא נמצא קו מגמה שעומד בתנאי הבדיקה.": "No trendline met the test criteria.",
+    "לא נמצאו רמות תמיכה והתנגדות בנתונים שנטענו.": "No support or resistance levels were found in the loaded data.",
+    "לא נמצאה תבנית שעומדת בתנאי הבדיקה.": "No pattern met the test criteria.",
     "OpenAI מוגדר": "OpenAI configured",
     "OpenRouter מוגדר": "OpenRouter configured",
     "טרם הוגדר": "Not configured yet",
@@ -87,6 +90,9 @@ export const remainingTranslations = {
     "החל הגדרות על הנרות שכבר נטענו. אין כאן פנייה לספק. תבנית אסף: מחיר מעל $5, מעל MA20, סגירה עולה במחזור מוגבר, תרחיש לונג עם יעד מדוד של לפחות 15% ומיון ATR. נדרש שווי שוק של מיליארד דולר לפחות; נתון חסר אינו עובר את התנאי. יעד מדוד אינו הבטחת תשואה.": "Apply settings to the candles already loaded. No provider request is made here. Asaf preset: price above $5 and MA20, a rising close on increased volume, a long scenario with a measured target of at least 15%, and ATR sorting. A market capitalization of at least $1 billion is required; missing data does not pass the condition. A measured target is not a guarantee of return."
   },
   "es": {
+    "לא נמצא קו מגמה שעומד בתנאי הבדיקה.": "Ninguna línea de tendencia cumplió los criterios de la prueba.",
+    "לא נמצאו רמות תמיכה והתנגדות בנתונים שנטענו.": "No se encontraron niveles de soporte o resistencia en los datos cargados.",
+    "לא נמצאה תבנית שעומדת בתנאי הבדיקה.": "Ningún patrón cumplió los criterios de la prueba.",
     "OpenAI מוגדר": "OpenAI configurado",
     "OpenRouter מוגדר": "OpenRouter configurado",
     "טרם הוגדר": "Aún sin configurar",
@@ -173,6 +179,9 @@ export const remainingTranslations = {
     "החל הגדרות על הנרות שכבר נטענו. אין כאן פנייה לספק. תבנית אסף: מחיר מעל $5, מעל MA20, סגירה עולה במחזור מוגבר, תרחיש לונג עם יעד מדוד של לפחות 15% ומיון ATR. נדרש שווי שוק של מיליארד דולר לפחות; נתון חסר אינו עובר את התנאי. יעד מדוד אינו הבטחת תשואה.": "Aplica los ajustes a las velas ya cargadas. No se realiza ninguna solicitud al proveedor. Plantilla de Asaf: precio superior a 5 USD y a la MA20, cierre al alza con mayor volumen, escenario largo con un objetivo medido de al menos el 15 % y ordenación por ATR. Se exige una capitalización bursátil de al menos 1.000 millones de USD; los datos ausentes no cumplen el criterio. Un objetivo medido no garantiza rentabilidad."
   },
   "fr": {
+    "לא נמצא קו מגמה שעומד בתנאי הבדיקה.": "Aucune ligne de tendance ne satisfait les critères du test.",
+    "לא נמצאו רמות תמיכה והתנגדות בנתונים שנטענו.": "Aucun niveau de support ou de résistance trouvé dans les données chargées.",
+    "לא נמצאה תבנית שעומדת בתנאי הבדיקה.": "Aucune figure ne satisfait les critères du test.",
     "OpenAI מוגדר": "OpenAI configuré",
     "OpenRouter מוגדר": "OpenRouter configuré",
     "טרם הוגדר": "Pas encore configuré",
@@ -259,6 +268,9 @@ export const remainingTranslations = {
     "החל הגדרות על הנרות שכבר נטענו. אין כאן פנייה לספק. תבנית אסף: מחיר מעל $5, מעל MA20, סגירה עולה במחזור מוגבר, תרחיש לונג עם יעד מדוד של לפחות 15% ומיון ATR. נדרש שווי שוק של מיליארד דולר לפחות; נתון חסר אינו עובר את התנאי. יעד מדוד אינו הבטחת תשואה.": "Appliquez les paramètres aux bougies déjà chargées. Aucune requête au fournisseur n’est effectuée ici. Modèle Asaf : cours supérieur à 5 USD et à la MA20, clôture en hausse avec un volume accru, scénario acheteur avec un objectif mesuré d’au moins 15 % et tri par ATR. Une capitalisation boursière d’au moins 1 milliard USD est requise ; une donnée manquante ne satisfait pas le critère. Un objectif mesuré ne garantit aucun rendement."
   },
   "de": {
+    "לא נמצא קו מגמה שעומד בתנאי הבדיקה.": "Keine Trendlinie erfüllt die Prüfkriterien.",
+    "לא נמצאו רמות תמיכה והתנגדות בנתונים שנטענו.": "In den geladenen Daten wurden keine Unterstützungs- oder Widerstandsniveaus gefunden.",
+    "לא נמצאה תבנית שעומדת בתנאי הבדיקה.": "Kein Muster erfüllt die Prüfkriterien.",
     "OpenAI מוגדר": "OpenAI eingerichtet",
     "OpenRouter מוגדר": "OpenRouter eingerichtet",
     "טרם הוגדר": "Noch nicht eingerichtet",
@@ -345,6 +357,9 @@ export const remainingTranslations = {
     "החל הגדרות על הנרות שכבר נטענו. אין כאן פנייה לספק. תבנית אסף: מחיר מעל $5, מעל MA20, סגירה עולה במחזור מוגבר, תרחיש לונג עם יעד מדוד של לפחות 15% ומיון ATR. נדרש שווי שוק של מיליארד דולר לפחות; נתון חסר אינו עובר את התנאי. יעד מדוד אינו הבטחת תשואה.": "Wenden Sie die Einstellungen auf die bereits geladenen Kerzen an. Hier wird keine Anbieteranfrage gesendet. Asaf-Vorlage: Kurs über 5 USD und über dem MA20, steigender Schlusskurs bei erhöhtem Volumen, Long-Szenario mit einem rechnerischen Kursziel von mindestens 15 % und Sortierung nach ATR. Eine Marktkapitalisierung von mindestens 1 Milliarde USD ist erforderlich; fehlende Daten erfüllen die Bedingung nicht. Ein rechnerisches Kursziel ist keine Renditegarantie."
   },
   "pt": {
+    "לא נמצא קו מגמה שעומד בתנאי הבדיקה.": "Nenhuma linha de tendência atendeu aos critérios do teste.",
+    "לא נמצאו רמות תמיכה והתנגדות בנתונים שנטענו.": "Não foram encontrados níveis de suporte ou resistência nos dados carregados.",
+    "לא נמצאה תבנית שעומדת בתנאי הבדיקה.": "Nenhum padrão atendeu aos critérios do teste.",
     "OpenAI מוגדר": "OpenAI configurado",
     "OpenRouter מוגדר": "OpenRouter configurado",
     "טרם הוגדר": "Ainda não configurado",
@@ -431,6 +446,9 @@ export const remainingTranslations = {
     "החל הגדרות על הנרות שכבר נטענו. אין כאן פנייה לספק. תבנית אסף: מחיר מעל $5, מעל MA20, סגירה עולה במחזור מוגבר, תרחיש לונג עם יעד מדוד של לפחות 15% ומיון ATR. נדרש שווי שוק של מיליארד דולר לפחות; נתון חסר אינו עובר את התנאי. יעד מדוד אינו הבטחת תשואה.": "Aplique as configurações às velas já carregadas. Nenhuma solicitação é enviada ao provedor. Modelo Asaf: preço acima de US$ 5 e da MA20, fechamento em alta com aumento de volume, cenário de compra com alvo calculado de pelo menos 15% e ordenação por ATR. É exigida uma capitalização de mercado de pelo menos US$ 1 bilhão; dados ausentes não atendem ao critério. Um alvo calculado não é garantia de retorno."
   },
   "ru": {
+    "לא נמצא קו מגמה שעומד בתנאי הבדיקה.": "Линия тренда, соответствующая критериям проверки, не найдена.",
+    "לא נמצאו רמות תמיכה והתנגדות בנתונים שנטענו.": "В загруженных данных не найдены уровни поддержки или сопротивления.",
+    "לא נמצאה תבנית שעומדת בתנאי הבדיקה.": "Паттерн, соответствующий критериям проверки, не найден.",
     "OpenAI מוגדר": "OpenAI настроен",
     "OpenRouter מוגדר": "OpenRouter настроен",
     "טרם הוגדר": "Пока не настроено",
@@ -517,6 +535,9 @@ export const remainingTranslations = {
     "החל הגדרות על הנרות שכבר נטענו. אין כאן פנייה לספק. תבנית אסף: מחיר מעל $5, מעל MA20, סגירה עולה במחזור מוגבר, תרחיש לונג עם יעד מדוד של לפחות 15% ומיון ATR. נדרש שווי שוק של מיליארד דולר לפחות; נתון חסר אינו עובר את התנאי. יעד מדוד אינו הבטחת תשואה.": "Примените настройки к уже загруженным свечам. Запрос поставщику данных не отправляется. Шаблон Asaf: цена выше 5 долларов США и MA20, растущая цена закрытия при увеличенном объёме, сценарий длинной позиции с расчётной целью не менее 15% и сортировка по ATR. Требуется рыночная капитализация не менее 1 млрд долларов США; отсутствие данных означает, что условие не выполнено. Расчётная цель не гарантирует доходность."
   },
   "ar": {
+    "לא נמצא קו מגמה שעומד בתנאי הבדיקה.": "لم يُعثر على خط اتجاه يستوفي معايير الفحص.",
+    "לא נמצאו רמות תמיכה והתנגדות בנתונים שנטענו.": "لم يُعثر على مستويات دعم أو مقاومة في البيانات المحمّلة.",
+    "לא נמצאה תבנית שעומדת בתנאי הבדיקה.": "لم يُعثر على نمط يستوفي معايير الفحص.",
     "OpenAI מוגדר": "تم إعداد OpenAI",
     "OpenRouter מוגדר": "تم إعداد OpenRouter",
     "טרם הוגדר": "لم يتم الإعداد بعد",
@@ -603,6 +624,9 @@ export const remainingTranslations = {
     "החל הגדרות על הנרות שכבר נטענו. אין כאן פנייה לספק. תבנית אסף: מחיר מעל $5, מעל MA20, סגירה עולה במחזור מוגבר, תרחיש לונג עם יעד מדוד של לפחות 15% ומיון ATR. נדרש שווי שוק של מיליארד דולר לפחות; נתון חסר אינו עובר את התנאי. יעד מדוד אינו הבטחת תשואה.": "طبّق الإعدادات على الشموع التي حُمّلت بالفعل. لا يُرسل أي طلب إلى مزوّد البيانات هنا. قالب أساف: سعر أعلى من 5 دولارات ومن MA20، وإغلاق مرتفع مع زيادة حجم التداول، وسيناريو شراء بهدف محسوب لا يقل عن 15%، وترتيب حسب ATR. تُشترط قيمة سوقية لا تقل عن مليار دولار؛ البيانات المفقودة لا تستوفي الشرط. الهدف المحسوب لا يضمن العائد."
   },
   "zh": {
+    "לא נמצא קו מגמה שעומד בתנאי הבדיקה.": "未找到符合检查条件的趋势线。",
+    "לא נמצאו רמות תמיכה והתנגדות בנתונים שנטענו.": "在已加载数据中未找到支撑位或阻力位。",
+    "לא נמצאה תבנית שעומדת בתנאי הבדיקה.": "未找到符合检查条件的形态。",
     "OpenAI מוגדר": "已配置 OpenAI",
     "OpenRouter מוגדר": "已配置 OpenRouter",
     "טרם הוגדר": "尚未配置",
@@ -689,6 +713,9 @@ export const remainingTranslations = {
     "החל הגדרות על הנרות שכבר נטענו. אין כאן פנייה לספק. תבנית אסף: מחיר מעל $5, מעל MA20, סגירה עולה במחזור מוגבר, תרחיש לונג עם יעד מדוד של לפחות 15% ומיון ATR. נדרש שווי שוק של מיליארד דולר לפחות; נתון חסר אינו עובר את התנאי. יעד מדוד אינו הבטחת תשואה.": "将设置应用于已加载的K线。此处不会向数据提供商发送请求。Asaf预设：价格高于5美元且高于MA20，收盘价上涨并伴随成交量增加，做多情景的测算目标至少为15%，并按ATR排序。要求市值至少为10亿美元；缺失数据不满足条件。测算目标并非收益保证。"
   },
   "ja": {
+    "לא נמצא קו מגמה שעומד בתנאי הבדיקה.": "判定条件を満たすトレンドラインは見つかりませんでした。",
+    "לא נמצאו רמות תמיכה והתנגדות בנתונים שנטענו.": "読み込まれたデータにサポートまたはレジスタンス水準が見つかりませんでした。",
+    "לא נמצאה תבנית שעומדת בתנאי הבדיקה.": "判定条件を満たすパターンは見つかりませんでした。",
     "OpenAI מוגדר": "OpenAI 設定済み",
     "OpenRouter מוגדר": "OpenRouter 設定済み",
     "טרם הוגדר": "未設定",

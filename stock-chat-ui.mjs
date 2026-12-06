@@ -50,7 +50,7 @@ const normSymbol=()=>String(chartSymbol.value||"").trim().toUpperCase().replace(
 // Deterministic calculated levels follow UI switches; model prose keeps its original language.
 const scenarioBubbles=new Map(),analysisReceipts=new Map();
 function renderScenario(section,plan){section.replaceChildren();const main=document.createElement('div');section.append(main);renderChatText(main,compactEntryStopText(plan,document.documentElement.lang));if(plan?.available){const details=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div');summary.textContent=(chatPresentationCopy[languageCode(document.documentElement.lang)]||chatPresentationCopy.en).details;details.append(summary,body);section.append(details);renderChatText(body,entryStopText(plan,document.documentElement.lang))}}
-function appendScenario(bubble,plan){const section=document.createElement('div');section.className='chat-entry-stop';bubble.prepend(section);scenarioBubbles.set(section,plan);renderScenario(section,plan)}
+function appendScenario(bubble,plan){const section=document.createElement('div');section.className='chat-entry-stop';bubble.append(section);scenarioBubbles.set(section,plan);renderScenario(section,plan)}
 window.addEventListener('asaf:language',()=>{for(const [node,source] of analysisReceipts){if(!node.isConnected){analysisReceipts.delete(node);continue}node.textContent=window.asafTranslate?.(source)||source}for(const [section,plan] of scenarioBubbles){if(!section.isConnected){scenarioBubbles.delete(section);continue}renderScenario(section,plan)}});
 function say(role,content){
  const item=document.createElement("div");
@@ -208,7 +208,7 @@ async function ask(q,extra={}){
  const requestState=$('chatRequestState');
  if(requestState)requestState.textContent='מכין את החיבור ונתוני הגרף…';
  const activeController=new AbortController();requestController=activeController;
- let preparedPayload=extra.retryPayload||null,localReceipt=extra.retryPayload?.chartToolReceipt||'',commandLoadAttempted=false;
+ let preparedPayload=extra.retryPayload||null,localReceipt=extra.retryPayload?.chartToolReceipt||'',commandLoadAttempted=false,chartActionsCompleted=false;
  let timedOut=false;
  let requestTimeout=setTimeout(()=>{timedOut=true;activeController.abort()},30000);
  let slowNotice=null;
@@ -255,6 +255,7 @@ async function ask(q,extra={}){
   if(!command?.actions?.some(a=>a.type==='symbol')&&(assetChanged||requestedAsset&&!hasAnalysisCandles(loaded,normSymbol(),$('marketInterval').value))){
    waiting.textContent='טוען נתונים של '+requestedAsset+' לשאלה הנוכחית…';
    const switched=await runChatActions([{type:'symbol',symbol:requestedAsset}],{signal:activeController.signal,epoch});
+   chartActionsCompleted=switched.changed===true;
    localReceipt=switched.messages?.join('\n')||'';
    if(epoch!==conversationEpoch)return;
    if(!hasAnalysisCandles(loaded,normSymbol(),$('marketInterval').value))throw Error('לא התקבלו נתונים למניה שהתבקשה; לא ייעשה שימוש בנתוני המניה הקודמת.');
@@ -262,6 +263,7 @@ async function ask(q,extra={}){
   }
   if(command?.recognized&&command.actions.length){
    const result=command.actions.length?await runChatActions(command.actions,{signal:activeController.signal,epoch}):{messages:[]};
+   chartActionsCompleted=chartActionsCompleted||result.changed===true;
    commandLoadAttempted=result.dataLoadAttempted===true;
    if(epoch!==conversationEpoch)return;
    const answer=[command.message,...result.messages].filter(Boolean).join('\n');
@@ -373,7 +375,7 @@ async function ask(q,extra={}){
   if(data?.request&&['completed','failed'].includes(data.request.state)||response.ok&&data?.answer)chatRequests.resolve(preparedPayload.requestId,authState.memberId);
   if(data?.code==='chat_request_not_found'){
    if(preparedPayload.requestStatusOnly)preparedPayload=null;
-   throw Object.assign(Error('הבקשה עדיין לא נמצאה בשרת. אפשר לנסות שוב עם אותו מזהה בקשה.'),{requestNotFound:true});
+   throw Object.assign(Error((chatPresentationCopy[requestLanguage]||chatPresentationCopy.en).missingDelivery),{requestNotFound:true});
   }
   if(response.status===402){const billingError=subscriptionAccessError(response,data);if(billingError)throw billingError;if(data?.code==='credits_exhausted')showCreditPlans();}
   if(!response.ok){
@@ -396,7 +398,7 @@ async function ask(q,extra={}){
   if(chartChanged)suffix+='\n\nשים לב: זו תשובה על צילום הנתונים שנשלח. הגרף השתנה בזמן ההמתנה; הניתוח אינו מתייחס לתצוגה החדשה.';
   if(Array.isArray(data.actions)&&data.actions.length){
    if(chartChanged)suffix+='\nלא בוצעו כלים: המניה או נתוני הגרף השתנו מאז שליחת הבקשה. שלח בקשה חדשה על הגרף הנוכחי.';
-   else{try{const execution=await runChatActions(data.actions,{signal:activeController.signal,epoch});if(epoch!==conversationEpoch)return;localReceipt=[localReceipt,...execution.messages].filter(Boolean).join('\n');}catch(error){if(error.name==='AbortError'||error.subscriptionRequired)throw error;suffix+='\nלא ניתן לבצע את פעולות הגרף. נסה שוב.';}}
+   else{try{const execution=await runChatActions(data.actions,{signal:activeController.signal,epoch});if(epoch!==conversationEpoch)return;chartActionsCompleted=chartActionsCompleted||execution.changed===true;localReceipt=[localReceipt,...execution.messages].filter(Boolean).join('\n');}catch(error){if(error.name==='AbortError'||error.subscriptionRequired)throw error;suffix+='\nלא ניתן לבצע את פעולות הגרף. נסה שוב.';}}
   }
   const scenarioText=data.tradeScenario?compactEntryStopText(data.tradeScenario,data.responseLanguage||preparedPayload.language):'';
   const hosted=['owner-hosted-search','market-hosted-search'].includes(data.webSearch?.kind);
@@ -434,7 +436,9 @@ async function ask(q,extra={}){
    globalThis.location?.assign('/subscription.html');
    return;
   }
-  waiting.textContent=(localReceipt?localReceipt+"\n\n":"")+"⚠️ "+(e.name==="AbortError"?(timedOut?"הזמן להמתנה לתשובה הסתיים.":"הבקשה בוטלה."):e.message);
+  const failureMessage=e.name==="AbortError"?(timedOut?"הזמן להמתנה לתשובה הסתיים.":"הבקשה בוטלה."):e.message;
+  const partialResult=chartActionsCompleted?(chatPresentationCopy[requestLanguage]||chatPresentationCopy.en).partialAnalysis:'';
+  renderChatReply(waiting,{before:localReceipt,answer:'⚠️ '+[partialResult,window.asafTranslate?.(failureMessage)||failureMessage].filter(Boolean).join(' ')});
   // An uncertain request remains recoverable across a reload. Re-entering the
   // same question checks that request before preparing another analysis.
   if(!message.value.trim()){message.value=question;message.dispatchEvent(new Event('input'))}
