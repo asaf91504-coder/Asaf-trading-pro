@@ -8,7 +8,7 @@ import {priceResearchLevels} from '../../price-research-levels.mjs';
 import {readUSMarketOverview,BROAD_MARKET_SYSTEM} from '../../server/us-market-overview.mjs';
 import {withMichaKnowledge,neutralEducationalText} from '../../server/micha-knowledge.mjs';
 import {ownerWebPilotLimit,requestOwnerWebPilot,memberWebMonthlyLimit,requestPublicWebFallback} from '../../server/owner-web-pilot.mjs';
-import {publicMarketResearchEligible,publicMarketFreshIntent,PUBLIC_WEB_NEEDED,PUBLIC_WEB_DECISION_POLICY} from '../../chat-public-research-intent.mjs';
+import {publicMarketFreshIntent,publicMarketCorrectionIntent,resolvePublicResearchQuestion,shouldResearchUnclearAnswer,PUBLIC_WEB_NEEDED,PUBLIC_WEB_DECISION_POLICY} from '../../chat-public-research-intent.mjs';
 import {cryptoNewsIntent} from '../../chat-crypto-news-intent.mjs';
 import {currentUSMarketIntent} from '../../chat-market-intent.mjs';
 import {readUSMarketHeadlines} from '../../server/us-market-headlines.mjs';
@@ -209,17 +209,19 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null}=
  const memberSearchConfigured=publicMode&&!ownerChat&&!!memberWebMonthlyLimit();
  const memberCreditReserved=memberSearchConfigured&&reservedCreditMemberId===member?.id;
  const canAutoSearch=publicMode&&(ownerChat?!!ownerWebPilotLimit():memberCreditReserved);
- const automaticResearch=publicMode&&!payload.newsArticleId&&!discovery&&publicMarketResearchEligible(question);
- const freshResearch=automaticResearch&&publicMarketFreshIntent(question);
+ const researchQuestion=resolvePublicResearchQuestion(question,payload.history);
+ const automaticResearch=publicMode&&!payload.newsArticleId&&!discovery&&!!researchQuestion;
+ const freshResearch=automaticResearch&&publicMarketFreshIntent(researchQuestion);
+ const correctiveResearch=automaticResearch&&publicMarketCorrectionIntent(question);
  let publicSearchRequest;
  const searchThisQuestion=(ownerBurstReserved=false)=>{
   // No customer search allowance can be used until this exact request
   // reserves credits for the same authenticated member.
   if(memberSearchConfigured&&!memberCreditReserved)return Promise.resolve(reply({error:responseLanguage==='he'?'חיפוש אוטומטי דורש חשבון עם קרדיטים זמינים. לא בוצע חיפוש.':'Automatic search requires available chat credits. No search was made.',code:'web_search_credits_required',credits:{charged:0}},403));
-  return publicSearchRequest??=requestPublicWebFallback({member,question,language:responseLanguage,ownerBurstReserved,deadlineAt:startedAt+AUTO_RESEARCH_TOTAL_MS,signal:request.signal})
+  return publicSearchRequest??=requestPublicWebFallback({member,question:researchQuestion,language:responseLanguage,ownerBurstReserved,deadlineAt:startedAt+AUTO_RESEARCH_TOTAL_MS,signal:request.signal})
    .then(result=>publicSearchReply(result,{language:responseLanguage,owner:ownerChat,ai,crypto:cryptoNews}));
  };
- if(freshResearch&&(canAutoSearch||!broadMarket)){
+ if((correctiveResearch&&canAutoSearch)||(freshResearch&&(canAutoSearch||!broadMarket))){
   // Only this question goes out. Entitlement and durable quota are checked
   // before the hosted request; do not consult candles, history or receipts.
   return await searchThisQuestion();
@@ -373,15 +375,16 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null}=
   const answer=chatAnswerText(neutralEducationalText(result.answer,responseLanguage));
   const ownerState=ownerChat?{ownerChatNoAppCredits:true}:{};
   if(answer.includes(SCOPE_MARKER))return reply(scopeError(payload.language),422);
-  if(canSignalWeb&&!truncated&&answer===PUBLIC_WEB_NEEDED){
+  if(canSignalWeb&&!request.signal.aborted&&!truncated&&answer===PUBLIC_WEB_NEEDED){
    // The search has its own time limit and never receives model output.
    return await searchThisQuestion(ownerChat);
   }
+  if(canFallbackOnDelay&&!request.signal.aborted&&shouldResearchUnclearAnswer(answer,{truncated}))return await searchThisQuestion(ownerChat);
 
   if(payload.chartControl===true){const parsed=parseChartToolResponse(result.answer,{truncated,language:responseLanguage});return reply({...ownerState,...parsed,answer:chatAnswerText(neutralEducationalText(parsed.answer,responseLanguage))+scenarioSuffix,tradeScenario,responseLanguage,truncated,historyRestricted,analysisContext,...(webSearch?{webSearch}:{}),...(discoverySnapshot?{scannerDiscovery:{scanned:discoverySnapshot.scanned,total:discoverySnapshot.total,updatedAt:discoverySnapshot.updatedAt,candidates:discoverySnapshot.candidates.map(c=>({symbol:c.symbol,side:c.side,status:c.status,asOf:c.asOf,receivedAt:c.receivedAt}))}}:{}),provider:result.provider,model:result.model,source:context?.source||(discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length?"Twelve Data":"none"),latestBarTime:context?.lastCandleTime||null,...(newsArticle?{newsArticle}:{})})};
   const text=answer.slice(0,7500)+(truncated?"\n\n⚠️ "+assistantReplyCopy(responseLanguage).textTruncated:"");
   return reply({...ownerState,answer:text+scenarioSuffix,tradeScenario,responseLanguage,truncated,historyRestricted,analysisContext,...(webSearch?{webSearch}:{}),...(discoverySnapshot?{scannerDiscovery:{scanned:discoverySnapshot.scanned,total:discoverySnapshot.total,updatedAt:discoverySnapshot.updatedAt,candidates:discoverySnapshot.candidates.map(c=>({symbol:c.symbol,side:c.side,status:c.status,asOf:c.asOf,receivedAt:c.receivedAt}))}}:{}),provider:result.provider,model:result.model,source:context?.source||(discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length?"Twelve Data":"none"),latestBarTime:context?.lastCandleTime||null,...(newsArticle?{newsArticle}:{})});
- }catch(error){if(canFallbackOnDelay&&controller.signal.aborted&&!request.signal.aborted)return await searchThisQuestion(ownerChat);const fallback=fallbackResponse();if(fallback)return fallback;if(error instanceof AIProviderError)return error.status===429?throttleReply(error.code,responseLanguage):reply({error:error.message,code:error.code},error.status);return reply({error:error?.name==='AbortError'?'מודל ה-AI לא ענה בזמן. השאלה נשמרה ואפשר לנסות שוב.':'אין כרגע חיבור למודל ה-AI',code:error?.name==='AbortError'?'model_timeout':'model_unavailable'},502)}
+ }catch(error){if(canFallbackOnDelay&&!request.signal.aborted)return await searchThisQuestion(ownerChat);const fallback=fallbackResponse();if(fallback)return fallback;if(error instanceof AIProviderError)return error.status===429?throttleReply(error.code,responseLanguage):reply({error:error.message,code:error.code},error.status);return reply({error:error?.name==='AbortError'?'מודל ה-AI לא ענה בזמן. השאלה נשמרה ואפשר לנסות שוב.':'אין כרגע חיבור למודל ה-AI',code:error?.name==='AbortError'?'model_timeout':'model_unavailable'},502)}
  finally{clearTimeout(timeout)}
 }
 

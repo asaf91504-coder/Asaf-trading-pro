@@ -6,7 +6,7 @@ import {resolveDiscoveryContext} from '../chat-discovery-context.mjs';
 import {chatAnswerText} from '../chat-answer-presentation.mjs';
 import {chatPresentationCopy} from '../chat-presentation-copy.mjs';
 import {isLearningQuestion} from '../chat-request-intent.mjs';
-import {publicMarketFreshIntent,publicMarketResearchEligible} from '../chat-public-research-intent.mjs';
+import {publicMarketFreshIntent,publicMarketResearchEligible,publicMarketCorrectionIntent,resolvePublicResearchQuestion} from '../chat-public-research-intent.mjs';
 import {currentUSMarketIntent} from '../chat-market-intent.mjs';
 import {chatThrottleCopy,chatThrottleDisplay} from '../chat-throttle-copy.mjs';
 import {launchTranslations} from "../launch-translations.mjs";
@@ -33,6 +33,7 @@ function setup({draft='',unavailable=false,cancelDuringAuth=false}={}){
  const ctx={subscriptionAccessError,chatHistory:{complete(){},newConversation(){return true}},log:{scrollTop:0,scrollHeight:0},chartRevision:0,requestsChartControl:()=>false,parseChartCommand:()=>({recognized:false,actions:[]}),message,chatBusy:false,conversationEpoch:0,conversation:[],pendingImage:null,requestController:null,authState:{enabled:true,authenticated:true,checkAvailable:!unavailable},form:{querySelector:()=>button},$:id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id)},say:(role,content)=>{const el=element();el.textContent=content;bubbles.push(el);return el},document:{createElement:element},window:{confirm:()=>true},setTimeout,clearTimeout,AbortController,DOMException,Event,sessionStorage:{removeItem(){},getItem(){return ''}},freeAiAccessKey:'test',refreshAuth:async()=>{if(cancelDuringAuth)ctx.requestController.abort()},currentContext:()=>null,loaded:null,normSymbol:()=> 'AAPL',chartAttachment:()=>null,recentAIBars:()=>[],localChart:{},fetch:async(url,options)=>{calls++;payloads.push(JSON.parse(options.body));throw Error('network failed')},imageInput:null,imageStatus:null,setAiStatus(){}};
  ctx.chatRequests=createChatRequestTracker({storage:null});ctx.chatRequestCopy=chatRequestCopy;
  ctx.chatPresentationCopy=chatPresentationCopy;
+ ctx.publicMarketCorrectionIntent=publicMarketCorrectionIntent;ctx.resolvePublicResearchQuestion=resolvePublicResearchQuestion;
  ctx.resolveDiscoveryContext=resolveDiscoveryContext;ctx.questionAsset=questionAsset;ctx.sameChatAsset=sameChatAsset;ctx.stockDiscoveryIntent=stockDiscoveryIntent;ctx.chatAnswerText=chatAnswerText;ctx.isLearningQuestion=isLearningQuestion;ctx.currentUSMarketIntent=currentUSMarketIntent;ctx.publicMarketFreshIntent=publicMarketFreshIntent;ctx.publicMarketResearchEligible=publicMarketResearchEligible;ctx.languageCode=languageCode;ctx.entryStopText=entryStopText;ctx.compactEntryStopText=compactEntryStopText;ctx.withoutScenarioText=withoutScenarioText;ctx.analysisReceipts=new Map();ctx.appendScenario=()=>{};ctx.chatThrottleDisplay=chatThrottleDisplay;ctx.localizedChatReply=localizedChatReply;ctx.renderChatReply=(el,parts)=>{ctx.lastReplyParts=parts;ctx.renderChatText(el,localizedChatReply(parts,ctx.window.asafTranslate))};
  ctx.journalIntent=journalIntent;ctx.mountJournalDraft=()=>{};ctx.isChatNearBottom=isChatNearBottom;ctx.recentAIBars=recentAIBars;
  ctx.requestsChartAnalysis=requestsChartAnalysis;ctx.hasAnalysisCandles=hasAnalysisCandles;
@@ -482,6 +483,98 @@ test('broad market request neither carries chart data into the chat nor warns ab
  await s.ctx.ask(question);
  assert.match(s.bubbles.at(-1).textContent,/סקירת שוק כללית/);
  assert.doesNotMatch(s.bubbles.at(-1).textContent,/תשתנה|השתנה|Intrinio|AAPL/);
+});
+
+test('public factual corrections isolate the original public question from a blocked unrelated chart',async()=>{
+ for(const [question,prior] of [
+  ['זה לא נכון, תבדוק שוב','מה הודיעה NVIDIA בדוח הרבעוני האחרון שלה?'],
+  ["that's incorrect, verify",'What did NVIDIA announce in its latest earnings report?']
+ ]){
+  const s=setup();s.ctx.authState.memberId='correction-member';s.ctx.loaded=analysisData('AAPL','Intrinio');
+  s.ctx.conversation=[
+   {role:'user',content:'My portfolio password is private-account-text'},
+   {role:'assistant',content:'Earlier private assistant text with account 123456789'},
+   {role:'user',content:prior,chartContext:{symbol:'UNRELATED',source:'Intrinio'}},
+   {role:'assistant',content:'Possibly incorrect response; private assistant detail'},
+  ];
+  s.ctx.currentContext=()=>assert.fail('public corrections must not read the unrelated chart');
+  s.ctx.loadMarketData=()=>assert.fail('public corrections must not load candles');
+  s.ctx.providerFeed.get=()=>assert.fail('public corrections must not consult chart licence gates');
+  s.ctx.chartAttachment=()=>assert.fail('public corrections must not capture charts');
+  s.ctx.runChatActions=()=>assert.fail('public corrections must not execute chart actions');
+  let payload;s.ctx.fetch=async(_url,options)=>{payload=JSON.parse(options.body);return Response.json({answer:'Verified public answer',source:'public-web'})};
+  await s.ctx.ask(question);
+  assert.equal(payload.message,question);assert.deepEqual(payload.history,[{role:'user',content:prior}]);
+  assert.doesNotMatch(JSON.stringify(payload),/private|UNRELATED|Intrinio|bars|chartSettings|chartToolReceipt|receivedAt/);
+  assert.equal(payload.image,undefined);assert.equal(payload.symbol,undefined);assert.equal(payload.webSearch,false);
+  assert.equal(s.bubbles[0].textContent,question);assert.equal(s.ctx.conversation.at(-2).content,question);
+  assert.equal(s.ctx.lastReplyParts.before,'');assert.equal(s.ctx.lastReplyParts.after,'');
+ }
+});
+
+test('public bond questions skip an unrelated restricted chart and remain eligible for automatic research',async()=>{
+ const s=setup();s.ctx.loaded=analysisData('SPY','Intrinio');
+ s.ctx.currentContext=()=>assert.fail('public bond questions must not read the selected chart');
+ s.ctx.loadMarketData=()=>assert.fail('public bond questions must not load candles');
+ s.ctx.providerFeed.get=()=>assert.fail('public bond questions must not consult chart licence gates');
+ s.ctx.chartAttachment=()=>assert.fail('public bond questions must not capture chart images');
+ s.ctx.runChatActions=()=>assert.fail('public bond questions must not run chart commands');
+ const question='How do make-whole callable bonds work?';
+ assert.equal(publicMarketResearchEligible(question),true);
+ let payload;s.ctx.fetch=async(_url,options)=>{payload=JSON.parse(options.body);return Response.json({answer:'A make-whole call compensates bondholders according to the bond terms.'})};
+ await s.ctx.ask(question);
+ assert.equal(payload.message,question);assert.equal(payload.source,'none');assert.equal(payload.symbol,'');
+ assert.equal(payload.bars,null);assert.equal(payload.image,null);assert.equal(payload.chartSettings,null);
+ assert.equal(payload.chartToolReceipt,'');assert.equal(payload.chartControl,false);
+ assert.equal(payload.useServerMarket,false);assert.equal(payload.useServerIntrinio,false);assert.equal(payload.useServerCrypto,false);
+ assert.equal(s.ctx.lastReplyParts.before,'');assert.equal(s.ctx.lastReplyParts.after,'');
+});
+
+test('a plain stock opinion still loads the named ticker and uses its verified chart data',async()=>{
+ for(const question of ['מה דעתך על NVDA?','What do you think about NVDA?']){
+  const s=setup();s.ctx.chartSymbol.value='SPY';s.ctx.normSymbol=()=>s.ctx.chartSymbol.value;
+  s.ctx.loaded=analysisData('SPY');s.ctx.currentContext=()=>s.ctx.loaded.context;
+  s.ctx.document.querySelector=()=>({click(){}});
+  let selected;
+  s.ctx.runChatActions=async actions=>{selected=actions[0].symbol;s.ctx.chartSymbol.value=selected;s.ctx.loaded=analysisData(selected);return {changed:true,messages:[]}};
+  let payload;s.ctx.fetch=async(_url,options)=>{payload=JSON.parse(options.body);return Response.json({answer:'The opinion uses the selected stock’s verified data.'})};
+  await s.ctx.ask(question);
+  assert.ok(selected?.endsWith('NVDA'));assert.equal(payload.symbol,selected);assert.equal(payload.source,'Twelve Data');
+  assert.equal(payload.useServerMarket,true);assert.equal(payload.bars.length,30);
+ }
+});
+
+test('a public correction keeps its original tracker key and exact payload through status checking and resend',async()=>{
+ const s=setup();s.ctx.authState.memberId='correction-member';
+ const question="that's incorrect, verify",prior='What is an ETF?';
+ s.ctx.conversation=[{role:'user',content:prior},{role:'assistant',content:'Unverified answer'}];
+ const posts=[];let gets=0;
+ s.ctx.loadMarketData=()=>assert.fail('public correction recovery cannot load candles');
+ s.ctx.fetch=async(_url,options)=>{
+  if(options.method==='POST'){
+   posts.push(JSON.parse(options.body));
+   if(posts.length===1)throw Error('response lost');
+   return Response.json({answer:'Verified answer',request:{state:'completed'}});
+  }
+  gets++;return Response.json({code:'chat_request_not_found',request:{state:'not_found'}},{status:404});
+ };
+ await s.ctx.ask(question);
+ const pending=s.ctx.chatRequests.find('correction-member',question);
+ assert.ok(pending);assert.equal(s.ctx.chatRequests.find('correction-member',prior),undefined);
+ await s.ctx.ask(question);assert.equal(posts.length,1);assert.equal(gets,1);
+ s.bubbles.at(-1).children[2].click();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(posts.length,2);assert.deepEqual(posts[1],posts[0]);assert.equal(posts[1].requestId,pending.id);
+ assert.equal(posts[1].message,question);assert.deepEqual(posts[1].history,[{role:'user',content:prior}]);
+ assert.equal(s.ctx.chatRequests.find('correction-member',question),undefined);
+});
+
+test('a correction after a chart or private question does not turn an older public question into web research',async()=>{
+ for(const latest of ['נתח את הגרף והצג נקודת כניסה וסטופ','What is the value of my portfolio?']){
+  const s=setup();s.ctx.loaded=analysisData('AAPL','Intrinio');s.ctx.currentContext=()=>s.ctx.loaded.context;
+  s.ctx.conversation=[{role:'user',content:'What is an ETF?'},{role:'assistant',content:'Public explanation'},{role:'user',content:latest},{role:'assistant',content:'An answer'}];
+  await s.ctx.ask("that's incorrect, verify");
+  assert.equal(s.calls(),0);assert.match(s.bubbles.at(-1).textContent,/ממתינים לאישור הספק/);
+ }
 });
 
 test('CRWV trade review selects and annotates its data before the model request',async()=>{
