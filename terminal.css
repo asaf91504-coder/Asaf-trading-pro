@@ -166,6 +166,9 @@
 .terminal-app #chat .bubble.bot{background:#1b2937;border:1px solid #304354;margin-inline-end:auto}
 .terminal-app[data-view=chat] .conversation-prompts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .terminal-app .conversation-prompts button{min-height:44px;font-size:13px;padding:9px 12px;border-radius:12px;background:#1c3036;border-color:#38535a}
+/* Starting suggestions return only after the conversation is cleared. The user
+   bubble appears immediately on send and is also present in restored chats. */
+.terminal-app #chat:has(#chatLog .bubble.user) :is(.conversation-prompts,.chart-ai-prompts,.quick-questions,.conversation-intro,.composer-hint){display:none!important}
 .composer-hint{font-size:12px;line-height:1.6;color:#a5b7c8;margin:8px 0}
 .terminal-app #chatForm{align-items:stretch}
 .terminal-app #chatInput{border-radius:12px;font-size:16px;line-height:1.6;resize:vertical}
