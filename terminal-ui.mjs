@@ -101,7 +101,7 @@ $('askAsaf').onclick=()=>{selectTab('chat');chartFocus(false);$('chatInput').foc
 $('chatForm').before($('cancelChat'));
 
 $('chatIncludeNews').closest('label').classList.add('terminal-news-context');$('chatIncludeNews').closest('label').lastChild.textContent=' צרף כותרות אחרונות מהמטמון — ללא קריאת כתבות מלאות';auto.after($('chatIncludeNews').closest('label'));
-if(!new URL(location.href).searchParams.has('tab'))selectTab('chat');
+if(!new URL(location.href).searchParams.has('tab'))selectTab(document.body.dataset.nvDirectSymbol==='true'?'charts':'overview');
 
 // Compact chart workbench: keep the original controls and event handlers.
 const chartPanel=$('localChartPanel'),chartNav=$('localChartRange').closest('.row');
@@ -174,7 +174,7 @@ $('chatInput').placeholder='כתוב כאן מה תרצה לבדוק או לעש
 const composerHint=document.createElement('p');composerHint.className='composer-hint';
 composerHint.textContent='ההצעות ממלאות טיוטה. רק לחיצה על ״שלח״ שולחת אותה.';
 quickActions.after(composerHint);
-const navLabels={charts:'גרפים',scanner:'סורק מניות',news:'חדשות',chat:'ASAF AI',risk:'מחשבון סיכון',watch:'מעקב'};
+const navLabels={overview:'סקירה',charts:'גרפים',scanner:'סורק מניות',news:'חדשות',chat:'ASAF AI',risk:'מחשבון סיכון',watch:'מעקב'};
 for(const tab of document.querySelectorAll('.tabs [data-tab]'))tab.textContent=navLabels[tab.dataset.tab]||tab.textContent;
 $('journalLink').textContent='יומן מסחר';
 

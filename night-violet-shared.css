@@ -1,0 +1,158 @@
+/* Shared ASAF Pro palette. Workspace layout lives in night-violet.css. */
+:root{
+ --nv-bg:#0b1220;
+ --nv-surface:#141e30;
+ --nv-surface-raised:#19243a;
+ --nv-border:#303b55;
+ --nv-text:#f2f4ff;
+ --nv-muted:#b1bad2;
+ --nv-violet:#a78bfa;
+ --nv-primary:#8b5cf6;
+ --nv-turquoise:#2dd4bf;
+}
+body.nv-themed{
+ --bg:var(--nv-bg);
+ --surface:var(--nv-surface);
+ --border:var(--nv-border);
+ --muted:var(--nv-muted);
+ --accent:var(--nv-violet);
+ --text:var(--nv-text);
+ margin:0;
+ min-height:100dvh;
+ color:var(--nv-text);
+ color-scheme:dark;
+ background:radial-gradient(ellipse at 10% 0,rgba(107,63,201,.19),transparent 43%),var(--nv-bg);
+ font:1rem/1.7 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+}
+body.nv-themed *,body.nv-themed *::before,body.nv-themed *::after{box-sizing:border-box}
+body.nv-themed :where(main,section,article,aside,form,.row,.panel,.card){min-inline-size:0}
+body.nv-themed :where(p,li){font-size:1rem;line-height:1.85;overflow-wrap:anywhere}
+body.nv-themed :where(p,.muted,footer){color:var(--nv-muted)}
+body.nv-themed :is(label,summary,small,dt,.meta,.badge){font-size:.875rem;line-height:1.65}
+body.nv-themed :where(h1,h2,h3){color:var(--nv-text);line-height:1.3;text-wrap:balance;letter-spacing:-.025em}
+body.nv-themed h1{font-size:clamp(2rem,4.5vw,3.15rem);margin-block:.4em .6em}
+body.nv-themed h2{font-size:clamp(1.35rem,3vw,1.7rem)}
+body.nv-themed a{color:#a99cff;text-underline-offset:4px}
+body.nv-themed a:hover{color:#d0c6ff}
+body.nv-themed :where(button,summary,a,input,textarea,select){touch-action:manipulation}
+body.nv-themed :where(button,select,input,textarea){font:inherit;max-inline-size:100%}
+body.nv-themed :where(button,summary,select){min-block-size:44px}
+body.nv-themed :where(button,select){white-space:normal;overflow-wrap:anywhere}
+body.nv-themed button{
+ background:#19243a;
+ color:var(--nv-text);
+ border:1px solid #46516e;
+ border-radius:12px;
+ padding:11px 16px;
+ cursor:pointer;
+ transition:background-color .15s,border-color .15s;
+}
+body.nv-themed button:hover:not(:disabled){background:#263150;border-color:#a78bfa}
+body.nv-themed button:disabled{cursor:not-allowed;opacity:.5}
+body.nv-themed button.danger{background:#632a45;border-color:#bd658a;color:#ffe5ef}
+body.nv-themed button.danger:hover:not(:disabled){background:#7a3456;border-color:#e28bad}
+body.nv-themed :where(input:not([type=checkbox]):not([type=radio]),textarea,select){
+ min-block-size:46px;
+ min-inline-size:0;
+ font-size:1rem;
+ padding:11px 13px;
+ color:var(--nv-text);
+ background:#0e1729;
+ border:1px solid #46516e;
+ border-radius:11px;
+}
+body.nv-themed :where(input,textarea)::placeholder{color:#a4aec7;opacity:1}
+body.nv-themed textarea{line-height:1.75;resize:vertical}
+body.nv-themed :where(input[type=checkbox],input[type=radio]){accent-color:var(--nv-primary);flex-shrink:0}
+body.nv-themed :where(button.primary,.primary,button.approve,.subscription-primary,.public-cta){
+ color:white;
+ background:linear-gradient(135deg,#965ff7,#7042d3);
+ border:1px solid #b698ff;
+ border-radius:12px;
+ font-weight:700;
+ text-decoration:none;
+}
+body.nv-themed :where(button.primary,.primary,button.approve,.subscription-primary,.public-cta):hover:not(:disabled){background:#8a5ae7;color:#fff;border-color:#d0bfff}
+body.nv-themed :where(a,button,input,textarea,select,summary,[tabindex]):focus-visible{
+ outline:3px solid #65ead7;
+ outline-offset:4px;
+}
+body.nv-themed > header{
+ background:rgba(11,18,32,.9);
+ border-color:var(--nv-border);
+ padding-block:18px;
+ gap:16px;
+ flex-wrap:wrap;
+}
+body.nv-themed header :where(a,button){min-block-size:44px;display:inline-flex;align-items:center;gap:8px}
+body.nv-themed header :where(.brand,.subscription-brand){color:var(--nv-text);font-size:1.35rem;letter-spacing:.04em}
+body.nv-themed header :where(.brand span,.subscription-brand span,.public-top b){color:var(--nv-violet)}
+body.nv-themed :where(.eyebrow,.subscription-eyebrow,.public-label){color:#c1afff;font-size:.875rem;letter-spacing:.06em}
+body.nv-themed :where(.panel,.card,.subscription-card,.plan-card,.source-card,.risk-input-card,.risk-result-card,.info-page section){
+ background:linear-gradient(145deg,#172138,#111c2e);
+ border:1px solid var(--nv-border);
+ border-radius:20px;
+}
+body.nv-themed :where(.card,.subscription-card,.plan-card){box-shadow:0 14px 38px #0002}
+body.nv-themed :where(.badge,.subscription-tag){background:#34244e;color:#dacdff;border-color:#73519d}
+body.nv-themed :where(.levels div,.risk-result-row,.plan-bonus){background:#0e182a;border-color:#35405c}
+body.nv-themed :is(.levels dt,.meta,.subscription-note,.plan-description,.plan-features span,.plan-shared-note,.support-note){color:var(--nv-muted);font-size:.875rem}
+body.nv-themed :where(.levels dd,.plan-allowance strong,.card .symbol){color:#69e6d6}
+body.nv-themed .plan-card:nth-child(3){border-color:#a182e2;box-shadow:0 0 0 1px #8b5cf626,0 14px 38px #0002}
+body.nv-themed .plan-features strong{font-size:1rem;color:var(--nv-text)}
+body.nv-themed .plan-features li{border-color:#303b55}
+body.nv-themed :where(.plan-features li,.subscription-features li)::before{color:#6ee7d6}
+body.nv-themed .plan-bonus{color:#d7c8ff}
+body.nv-themed .subscription-card{border-color:#8361bf}
+body.nv-themed .subscription-intro{max-inline-size:740px}
+body.nv-themed.subscription-page .subscription-actions button{font-size:.875rem}
+body.nv-themed :where(.subscription-faq,.subscription-account,.subscription-faq details,footer){border-color:var(--nv-border)}
+body.nv-themed footer :where(a,button){display:inline-flex;align-items:center;min-block-size:44px;font-size:.875rem}
+body.nv-themed .empty{border-color:#596383;background:#111b2e;color:var(--nv-muted)}
+body.nv-themed .support-card{max-inline-size:620px;padding:clamp(18px,4vw,32px);margin:24px auto;border:1px solid var(--nv-border);border-radius:22px;background:#141e30}
+body.nv-themed .support-avatar{background:#513083;color:#f2eaff;border:1px solid #8863be}
+body.nv-themed .support-bubble{background:#202b44;color:var(--nv-text);font-size:1rem;border:1px solid #3c4765;border-radius:16px}
+body.nv-themed .support-card form button[type=submit]{background:linear-gradient(135deg,#965ff7,#7042d3);border-color:#b698ff;color:white}
+body.nv-themed .info-page section{padding:24px}
+body.nv-themed.info-page section{background:#141e30;border-color:var(--nv-border);border-radius:18px}
+body.nv-themed .interface-language-picker{max-inline-size:100%;font-size:.875rem}
+body.nv-themed .interface-language-picker select{min-block-size:44px;max-inline-size:100%}
+body.nv-themed .public-cta{display:inline-flex;align-items:center;min-block-size:48px;padding:11px 18px}
+body.nv-themed .public-top{max-inline-size:1180px}
+body.nv-themed .public-footer{padding-block:22px 34px}
+body.nv-themed.nv-page-journal main>section{background:#141e30;border-color:var(--nv-border);border-radius:18px;padding:22px;margin-block:20px}
+body.nv-themed.nv-page-journal .stat{background:#202b44;border:1px solid #34425e;border-radius:14px}
+body.nv-themed.nv-page-journal :where(th,td){border-color:#34425e;text-align:start}
+body.nv-themed.nv-page-journal th{color:#bdc6df}
+body.nv-themed #risk :where(.risk-input-card,.risk-result-card){background:linear-gradient(145deg,#172138,#111c2e);border-color:var(--nv-border)}
+body.nv-themed #risk .risk-result-card{border-color:#7457a6}
+body.nv-themed #risk #calc{background:linear-gradient(135deg,#965ff7,#7042d3);color:white;border:1px solid #b698ff}
+body.nv-themed #risk #calc:hover:not(:disabled){background:#8a5ae7}
+body.nv-themed #risk :where(.risk-eyebrow,legend span){color:#d4c0ff}
+body.nv-themed #risk legend span{background:#432e65}
+body.nv-themed #risk :where(.risk-example,.risk-disclaimer,.risk-explanation p,small,#riskLimit){font-size:.875rem;color:var(--nv-muted)}
+body.nv-themed #risk #shares{color:#a5f3e5}
+body.nv-themed :where(.error,[role=alert],.risk-field-error){color:#ffb4c8}
+body.nv-themed :where(.risk-loss strong,#riskError){color:#ffb4c8}
+body.nv-themed [hidden]{display:none!important}
+@media(max-width:600px){
+ body.nv-themed{font-size:1rem}
+ body.nv-themed > header{padding-inline:18px;padding-block:14px}
+ body.nv-themed > main{padding-inline:16px}
+ body.nv-themed h1{font-size:clamp(1.85rem,8vw,2.4rem)}
+ body.nv-themed :where(.card,.subscription-card,.plan-card){padding:20px;border-radius:17px}
+ body.nv-themed .hero{padding-block:24px}
+ body.nv-themed .support-card{margin:12px;border-radius:18px}
+ body.nv-themed .levels{gap:8px}
+ body.nv-themed .levels dd{font-size:1rem;overflow-wrap:anywhere}
+ body.nv-themed .subscription-intro p{font-size:1rem}
+}
+/* Existing user accessibility preferences always take precedence over branding. */
+html[data-large-text=true] body.nv-themed :where(p,li,label,button,input,textarea,select,summary,small){font-size:18px!important;line-height:1.7!important}
+html[data-contrast=true] body.nv-themed,
+html[data-contrast=true] body.nv-themed :where(header,footer,section,article,aside,details,dialog,.card,.panel,.plan-card,.subscription-card,.risk-input-card,.risk-result-card,.risk-result-row,.stat,.levels div,.plan-bonus,.support-card,.support-bubble,.support-avatar,button,input,select,textarea){background:#000!important;color:#fff!important;border-color:#b8c8d8!important}
+html[data-contrast=true] body.nv-themed :where(p,label,small,.muted,summary,span,strong,dt,dd,h1,h2,h3,.error,[role=alert]){color:#fff!important}
+html[data-contrast=true] body.nv-themed a{background:#000!important;color:#88ffff!important;text-decoration:underline}
+html[data-reduce-motion=true] body.nv-themed *,html[data-reduce-motion=true] body.nv-themed *::before,html[data-reduce-motion=true] body.nv-themed *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){body.nv-themed *,body.nv-themed *::before,body.nv-themed *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media(forced-colors:active){body.nv-themed :where(button,input,select,textarea,details,dialog){border:1px solid ButtonText!important}body.nv-themed :focus-visible{outline:3px solid Highlight!important}}

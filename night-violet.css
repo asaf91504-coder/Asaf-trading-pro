@@ -1,0 +1,366 @@
+/* Night Violet keeps the existing workspace controls and state. */
+body.nv-app{--bg:#0b1220;--surface:#141e30;--border:#2d3a54;--muted:#acb8ce;--accent:#a78bfa;--text:#f3f4ff;--nv-purple:#8b5cf6;--nv-turquoise:#2dd4bf;--nv-sidebar-width:220px;margin:0;padding:0;padding-inline-start:var(--nv-sidebar-width);min-height:100dvh;color:var(--text);background:radial-gradient(ellipse at 18% 0,#39256d55,transparent 45%),#0b1220;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-size:16px;line-height:1.6}
+.nv-app :where(main,section,article,aside,form,details,.row,.panel,.terminal-center,.terminal-ai){min-width:0}
+.nv-app :where(button,input,select,textarea){font:inherit;border-radius:12px;border-color:var(--border);color:var(--text);background:#142036}
+.nv-app :where(button,summary){min-height:44px}
+.nv-app :where(input,select,textarea){font-size:16px}
+.nv-app :where(button,a,summary){-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.nv-app button:hover:not(:disabled){background:#202c46;border-color:#7863a9}
+.nv-app button:disabled{opacity:.5}
+.nv-app :where(button.primary,.primary,#scanProvider){background:linear-gradient(135deg,#7b42e6,#9467ed);border:1px solid #b69aee;color:#fff;font-weight:700;box-shadow:0 4px 20px #7545d628}
+.nv-app :where(button.primary,.primary,#scanProvider):hover:not(:disabled){background:#9b70ee;border-color:#cbb2ff}
+.nv-app a{color:#b5a0ff;text-underline-offset:4px}
+.nv-app :where(p,small,.muted){color:var(--muted)}
+.nv-app p{line-height:1.75}
+.nv-app :where(h1,h2,h3,h4){color:var(--text);letter-spacing:-.035em;line-height:1.3}
+.nv-app :where(button,input,select,textarea):focus-visible{outline-color:#c2a6ff!important}
+.nv-app .panel{padding:24px;border:1px solid var(--border);border-radius:18px;background:#111b2d;margin-bottom:20px;box-shadow:0 8px 30px #0307141a}
+.nv-app .panel :where(p,label){font-size:16px}
+.nv-app :where(.source-card,.scanner-candidate,.metric,.risk-result-card){border-color:var(--border);background:#142037;border-radius:14px}
+.nv-app :where(.source-card,.scanner-candidate){padding:20px}
+.nv-app .badge{color:#cfbaff;background:#8b5cf617;border-color:#7154a4;font-size:13px}
+.nv-app .eyebrow{color:#be9cff!important;font-size:12px;letter-spacing:.12em}
+.nv-app .hidden,.nv-app #chat.hidden{display:none!important}
+.nv-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+
+/* The desktop rail holds the original navigation, language, help and settings. */
+.nv-sidebar{position:fixed;z-index:80;inset-block:0;inset-inline-start:0;width:var(--nv-sidebar-width);max-height:100dvh;display:flex;flex-direction:column;padding:28px 14px 18px;background:linear-gradient(180deg,#0b1121,#0e1627);border-inline-end:1px solid #2e3555;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.nv-app .nv-sidebar>.brand{margin:0 4px 26px;font-size:19px;letter-spacing:.02em}
+.nv-app .nv-sidebar .brand svg,.nv-app>header .brand svg{display:block;width:36px;height:36px;flex:none}
+.nv-app .nv-brand-mark{fill:#ab78f4}
+.nv-app .nv-brand-mark path+path{fill:#d2a7ff}
+.nv-app .brand{display:flex;align-items:center;color:#f6f5ff;gap:10px;font-weight:800;text-decoration:none;direction:ltr;white-space:nowrap}
+.nv-app .brand b{color:inherit;font-weight:800}
+.nv-nav-main{display:grid;gap:5px}
+.nv-app .nv-sidebar .tabs{display:flex;flex-direction:column;align-items:stretch;position:static!important;gap:5px;margin:0!important;padding:0!important;border:0;background:transparent;overflow:visible}
+.nv-app .nv-sidebar .tabs button,.nv-app .nv-sidebar .workspace-setups-link{display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;min-height:48px;padding:11px 13px!important;color:#c9cee2;border:1px solid transparent;border-radius:11px;background:transparent;font-size:15px;font-weight:500;line-height:1.5;text-align:start;text-decoration:none;white-space:normal}
+.nv-app .nv-sidebar :where(.tabs button,.workspace-setups-link) svg{width:21px;height:21px;flex:none;color:#a7b3ca}
+.nv-app .nv-sidebar .tabs button.active{color:#fff;background:linear-gradient(110deg,#49257b,#5d379c);border-color:#7753b6;box-shadow:0 4px 22px #6c3bd52b}
+.nv-app .nv-sidebar .tabs button.active svg{color:#d6c4ff}
+.nv-app .nv-sidebar :where(.tabs button,.workspace-setups-link):hover{background:#1e2240;border-color:#544071;color:#fff}
+.nv-app .nv-sidebar .workspace-setups-link{color:#c8b2ff}
+.nv-sidebar-foot{display:grid;gap:10px;margin-top:auto;padding-top:24px}
+.nv-app .nv-sidebar-foot :where(.display-settings,.terminal-global-tools,.beginner-guide){position:static;inset:auto;width:100%;max-width:100%;margin:0!important;padding:0!important;background:transparent;border:0;border-radius:0;box-shadow:none}
+.nv-app .nv-sidebar-foot summary{display:flex;align-items:center;min-height:44px;padding:10px 12px!important;color:#b4bed3;font-size:14px;line-height:1.6;white-space:normal;list-style:none;border:1px solid transparent;background:transparent;border-radius:10px}
+.nv-app .nv-sidebar-foot summary::after{content:'+';margin-inline-start:auto;color:#9a85c4;padding-inline-start:8px}
+.nv-app .nv-sidebar-foot details[open]>summary::after{content:'−'}
+.nv-app .nv-sidebar-foot summary:hover{background:#1a233b}
+.nv-app .nv-sidebar-foot :where(.display-settings-content,.terminal-layout-menu){position:static;inset:auto;width:100%;max-width:100%;padding:10px;background:#141e32;border:1px solid var(--border);box-shadow:none;border-radius:10px;margin-block:6px}
+.nv-app .nv-sidebar-foot .display-settings-content>*{max-width:100%}
+.nv-app .nv-sidebar-foot :where(p,li,small,button,a){font-size:14px;line-height:1.65}
+.nv-app .nv-sidebar-foot .panel{padding:10px!important}
+.nv-app .nv-sidebar-foot ol{padding-inline-start:22px}
+.nv-app .nv-sidebar-foot dd{margin-inline-start:0}
+.nv-app .nv-sidebar-foot .interface-language-picker{width:100%;margin:0;display:flex;flex-wrap:wrap;gap:7px;padding:10px;border:1px solid var(--border);border-radius:10px;background:#111a2d}
+.nv-app .nv-sidebar-foot .interface-language-picker :where(select,span){max-width:100%;font-size:14px}
+.nv-app .nv-sidebar-foot .interface-language-picker select{width:100%;min-height:44px;flex:1}
+.nv-app .nv-sidebar-foot .interface-language-caption{color:#aeb9d0;font-size:12px}
+.nv-app .nv-sidebar .terminal-global-tools[open]{width:100%;padding:0}
+.nv-app .nv-sidebar-foot .terminal-global-tools{display:block!important}
+.nv-app .nv-subscription{display:flex;align-items:center;min-height:44px;padding:10px 12px;text-decoration:none;font-size:14px;border:1px solid #4d3b65;border-radius:10px;color:#ccb5ed}
+.nv-sidebar-close,.nv-menu-toggle,.nv-menu-scrim,.nv-mobile-nav{display:none}
+
+/* The account button and all native dialogs stay available. */
+.nv-app>header{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-height:76px;padding:16px 36px!important;background:transparent;border:0;backdrop-filter:none}
+.nv-app>header>.brand{display:none}
+.nv-app>header>.environment-badge{margin-inline-end:auto;margin-inline-start:0;font-size:12px;color:#aeb8d1;border-color:#3f3b5b;white-space:normal}
+.nv-app>header :where(.terminal-account-button,.nv-header-account){background:#1a233a;border-color:#4c3b6d;border-radius:11px;padding:10px 17px;font-size:14px;min-height:44px;margin:0}
+.nv-app>header .terminal-account-button.signed-in{border-color:#7052a0;color:#e0d0ff}
+.nv-app>main,.nv-app[data-view=charts]>main{padding:0 36px 24px!important;margin:0 auto;max-width:1800px}
+.nv-app>.subscription-banner{margin:0 36px 16px;border:1px solid #3d3556;background:#161c31;color:#b9c7dc;border-radius:11px;padding:10px 15px;font-size:13px;min-height:42px}
+.nv-app>.subscription-banner a{color:#cbb6ff}
+.nv-app .terminal-stage,.nv-app[data-view=charts] .terminal-stage,.nv-app[data-view=scanner] .terminal-stage{display:block;direction:inherit;max-width:none;margin:0;padding:0;min-height:0}
+.nv-app .terminal-watch{display:none!important}
+.nv-app .terminal-ai{display:none;position:static;min-width:0}
+.nv-app .terminal-center,.nv-app .terminal-ai{direction:inherit}
+.nv-app[data-view=chat] .terminal-center{display:none}
+.nv-app[data-view=chat] .terminal-ai{display:block!important;max-width:960px;margin:auto;width:100%}
+.nv-app[data-view=chat] .terminal-stage{max-width:960px;margin:auto;min-height:0}
+.nv-app[data-view=chat] #chat{border:1px solid #45345f;background:linear-gradient(160deg,#161c31,#101b2c);padding:26px;border-radius:20px;margin:0;gap:14px}
+.nv-app #chat h2{font-size:26px;border-color:#34344c;padding-bottom:16px}
+.nv-app #chat .terminal-new-chat{font-size:14px;color:#c9b3ec;background:#1c263a;border-color:#3e3c5c;min-height:44px}
+.nv-app #chat :where(.conversation-intro,.terminal-conversation-context,.terminal-ai-advanced,.conversation-history-drawer){font-size:14px;color:var(--muted);line-height:1.7}
+.nv-app #chat :where(.conversation-history-drawer,.terminal-conversation-context,.terminal-ai-advanced){border-color:#34364f}
+.nv-app #chat :where(.conversation-history-drawer,.terminal-conversation-context,.terminal-ai-advanced)>summary{font-size:14px;min-height:44px}
+.nv-app #chat .conversation-intro{font-size:16px}
+.nv-app #chat .bubble{font-size:16px;line-height:1.9;padding:16px 18px;max-width:94%;border-radius:15px;background:#19263e;border:1px solid #32415d;color:#ecf0ff}
+.nv-app #chat .bubble.user{background:#302144;border-color:#63448a;color:#f2ebff}
+.nv-app #chatLog{background:#0d1728;border:1px solid #2b3651;border-radius:14px;padding:16px;scrollbar-width:thin}
+.nv-app #chatLog:empty{display:none}
+.nv-app #chatForm{gap:10px;background:transparent;margin:0;padding:12px 0 0}
+.nv-app #chatInput{background:#101b30;border-color:#4c406a;font-size:16px;min-height:66px;border-radius:13px;padding:14px;line-height:1.6}
+.nv-app #chatForm button{min-height:52px;min-width:70px;background:#7d48dc;border:1px solid #ad86f2;color:#fff;font-size:15px;border-radius:12px}
+.nv-app #chat :where(.conversation-prompts,.chart-ai-prompts){gap:8px}
+.nv-app #chat :where(.conversation-prompts,.chart-ai-prompts) button{background:#1a243b;border-color:#3a3b59;font-size:14px;min-height:44px;color:#d1c8e6;padding:10px 12px;border-radius:12px}
+.nv-app .terminal-conversation-nav button{background:#1b263b;color:#c5cfe5;border-color:#3b405c;font-size:14px}
+.nv-app #chat :where(#chatStatus,#chatRequestState){font-size:14px;line-height:1.65}
+.nv-app .terminal-account-dialog,.nv-app .asset-search-dialog{background:#111b2e;border-color:#65498c;direction:inherit;color:#f3f4ff;box-shadow:0 24px 90px #0009}
+.nv-app :where(.terminal-account-dialog,.asset-search-dialog)::backdrop{background:#050914cc}
+.nv-app .asset-search-heading{background:#111b2e}
+.nv-app :where(.asset-search-results button,.terminal-account-dialog button){min-height:48px}
+.nv-app>.workspace-asset-search,.nv-app>main>.workspace-asset-search{margin-bottom:22px}
+.nv-app .workspace-asset-search .asset-search-trigger{border-color:#8063b0;background:#1d2039;color:#ddd2f3;min-height:52px}
+.nv-app .workspace-asset-search .asset-search-trigger svg{width:24px;height:24px;flex:none}
+
+/* Overview matches the approved navy, violet and turquoise concept. */
+.nv-app #overview.nv-overview{padding:0!important;background:transparent;border:0;box-shadow:none;border-radius:0;margin:0}
+.nv-hero{position:relative;padding:10px 0 28px;isolation:isolate}
+.nv-hero::before{content:'';position:absolute;z-index:-1;inset-block-start:-80px;inset-inline-end:-20px;width:min(500px,90%);height:270px;background:radial-gradient(ellipse,#7137ce30,transparent 68%);pointer-events:none}
+.nv-kicker{color:#b99aef!important;font-size:12px!important;letter-spacing:.14em;margin:0 0 12px;font-weight:650}
+.nv-hero h1{font-size:clamp(34px,4vw,62px);font-weight:800;line-height:1.15;margin:0 0 15px;letter-spacing:-.045em}
+.nv-hero>p:not(.nv-kicker){font-size:18px!important;line-height:1.7;margin:0;color:#b3b9d0;max-width:64ch}
+.nv-app .nv-hero .workspace-asset-search{display:block;padding:0;margin:26px 0 0;width:100%}
+.nv-app .nv-hero .workspace-asset-search .asset-search-trigger{display:flex;align-items:center;gap:16px;justify-content:flex-start;width:100%;max-width:none;min-height:62px;padding:15px 20px;font-size:18px;font-weight:500;text-align:start;border:1px solid #9973d5;border-radius:15px;background:linear-gradient(115deg,#221b38a6,#172137bd);color:#d7cfea;box-shadow:0 0 0 3px #8b5cf608}
+.nv-app .nv-hero .workspace-asset-search .asset-search-trigger:hover{border-color:#c7a6ff;background:#241f3d}
+.nv-app .nv-hero .workspace-asset-search>span{display:block;margin:8px 2px 0;font-size:13px;color:#a4aec5}
+.nv-overview-grid{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:22px;align-items:stretch}
+.nv-main-column{display:grid;gap:20px;align-content:start}
+.nv-watch-card,.nv-start-card,.nv-assistant-card{border:1px solid var(--border);border-radius:18px;background:linear-gradient(140deg,#172238bd,#101b2ce6);box-shadow:0 12px 32px #03071425;min-width:0}
+.nv-watch-card,.nv-start-card{padding:22px}
+.nv-card-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 18px}
+.nv-card-heading h2{font-size:21px;line-height:1.4;margin:0;color:#f1f2fc}
+.nv-card-heading>a,.nv-card-heading>button{font-size:14px;color:#c6adf2;min-height:44px;display:flex;align-items:center;padding:7px 12px;background:transparent;border-color:#48415f}
+.nv-watch-empty{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:12px;min-height:150px;padding:10px 0}
+.nv-watch-empty h3{font-size:20px;margin:0}
+.nv-watch-empty p{font-size:15px!important;max-width:47ch;margin:0;line-height:1.7}
+.nv-watch-empty button{min-height:44px;padding:9px 15px;font-size:14px}
+.nv-watch-list{display:grid;gap:8px}
+.nv-watch-list>.nv-watch-row{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:62px;padding:13px 15px;border:1px solid #34405c;background:#16233a;border-radius:12px;width:100%;text-align:start;min-width:0}
+.nv-watch-list>.nv-watch-row svg{width:23px;height:23px;flex:none;color:#2dd4bf}
+.nv-watch-list strong{color:#f1f1ff;font-size:18px;overflow-wrap:anywhere;flex:1}
+.nv-watch-list :where(small,span){color:#afbed4;font-size:14px}
+.nv-watch-list p{margin:0;font-size:14px!important;line-height:1.7}
+.nv-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.nv-shortcuts>a,.nv-shortcuts>button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:9px;min-height:105px;min-width:0;padding:16px 10px;text-decoration:none;text-align:center;color:#e4e9f8;background:linear-gradient(140deg,#1a273dcf,#111a2ad9);border:1px solid #354362;border-radius:14px;font-weight:600;font-size:15px;line-height:1.5}
+.nv-shortcuts svg{height:27px;width:27px;flex:none;color:#43d9ce}
+.nv-shortcuts small{font-size:12px;font-weight:400;color:#afbad1}
+.nv-shortcuts>:hover{background:#222943;border-color:#77609d}
+.nv-shortcuts>[data-nv-tab=chat]{border-color:#8863b8;background:linear-gradient(150deg,#31214377,#172036);color:#c8acff}
+.nv-shortcuts>[data-nv-tab=chat] svg{color:#bb8aff}
+.nv-start-card .nv-card-heading h2{display:flex;align-items:center;gap:12px}
+.nv-start-card .nv-card-heading h2::before{content:'';display:block;width:4px;height:22px;flex:none;border-radius:4px;background:#2dd4bf}
+.nv-start-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.nv-start-option{display:flex;align-items:flex-start;flex-direction:column;gap:10px;min-height:168px;padding:18px;border:1px solid #37435f;border-radius:14px;background:#18243b;color:#f0ecff!important;text-decoration:none;text-align:start}
+.nv-start-option:hover{background:#202b43;border-color:#8d6eaf}
+.nv-start-option>svg{width:28px;height:28px;color:#aa80ed;flex:none}
+.nv-start-option:nth-child(2)>svg{color:#42d7c8}
+.nv-start-option h3{font-size:18px;font-weight:700;margin:0}
+.nv-start-option p{font-size:14px!important;line-height:1.7;margin:0;color:#aebbd2}
+.nv-start-option>span{font-size:13px;font-weight:650;color:#c4a5fc;margin-top:auto}
+.nv-assistant-card{display:flex;flex-direction:column;padding:26px 20px;align-items:center;text-align:center;position:relative;overflow:hidden}
+.nv-assistant-card::before{content:'';pointer-events:none;position:absolute;inset-block-start:-90px;inset-inline:0;height:190px;background:radial-gradient(ellipse,#8251c43b,transparent 70%)}
+.nv-ai-symbol{display:grid;place-items:center;min-height:60px;margin:0 0 10px;color:#bb81f8}
+.nv-ai-symbol svg{width:44px;height:44px;filter:drop-shadow(0 0 15px #9460dd66)}
+.nv-assistant-card h2{font-size:31px;letter-spacing:-.03em;direction:ltr;margin:0 0 10px;font-weight:800}
+.nv-assistant-card>p{font-size:16px!important;line-height:1.7;margin:0 0 24px;max-width:25ch;color:#b9c2d8}
+.nv-ai-prompts{display:grid;gap:12px;width:100%;margin:0 0 25px}
+.nv-ai-prompts button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:54px;padding:13px 15px;font-size:15px;text-align:start;border:1px solid #414965;border-radius:13px;background:#1d2840;color:#eceaf6;line-height:1.5}
+.nv-ai-prompts button svg{width:22px;height:22px;flex:none;color:#38d5c3}
+.nv-ai-prompts button:nth-child(2) svg{color:#bb8aff}
+.nv-draft-form{width:100%;margin-top:auto;display:flex;align-items:stretch;gap:7px;padding:6px;border:1px solid #696084;border-radius:13px;background:#152039}
+.nv-draft-form input{min-width:0;flex:1;width:0;border:0;background:transparent;box-shadow:none;padding:10px 5px;font-size:14px}
+.nv-draft-form button{display:grid;place-items:center;width:42px;min-width:42px;padding:8px;background:#814dd9;border:1px solid #bd92ff;border-radius:10px;color:white}
+.nv-draft-form button svg{width:20px;height:20px}
+.nv-app .site-footer{border-color:#2b3350;margin:32px 0 0;padding:22px 0;font-size:13px;color:#9caac4}
+.nv-app .site-footer :where(a,button){color:#bca4e9;font-size:14px!important}
+.nv-app .site-footer p{font-size:12px;max-width:95ch;margin:16px auto 0}
+
+/* Existing research tools share the theme. */
+.nv-app #scanner{background:#121c2e;border-color:#34415e;padding:26px}
+.nv-app #scanner h2,.nv-app #risk h2,.nv-app #news h2,.nv-app #watch h2,.nv-app #community h2{font-size:28px;line-height:1.35}
+.nv-app #scanner :where(.scanner-start,.scanner-basic,.scanner-advanced,.scanner-methodology,.scanner-discovery){background:#17233a;border-color:#3a4261;border-radius:15px;padding:20px;margin:18px 0}
+.nv-app #scanner .scanner-discovery{background:linear-gradient(135deg,#30204b66,#18243b);border-color:#78559f}
+.nv-app #scanner .scanner-fields label,.nv-app #scanner .scanner-start label{font-size:16px}
+.nv-app #scanner .scanner-fields .scanner-check{background:#131d30;border-color:#3a4160;border-radius:11px}
+.nv-app #scanner :where(p,label){line-height:1.75}
+.nv-app #scanner :where(input:not([type=checkbox]),select){background:#111b30;border-color:#44506c;font-size:16px;min-height:48px;padding:12px}
+.nv-app #scanner #scanProvider{background:linear-gradient(135deg,#7440ce,#9468e8);border-color:#ba98f4}
+.nv-app #scanner :where(.scanner-fields small,.scanner-active-filters){color:#b7bdd5;font-size:14px}
+.nv-app .chart-load-status{color:#bdc3db;font-size:14px;background:#161f34;padding:10px 14px;border-radius:11px;border:1px solid #343b59;line-height:1.7}
+.nv-app #charts>.terminal-command{background:#142036;border-color:#3c4463;border-radius:14px;padding:14px;margin-bottom:16px!important;gap:10px}
+.nv-app #charts>.terminal-command :where(button,input,select){min-height:44px;font-size:14px}
+.nv-app #charts>.terminal-command #symbol{background:#0f1a2c}
+.nv-app #charts>.terminal-command :where(.workspace-chat-toggle,#chartChat){background:#39264f;border-color:#80619e;color:#dfc9ff}
+.nv-app #localChartPanel{background:#101b2e!important;border:1px solid #33405c;border-radius:15px;padding:14px!important}
+.nv-app #localChartCanvas{border-radius:10px!important;background:#0c1626}
+.nv-app .chart-workbench-top{padding:4px 0 14px}
+.nv-app #localChartTitle{color:#d6def1;font-size:16px;line-height:1.6}
+.nv-app #chartEmpty{background:radial-gradient(ellipse at center,#35224f55,#111b2e 70%)!important;border:1px solid #45415d!important;border-radius:18px;margin:0;min-height:420px;padding:50px 24px!important}
+.nv-app #chartEmpty h2{font-size:25px;color:#ede9f7}
+.nv-app #chartEmpty p{font-size:16px;line-height:1.85;max-width:56ch;color:#b8bfd6}
+.nv-app #chartEmpty .empty-symbol{color:#af82ed;font-size:64px;margin-bottom:16px}
+.nv-app :where(.chart-ohlc,.chart-advanced-footer,.chart-data-table){border-color:#343d57;color:#b9c4db;font-size:13px}
+.nv-app #newsFeed .news-headline{font-size:21px;line-height:1.55}
+.nv-app #newsFeed :where(.source-card small,.news-actions button,.news-actions a){font-size:14px}
+.nv-app .risk-result-row{border-color:#35405a}
+.nv-app :where(.risk-field-error,#riskError){color:#ffb5c4}
+.nv-app :where(input[type=checkbox],input[type=radio]){accent-color:#a478f0}
+@media(min-width:901px){
+ .nv-app[data-view=charts].chart-chat-open .terminal-stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,34%);gap:20px;direction:inherit}
+ .nv-app[data-view=charts].chart-chat-open .terminal-ai{display:block!important;position:sticky;top:18px}
+ .nv-app[data-view=charts].chart-chat-open #chat.hidden{display:flex!important}
+ .nv-app[data-view=charts].chart-chat-open #chat{height:calc(100dvh - 38px);max-height:1000px;overflow:auto;border:1px solid #4b3b66;border-radius:18px;padding:18px;background:#121c2e;min-height:0}
+ .nv-app[data-view=charts].chart-chat-open #chatLog{min-height:180px}
+ .nv-app[data-view=charts].chart-chat-open #chatForm{background:#121c2e;position:sticky;bottom:0;padding:10px 0}
+}
+@media(min-width:901px) and (max-width:1200px){
+ .nv-app{--nv-sidebar-width:200px}
+ .nv-app>main,.nv-app[data-view=charts]>main,.nv-app>header{padding-inline:24px!important}
+ .nv-app>.subscription-banner{margin-inline:24px}
+ .nv-overview-grid{grid-template-columns:minmax(0,1fr) 245px;gap:16px}
+ .nv-assistant-card{padding:22px 16px}
+ .nv-shortcuts{gap:8px}
+ .nv-shortcuts>a,.nv-shortcuts>button{font-size:14px;padding:14px 7px}
+ .nv-watch-card,.nv-start-card{padding:18px}
+ .nv-start-grid{gap:10px}
+ .nv-start-option{padding:14px}
+ .nv-hero h1{font-size:44px}
+}
+@media(max-width:900px){
+ body.nv-app{padding-inline-start:0;padding-bottom:calc(90px + env(safe-area-inset-bottom,0px));background:radial-gradient(ellipse at 15% 0,#37215c66,transparent 36%),#0b1220;font-size:16px}
+ .nv-app>header{display:flex;flex-wrap:nowrap;justify-content:space-between;align-items:center;gap:9px;min-height:76px;padding:14px 16px!important;background:#0c1324b8;border-bottom:1px solid #2b2e4a}
+ .nv-app>header>.brand{display:flex;font-size:18px!important;max-width:none;gap:7px;min-width:0;flex-shrink:1;letter-spacing:0}
+ .nv-app>header .brand svg{width:30px;height:30px}
+ .nv-app>header>.environment-badge{display:none}
+ .nv-app>header :where(.terminal-account-button,.nv-header-account){display:block;max-width:130px;min-width:0;margin:0;padding:9px 10px;font-size:13px;min-height:44px;white-space:normal;line-height:1.4}
+ .nv-app .nv-menu-toggle,.nv-app .nv-sidebar-close{display:grid;place-items:center;background:transparent;border:1px solid #393852;border-radius:10px;width:44px;min-width:44px;min-height:44px;padding:10px;color:#d7d5e9}
+ .nv-menu-toggle svg,.nv-sidebar-close svg{width:22px;height:22px}
+ .nv-app .nv-sidebar-close{position:absolute;inset-block-start:22px;inset-inline-end:16px}
+ .nv-app>main,.nv-app[data-view=charts]>main{width:100%;max-width:100%;padding:22px 16px 10px!important;margin:0}
+ .nv-app>.subscription-banner{margin:12px 16px 0;padding:10px 12px;font-size:13px;min-height:0;border-radius:10px;gap:6px 12px}
+ .nv-app .terminal-stage,.nv-app[data-view=charts] .terminal-stage,.nv-app[data-view=scanner] .terminal-stage{display:block;padding:0;margin:0;min-height:0}
+ .nv-app .panel{padding:20px 16px!important;border-radius:16px}
+ .nv-app .nv-sidebar{z-index:100;inset-block:0;inset-inline-start:0;width:min(320px,calc(100vw - 36px));max-width:none;max-height:100dvh;padding:24px 16px 24px;background:#0e1729;border-inline-end:1px solid #56416b;box-shadow:0 10px 80px #0008;visibility:hidden;pointer-events:none;transform:translateX(105%);transition:transform .18s ease,visibility .18s}
+ html[dir=ltr] .nv-app .nv-sidebar{transform:translateX(-105%)}
+ .nv-app.nv-menu-open .nv-sidebar{visibility:visible;pointer-events:auto;transform:translateX(0)}
+ .nv-app .nv-menu-scrim{position:fixed;z-index:90;inset:0;background:#030713bb;border:0;border-radius:0;width:100%;height:100%;padding:0;touch-action:none}
+ .nv-app.nv-menu-open .nv-menu-scrim{display:block}
+ .nv-app.nv-menu-open{overflow:hidden}
+ .nv-app .nv-sidebar>.brand{margin-bottom:22px;font-size:22px;max-width:calc(100% - 44px)}
+ .nv-app .nv-sidebar .tabs{display:flex;grid-template-columns:none}
+ .nv-app .nv-sidebar .tabs button,.nv-app .nv-sidebar .workspace-setups-link{font-size:16px;min-height:50px;gap:14px}
+ .nv-app .nv-sidebar-foot{margin-top:20px;padding-top:16px;border-top:1px solid #2e3651}
+ .nv-app .nv-sidebar-foot .interface-language-picker{display:flex;flex-wrap:wrap}
+ .nv-app .nv-sidebar-foot .interface-language-picker select{max-width:100%}
+ .nv-app .nv-sidebar-foot summary{font-size:15px}
+ .nv-mobile-nav{position:fixed;z-index:70;inset-inline:0;inset-block-end:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:0;min-height:76px;padding:7px 8px calc(7px + env(safe-area-inset-bottom,0px));background:#0f172a;border-top:1px solid #514064;box-shadow:0 -5px 24px #06071333}
+ .nv-app .nv-mobile-nav .nv-mobile-item{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;min-width:0;min-height:60px;margin:0;padding:8px 3px 6px;color:#aebbd2;background:transparent;border:1px solid transparent;border-radius:12px;box-shadow:none;font-size:12px;line-height:1.35;text-decoration:none;text-align:center;white-space:normal;overflow-wrap:anywhere}
+ .nv-mobile-item svg{width:23px;height:23px;flex:none}
+ .nv-app .nv-mobile-nav .nv-mobile-item[aria-current]:not([aria-current=false]),.nv-app .nv-mobile-nav .nv-mobile-item.active{background:#38234f;color:#d4b6ff;border-color:#614188}
+ .nv-app.composer-focused .nv-mobile-nav,.nv-app.nv-keyboard-open .nv-mobile-nav,.nv-app:has(.chart-expanded) .nv-mobile-nav,.nv-app.nv-menu-open .nv-mobile-nav{display:none}
+ .nv-hero{padding:4px 0 24px}
+ .nv-hero h1{font-size:clamp(31px,6.7vw,46px);line-height:1.18;letter-spacing:-.045em;margin:0 0 12px}
+ .nv-kicker{font-size:11px!important;margin-bottom:10px;letter-spacing:.1em}
+ .nv-hero>p:not(.nv-kicker){font-size:16px!important;line-height:1.65;max-width:35ch;margin:0}
+ .nv-app .nv-hero .workspace-asset-search{margin-top:22px}
+ .nv-app .nv-hero .workspace-asset-search .asset-search-trigger{font-size:16px;min-height:54px;padding:13px 16px;border-radius:13px;line-height:1.5}
+ .nv-app .nv-hero .workspace-asset-search>span{font-size:12px;text-align:start;line-height:1.6;margin-top:7px}
+ .nv-overview-grid{display:flex;flex-direction:column;gap:18px}
+ .nv-main-column{gap:18px;order:2}
+ .nv-assistant-card{order:1;min-height:0;padding:26px 20px 22px;border-radius:17px;background:radial-gradient(ellipse at top,#48277330,transparent 75%),#121c30;align-items:stretch}
+ .nv-ai-symbol{min-height:46px;margin-bottom:10px}
+ .nv-ai-symbol svg{width:40px;height:40px}
+ .nv-assistant-card h2{font-size:29px;margin-bottom:7px}
+ .nv-assistant-card>p{font-size:16px!important;margin:0 auto 21px;max-width:27ch;line-height:1.65}
+ .nv-ai-prompts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px}
+ .nv-ai-prompts button{justify-content:center;text-align:center;min-height:50px;padding:10px;font-size:14px;gap:7px}
+ .nv-ai-prompts button svg{width:20px;height:20px}
+ .nv-draft-form{margin-top:0;min-height:54px}
+ .nv-draft-form input{font-size:16px}
+ .nv-watch-card,.nv-start-card{padding:19px;border-radius:16px}
+ .nv-card-heading{gap:10px;margin-bottom:14px}
+ .nv-card-heading h2{font-size:21px;line-height:1.45}
+ .nv-watch-empty{min-height:0;gap:10px;padding:0}
+ .nv-watch-empty h3{font-size:18px;line-height:1.5}
+ .nv-watch-empty p{font-size:15px!important;line-height:1.75}
+ .nv-watch-empty button{margin-top:3px;min-height:46px;font-size:15px;width:100%}
+ .nv-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .nv-shortcuts>a,.nv-shortcuts>button{min-height:91px;font-size:15px;padding:14px 10px;gap:8px;border-radius:13px}
+ .nv-shortcuts svg{height:25px;width:25px}
+ .nv-start-grid{grid-template-columns:1fr;gap:12px}
+ .nv-start-option{min-height:0;padding:17px;gap:9px}
+ .nv-start-option h3{font-size:18px}
+ .nv-start-option p{font-size:15px!important;line-height:1.7}
+ .nv-start-option>span{font-size:14px;margin-top:3px}
+ .nv-watch-list>.nv-watch-row{min-height:64px;padding:12px}
+ .nv-app[data-view=chat] .terminal-ai{max-width:100%}
+ .nv-app[data-view=chat] #chat{padding:19px 14px!important;border-radius:16px;gap:12px;min-height:0}
+ .nv-app #chat h2{font-size:25px;gap:10px;flex-wrap:wrap;padding-bottom:14px}
+ .nv-app #chat .terminal-new-chat{font-size:13px;padding:9px 12px}
+ .nv-app #chat .conversation-intro{font-size:16px}
+ .nv-app #chatLog{height:auto!important;max-height:none!important;min-height:0!important;overflow:visible!important;flex:none;padding:10px}
+ .nv-app #chat .bubble{max-width:100%;font-size:16px;line-height:1.85;padding:14px}
+ .nv-app #chatForm{position:static!important;bottom:auto;display:flex;gap:8px;padding:10px 0 0!important;background:transparent}
+ .nv-app #chatInput{font-size:16px;min-height:68px;max-height:35dvh;resize:vertical;padding:12px}
+ .nv-app #chatForm button{min-width:58px;flex:0 0 58px;padding:8px 5px;font-size:14px;min-height:52px}
+ .nv-app #chat .conversation-prompts,.nv-app #chat .chart-ai-prompts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow:visible}
+ .nv-app #chat :where(.conversation-prompts,.chart-ai-prompts) button{font-size:14px;padding:10px;line-height:1.55;min-width:0;white-space:normal;min-height:46px;flex:none}
+ .nv-app #chat .terminal-conversation-nav{position:static!important;background:transparent;padding:0!important;flex-wrap:wrap;gap:8px}
+ .nv-app #chat .terminal-conversation-nav button{font-size:14px;min-height:46px;line-height:1.5;flex:1}
+ .nv-app #chat :where(.conversation-history-drawer,.terminal-conversation-context,.terminal-ai-advanced)>summary{font-size:14px;line-height:1.6;min-height:46px}
+ .nv-app[data-view=charts].chart-chat-open .terminal-ai{position:static;inset:auto;max-height:none;width:100%;overflow:visible;box-shadow:none;border:0;background:transparent;margin-top:16px}
+ .nv-app[data-view=charts].chart-chat-open #chat.hidden{display:none!important}
+ .nv-app #charts>.terminal-command{padding:12px;gap:8px}
+ .nv-app #charts>.terminal-command #symbol{max-width:none;flex:1 1 100px;min-width:90px}
+ .nv-app #charts>.terminal-command :where(button,input,select){font-size:16px;min-height:44px;max-width:100%}
+ .nv-app #charts>.terminal-command button{font-size:14px;line-height:1.5;white-space:normal}
+ .nv-app #localChartTitle{font-size:15px;line-height:1.7}
+ .nv-app #localChartPanel{padding:11px!important;border-radius:14px}
+ .nv-app #chartEmpty{min-height:330px;padding:35px 18px!important}
+ .nv-app #chartEmpty h2{font-size:23px}
+ .nv-app #chartEmpty p{font-size:16px;line-height:1.8}
+ .nv-app #localChartCanvas{height:clamp(320px,54dvh,520px)!important}
+ .nv-app #localChartPanel.chart-expanded #localChartCanvas{height:calc(100dvh - 200px)!important}
+ .nv-app #scanner{padding:20px 15px!important}
+ .nv-app #scanner h2,.nv-app #risk h2,.nv-app #news h2,.nv-app #watch h2,.nv-app #community h2{font-size:26px;line-height:1.4}
+ .nv-app #scanner h3{font-size:20px;line-height:1.4}
+ .nv-app #scanner :where(.scanner-start,.scanner-basic,.scanner-advanced,.scanner-methodology,.scanner-discovery){padding:16px;margin:16px 0;border-radius:13px}
+ .nv-app #scanner .scanner-fields{grid-template-columns:1fr;gap:16px}
+ .nv-app #scanner .scanner-fields .scanner-check{font-size:16px;line-height:1.65;gap:10px}
+ .nv-app #scanner :where(.scanner-fields small,.scanner-active-filters){font-size:14px}
+ .nv-app #scanner .scanner-candidate{padding:18px}
+ .nv-app #scanner .research-table tr{background:#142037;border-color:#3b4563}
+ .nv-app #scanner .research-table td{font-size:15px;line-height:1.65}
+ .nv-app #newsFeed .news-headline{font-size:20px;line-height:1.6}
+ .nv-app .risk-result-card{padding:18px}
+ .nv-app .site-footer{padding:22px 0 10px;margin-top:26px}
+ .nv-app .site-footer nav{gap:6px 14px}
+ .nv-app .site-footer :where(button,a){font-size:13px!important}
+ .nv-app .site-footer p{font-size:12px;line-height:1.8}
+}
+@media(max-width:380px){
+ .nv-app>header{padding-inline:12px!important;gap:7px}
+ .nv-app>header>.brand{font-size:15px!important;gap:5px}
+ .nv-app>header .brand svg{width:25px;height:25px}
+ .nv-app>header :where(.terminal-account-button,.nv-header-account){max-width:108px;font-size:12px;padding:8px}
+ .nv-app .nv-menu-toggle{width:42px;min-width:42px;padding:9px}
+ .nv-app>main,.nv-app[data-view=charts]>main{padding-inline:12px!important}
+ .nv-hero h1{font-size:30px}
+ .nv-ai-prompts{grid-template-columns:1fr}
+ .nv-app #chat .conversation-prompts,.nv-app #chat .chart-ai-prompts{grid-template-columns:1fr}
+ .nv-app .nv-mobile-nav .nv-mobile-item{font-size:11px}
+}
+/* Accessibility preferences remain stronger than the visual theme. */
+html[data-large-text=true] .nv-app :where(.nv-mobile-item,.nv-card-heading a,.nv-kicker,.nv-start-option>span){font-size:18px!important;line-height:1.6!important}
+html[data-large-text=true] .nv-app .terminal-stage{display:block;grid-template-columns:none}
+html[data-large-text=true] .nv-overview-grid{grid-template-columns:minmax(0,1fr)}
+html[data-large-text=true] .nv-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}
+html[data-large-text=true] .nv-app .nv-sidebar{overflow:auto}
+html[data-large-text=true] .nv-app .nv-sidebar .tabs button{min-height:54px}
+html[data-contrast=true] .nv-app :where(.nv-watch-card,.nv-start-card,.nv-assistant-card,.nv-start-option,.nv-shortcuts>a,.nv-watch-list>button,.nv-draft-form,.nv-mobile-nav,.nv-menu-toggle){background:#000!important;color:#fff!important;border-color:#b8c8d8!important;box-shadow:none}
+html[data-contrast=true] .nv-app :where(.nv-hero,.nv-assistant-card)::before{display:none}
+html[data-contrast=true] .nv-app :where(svg,.nv-kicker,.nv-card-heading a,.nv-start-option>span){color:#fff!important;filter:none}
+html[data-contrast=true] .nv-app .nv-brand-mark{fill:#fff}
+html[data-contrast=true] .nv-app .nv-mobile-item[aria-current]:not([aria-current=false]){outline:2px solid #88ffff;outline-offset:-3px}
+@media(prefers-reduced-motion:reduce){.nv-app *,.nv-app *::before,.nv-app *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+@media(forced-colors:active){.nv-app :where(.nv-watch-card,.nv-start-card,.nv-assistant-card,.nv-start-option,.nv-shortcuts>a,.nv-mobile-nav,.nv-draft-form){border:1px solid CanvasText;box-shadow:none}.nv-app .nv-mobile-item[aria-current]:not([aria-current=false]){outline:2px solid Highlight}.nv-app .nv-hero::before,.nv-app .nv-assistant-card::before{display:none}}
+
+@media(max-width:900px){html[data-large-text=true] body.nv-app{padding-bottom:calc(155px + env(safe-area-inset-bottom,0px))}}
+
+/* Off-canvas navigation cannot add horizontal page scrolling. */
+body.nv-app{overflow-x:clip}
+.nv-app .workspace-heading,.nv-app .workspace-context{display:none!important}
+.nv-app:not([data-view=charts])>header .terminal-focus-button{display:none!important}
+.nv-app .nv-sidebar-foot .connection-strip{display:grid;gap:10px;padding:12px!important;border:1px solid var(--border);border-radius:10px;background:#10192a;font-size:13px;line-height:1.7}
+/* The conversation controller follows new replies by scrolling this viewport. */
+@media(max-width:900px){.nv-app[data-view=chat] #chatLog:not(:empty){height:clamp(160px,42dvh,440px);max-height:54dvh;overflow:auto;overscroll-behavior-y:contain}}
