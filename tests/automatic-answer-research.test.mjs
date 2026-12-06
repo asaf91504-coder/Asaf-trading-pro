@@ -1,0 +1,127 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import chat from '../netlify/functions/free-chat.mjs';
+import {fixture,seed,seedPaid,request,env as identityEnv,prefix} from './identity-fixture.mjs';
+
+const id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',otherId='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+const question='What are the risks of callable bonds for investors?';
+const configured={...identityEnv,ASAF_REDIS_REST_URL:'https://fixture.upstash.io',ASAF_CHAT_OWNER_MEMBER_ID:id,ASAF_ADMIN_MEMBER_IDS:id,ASAF_AI_PROVIDER:'openai',ASAF_OPENAI_ENABLED:'true',OPENAI_API_KEY:'mock',ASAF_OWNER_OPENAI_WEB_PILOT_APPROVED:'true',ASAF_OWNER_OPENAI_WEB_PILOT_TOTAL:'10'};
+const completion=text=>Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text}]}]});
+const searched=()=>Response.json({status:'completed',output:[{type:'web_search_call',status:'completed'},{type:'message',role:'assistant',content:[{type:'output_text',text:'Callable bonds can be redeemed early by the issuer.',annotations:[{type:'url_citation',start_index:0,end_index:14,url:'https://www.sec.gov/investor/bonds',title:'SEC'}]}]}]});
+async function runCase(runner,{model='I do not have enough information to answer reliably.',searchFails=false,member=false,noCredits=false,searchEnabled=true}={}){
+ const oldEnv=process.env,oldFetch=globalThis.fetch,state=fixture(),calls=[],searches=[];let bursts=0,reservations=0,creditReservations=0,refunds=0;
+ process.env={...configured,...(!searchEnabled?{ASAF_OWNER_OPENAI_WEB_PILOT_APPROVED:'false'}:{}),...(member?{ASAF_WEEKLY_CREDITS_ENABLED:'true',ASAF_MEMBER_OPENAI_WEB_APPROVED:'true',ASAF_MEMBER_OPENAI_WEB_MONTHLY_LIMIT:'5'}:{})};
+ const owner=seed(state,'owner@example.test',id,'d'.repeat(64)),other=seed(state,'other@example.test',otherId,'e'.repeat(64));
+ seedPaid(state,other,Date.now()+86400000);
+ const billingKey=[...state.db.keys()].find(k=>k.startsWith(prefix+'billing:account:'));
+ state.db.set(billingKey,JSON.stringify({...JSON.parse(state.db.get(billingKey)),planId:'starter',creditAnchor:Date.now()-1000}));
+ globalThis.fetch=async(url,init)=>{
+  const body=JSON.parse(init.body);
+  if(url==='https://fixture.upstash.io'){
+   if(body[0]==='EVAL'&&body[1].includes('owner-chat-burst')){bursts++;return Response.json({result:1})}
+   if(body[0]==='EVAL'&&(body[1].includes('owner-web-pilot')||body[1].includes('member-public-web'))){reservations++;return Response.json({result:1})}
+   if(body[0]==='EVAL'&&body[1].includes('weekly-credit-reserve')){creditReservations++;return Response.json({result:noCredits?-1:Number(body[5])})}
+   if(body[0]==='EVAL'&&body[1].includes('weekly-credit-refund')){refunds++;return Response.json({result:1})}
+   return Response.json({result:await state.run(body)});
+  }
+  assert.equal(url,'https://api.openai.com/v1/responses');
+  if(body.tools){searches.push(body);return searchFails?Response.json({error:{}},{status:503}):searched()}
+  calls.push(body);
+  if(typeof model==='function')return model({body,init});
+  if(model instanceof Error)throw model;
+  if(model==='provider-error')return Response.json({error:{}},{status:503});
+  return completion(model);
+ };
+ const ask=(message=question,fields={},actor=member?other:owner)=>chat(request('free-chat',{message,language:'en',...fields},actor?.cookie||''));
+ try{await runner({ask,state,owner,other,calls,searches,counts:()=>({bursts,reservations,creditReservations,refunds})})}
+ finally{process.env=oldEnv;globalThis.fetch=oldFetch}
+}
+
+test('unclear public answers switch once to isolated cited research without copying the draft or history',async()=>{
+ await runCase(async({ask,calls,searches,counts})=>{
+  const response=await ask(question,{history:[{role:'assistant',content:'PRIVATE_ASSISTANT_MARKER'}]}),data=await response.json();
+  assert.equal(response.status,200,JSON.stringify(data));assert.equal(data.webSearch.kind,'owner-hosted-search');assert.equal(calls.length,1);assert.equal(searches.length,1);assert.equal(searches[0].input,question);
+  assert.doesNotMatch(JSON.stringify(searches),/PRIVATE_ASSISTANT_MARKER|enough information|Twelve Data/);assert.equal(counts().bursts,1);assert.equal(counts().reservations,1);assert.match(data.answer,/\[1\]/);
+ });
+});
+
+test('empty responses and model service failures use a single search, and a failed search is never repeated',async()=>{
+ for(const model of ['', 'provider-error',new Error('model connection failed')])await runCase(async({ask,calls,searches})=>{
+  const response=await ask(),data=await response.json();assert.equal(response.status,200,JSON.stringify(data));assert.equal(data.webSearch.kind,'owner-hosted-search');assert.equal(calls.length,1);assert.equal(searches.length,1);
+ },{model});
+ await runCase(async({ask,calls,searches})=>{
+  const response=await ask(),data=await response.json();assert.ok(response.status>=400);assert.equal(data.answer,undefined);assert.equal(calls.length,1);assert.equal(searches.length,1);
+ },{model:'provider-error',searchFails:true});
+});
+
+test('normal clear answers ignore client quality flags and do not trigger research',async()=>{
+ await runCase(async({ask,calls,searches})=>{
+  const response=await ask(question,{answerClear:false,needsResearch:true,forceWebSearch:true}),data=await response.json();assert.equal(response.status,200);assert.match(data.answer,/redeem/);assert.equal(calls.length,1);assert.equal(searches.length,0);
+ },{model:'Callable bonds let the issuer redeem the debt before maturity, creating reinvestment risk for investors.'});
+});
+
+test('a corrective follow-up researches only the nearest eligible public user question',async()=>{
+ for(const correction of ['לא נכון','That is incorrect.'])await runCase(async({ask,calls,searches})=>{
+  const response=await ask(correction,{symbol:'AAPL',source:'CoinLore',useServerCrypto:true,chartToolReceipt:'PRIVATE_CHART_MARKER',history:[{role:'user',content:question},{role:'assistant',content:'PRIVATE_ASSISTANT_MARKER'}]}),data=await response.json();
+  assert.equal(response.status,200,JSON.stringify(data));assert.equal(data.webSearch.kind,'owner-hosted-search');assert.equal(calls.length,0);assert.equal(searches.length,1);assert.ok(searches[0].input.includes(question));
+  assert.doesNotMatch(JSON.stringify(searches),/PRIVATE_ASSISTANT_MARKER|PRIVATE_CHART_MARKER|CoinLore|AAPL/);
+ });
+});
+
+test('corrections cannot skip a newer chart or private question to search an earlier public topic',async()=>{
+ for(const current of ['Analyze the current stock chart and show entry and stop levels.','What is the risk in my portfolio?'])await runCase(async({ask,searches})=>{
+  const response=await ask('That is incorrect.',{history:[{role:'user',content:question},{role:'assistant',content:'older answer'},{role:'user',content:current},{role:'assistant',content:'latest answer'}]});
+  assert.equal(searches.length,0);assert.notEqual((await response.json()).webSearch?.kind,'owner-hosted-search');
+ });
+});
+
+test('concrete chart analysis stays with supplied candles and never scrapes web entry or stop levels',async()=>{
+ const bars=Array.from({length:30},(_,i)=>({date:new Date(Date.UTC(2026,8,i+1)).toISOString().slice(0,10),open:100,high:102,low:99,close:101,volume:1000}));
+ await runCase(async({ask,calls,searches})=>{
+  const response=await ask('נתח את הגרף הנוכחי והצג נקודת כניסה וסטופ עם התנאים לתרחיש',{symbol:'AAPL',source:'CSV',interval:'1day',bars}),data=await response.json();
+  assert.ok(response.status>=400);assert.equal(data.answer,undefined);assert.equal(calls.length,1,JSON.stringify(data));assert.equal(searches.length,0);
+ },{model:'provider-error'});
+});
+
+
+test('licensed-source gates and attached chart images cannot be bypassed by an eligible public question',async()=>{
+ await runCase(async({ask,calls,searches})=>{
+  const response=await ask(question,{symbol:'AAPL',source:'Twelve Data',useServerMarket:true}),data=await response.json();
+  assert.equal(response.status,403);assert.equal(data.code,'ai_provider_license_pending');assert.equal(calls.length,0);assert.equal(searches.length,0);
+ });
+ await runCase(async({ask,calls,searches})=>{
+  const response=await ask(question,{image:'data:image/png;base64,'+Buffer.from('fixtureimage').toString('base64')}),data=await response.json();
+  assert.ok(response.status>=400);assert.equal(data.answer,undefined);assert.equal(calls.length,1);assert.equal(searches.length,0);
+ },{model:'provider-error'});
+});
+
+test('user cancellation blocks search even when the model resolves to an uncertain answer after cancellation',async()=>{
+ let cancel;
+ await runCase(async({owner,calls,searches})=>{
+  const controller=new AbortController();cancel=()=>controller.abort();
+  const response=await chat(new Request(request('free-chat',{message:question,language:'en'},owner.cookie),{signal:controller.signal}));
+  assert.equal(calls.length,1);assert.equal(searches.length,0);await response.json();
+ },{model:()=>{cancel();return completion('I do not have enough information to answer reliably.')}});
+});
+
+test('unauthenticated requests and disabled search cannot acquire a research allowance',async()=>{
+ await runCase(async({ask,calls,searches,counts})=>{
+  const response=await ask(question,{},null);assert.equal(response.status,401);assert.equal(calls.length,0);assert.equal(searches.length,0);assert.equal(counts().reservations,0);
+ });
+ await runCase(async({ask,searches})=>{assert.equal((await ask()).status,200);assert.equal(searches.length,0)},{searchEnabled:false});
+});
+
+test('member automatic recovery keeps consent, credit reservation, idempotency and refund gates',async()=>{
+ await runCase(async({ask,calls,searches,counts})=>{
+  const fields={requestId:'12345678-aaaa-bbbb-cccc-123456789abc'},quote=await ask(question,fields),data=await quote.json();assert.equal(quote.status,428);assert.equal(calls.length,0);assert.equal(searches.length,0);
+  const authorized={...fields,creditConsent:data.maxCredits};
+  const response=await ask(question,authorized),answer=await response.json();assert.equal(response.status,200,JSON.stringify(answer));assert.equal(answer.webSearch.kind,'market-hosted-search');assert.equal(answer.credits.charged,data.maxCredits);assert.equal(counts().creditReservations,1);assert.equal(searches.length,1);
+  const replay=await (await ask(question,authorized)).json();assert.equal(replay.request.replayed,true);assert.equal(calls.length,1);assert.equal(searches.length,1);assert.equal(counts().creditReservations,1);
+ },{member:true});
+ await runCase(async({ask,calls,searches,counts})=>{
+  const quote=await (await ask()).json(),response=await ask(question,{creditConsent:quote.maxCredits}),data=await response.json();assert.ok(response.status>=400);assert.equal(data.answer,undefined);assert.equal(calls.length,1);assert.equal(searches.length,1);assert.equal(counts().refunds,1);
+ },{member:true,searchFails:true});
+ await runCase(async({ask,calls,searches})=>{
+  const quote=await (await ask()).json(),response=await ask(question,{creditConsent:quote.maxCredits});assert.equal(response.status,402);assert.equal(calls.length,0);assert.equal(searches.length,0);
+ },{member:true,noCredits:true});
+});

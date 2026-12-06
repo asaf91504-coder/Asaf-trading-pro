@@ -6,7 +6,7 @@ import {resolveDiscoveryContext} from './chat-discovery-context.mjs';
 import {chatAnswerText} from './chat-answer-presentation.mjs';
 import {chatPresentationCopy} from './chat-presentation-copy.mjs';
 import {isLearningQuestion,mergeResearchActions} from './chat-request-intent.mjs';
-import {publicMarketFreshIntent,publicMarketResearchEligible} from './chat-public-research-intent.mjs';
+import {publicMarketFreshIntent,publicMarketResearchEligible,publicMarketCorrectionIntent,resolvePublicResearchQuestion} from './chat-public-research-intent.mjs';
 import {currentUSMarketIntent} from './chat-market-intent.mjs';
 import {chatThrottleDisplay} from './chat-throttle-copy.mjs';
 import {localizedChatReply,renderChatReply} from './chat-reply-ui.mjs';
@@ -236,10 +236,17 @@ async function ask(q,extra={}){
    if(requestState)requestState.textContent=chatRequestCopy('check',requestLanguage);
   }else{
   const intentQuestion=window.asafCanonicalPrompt?.(question)||question;
+  const correctionResearch=!extra.newsArticleId&&!extra.image&&publicMarketCorrectionIntent(question)&&!!resolvePublicResearchQuestion(question,conversation);
+  // Only public user text is needed to resolve a factual correction. Keep
+  // assistant replies, private turns and unrelated chart context out of it.
+  const correctionQuestion=correctionResearch&&!publicMarketResearchEligible(question)?conversation.slice().reverse().find(turn=>turn?.role==='user'&&publicMarketResearchEligible(turn.content)):null;
+  const correctionHistory=correctionQuestion?[{role:'user',content:correctionQuestion.content}]:[];
   const ownerWeb=authState.ownerHostedSearch===true&&(preparedPayload?preparedPayload.webSearch===true:$("chatWebSearch")?.checked===true);
-  discovery=!extra.newsArticleId&&resolveDiscoveryContext(stockDiscoveryIntent(intentQuestion),conversation,intentQuestion);
-  broadMarket=ownerWeb||!discovery&&(freshResearch||!extra.newsArticleId&&currentUSMarketIntent(question));
-  textResearch=!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&publicMarketResearchEligible(intentQuestion)&&/(?:דוח(?:ות)?|דו[״"׳']ח|הכנסות|רווח למניה|הודיעה|פרסמה|מה זה |מה ההבדל|(?:מי|מתי) |\b(?:earnings|filings?|revenue|founded|CEO|what is|what are|who|when)\b)/iu.test(intentQuestion);
+  discovery=!correctionResearch&&!extra.newsArticleId&&resolveDiscoveryContext(stockDiscoveryIntent(intentQuestion),conversation,intentQuestion);
+  broadMarket=correctionResearch||ownerWeb||!discovery&&(freshResearch||!extra.newsArticleId&&currentUSMarketIntent(question));
+  const stockOpinion=!!questionAsset(intentQuestion)&&/(?:מה דעתך|מה אתה חושב|\b(?:what do you think|your opinion|your take)\b)/iu.test(intentQuestion);
+  const currentStockReference=/(?:מניה (?:הזו|הזאת|הנוכחית)|\b(?:this stock|that stock|current stock)\b)/iu.test(intentQuestion);
+  textResearch=!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&!stockOpinion&&!currentStockReference&&publicMarketResearchEligible(intentQuestion);
   if(!broadMarket&&!discovery&&!extra.retryPayload&&!extra.newsArticleId&&journalIntent(question)){
    waiting.textContent='טיוטה ליומן המסחר';
    const answer='נפתחה טיוטת עסקה לבדיקה. השמירה מתבצעת רק בכפתור השמירה בטיוטה.';
@@ -282,7 +289,7 @@ async function ask(q,extra={}){
    waiting.textContent='מכין תשובה לשאלה שלך…';
   }
   if(authState.enabled&&!authState.authenticated)throw Object.assign(Error("יש להיכנס לחשבון כדי לקבל תשובת AI. השאלה שלך נשמרה."),{code:'sign_in_required'});
-  const analyzeChart=!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId&&requestsChartAnalysis(intentQuestion,{command});
+  const analyzeChart=!textResearch&&!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId&&requestsChartAnalysis(intentQuestion,{command});
   if(analyzeChart){
    if(!hasAnalysisCandles(loaded,normSymbol(),$('marketInterval').value)){
     if(commandLoadAttempted)throw Error('אין עדיין נרות תואמים לניתוח. טעינת הנתונים לא הצליחה; לא נשלחה בקשה למודל.');
@@ -319,7 +326,7 @@ async function ask(q,extra={}){
    if(!code)throw Error("כדי לקבל תשובות AI אמיתיות, יש להפעיל חיבור OpenRouter החינמי ב-Netlify ולהכניס קוד גישה.");
   }
   if(!authState.enabled&&code.length<24)throw Error("קוד הגישה הפרטי ל-AI חייב לכלול לפחות 24 תווים");
-  const candidate=broadMarket||discovery?null:chartAttachment({manual:extra.image||null,auto:$('chatAutoChart')?.checked===true&&/(?:תמונה|צילום|מה רואים|\b(?:image|screenshot|visual)\b)/iu.test(question),hasMatchingData:!!activeData,snapshot:()=>{if(activeData?.presentation==='server-raster')return localChart.snapshot();if($('localChartCanvas').getBoundingClientRect().width<1)return lastVisibleChart?.symbol===activeData.symbol&&lastVisibleChart?.bars===activeData.bars?lastVisibleChart.image:null;return localChart.snapshot()}});
+  const candidate=textResearch||broadMarket||discovery?null:chartAttachment({manual:extra.image||null,auto:$('chatAutoChart')?.checked===true&&/(?:תמונה|צילום|מה רואים|\b(?:image|screenshot|visual)\b)/iu.test(question),hasMatchingData:!!activeData,snapshot:()=>{if(activeData?.presentation==='server-raster')return localChart.snapshot();if($('localChartCanvas').getBoundingClientRect().width<1)return lastVisibleChart?.symbol===activeData.symbol&&lastVisibleChart?.bars===activeData.bars?lastVisibleChart.image:null;return localChart.snapshot()}});
   if(candidate)image=await shrinkImage(candidate);
   if(epoch!==conversationEpoch)return;
   if(activeController.signal.aborted)throw new DOMException('Cancelled','AbortError');
@@ -350,7 +357,7 @@ async function ask(q,extra={}){
   clearTimeout(requestTimeout);
   requestTimeout=setTimeout(()=>{timedOut=true;activeController.abort()},65000);
   if((broadMarket||discovery)&&!extra.retryPayload){
-   preparedPayload={message:question,language:requestLanguage,webSearch:ownerWeb&&!freshResearch,...(discovery?.more?{history:selectConversationMessages(historyForModel(conversation),question)}:{})};
+   preparedPayload={requestId:extra.requestId,message:question,language:requestLanguage,webSearch:ownerWeb&&!freshResearch,...(correctionResearch?{history:correctionHistory}:discovery?.more?{history:selectConversationMessages(historyForModel(conversation),question)}:{})};
    localReceipt='';
   }
   if(requestState)requestState.textContent=preparedPayload.webSearch?'מחפש מקורות באינטרנט ומכין תשובה…':'הנתונים נשלחו — ממתין לניתוח…';
