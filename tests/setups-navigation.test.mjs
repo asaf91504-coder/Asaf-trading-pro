@@ -7,13 +7,15 @@ const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const html=read('index.html');
 const label='סטאפים מאושרים';
 
-test('approved setups is an ordinary standalone link above workspace tabs, not hidden in settings',()=>{
+test('approved setups retains its standalone entry alongside the new overview shortcuts',()=>{
  const start=html.indexOf('<main');
  const link=html.match(/<a class="workspace-setups-link" href="\/setups\.html"><svg aria-hidden="true"[^>]*>[\s\S]*?<\/svg><span>([^<]+)<\/span><\/a>/);
  assert.ok(link);
  assert.equal(link[1],label);
  assert.ok(start<link.index&&link.index<html.indexOf('<div class="tabs">'));
- assert.equal((html.match(/href="\/setups\.html"/g)||[]).length,1);
+ const entryPoints=[...html.matchAll(/<a\b[^>]*href="\/setups\.html"[^>]*>/g)];
+ assert.ok(entryPoints.length>=1);
+ for(const [entry] of entryPoints)assert.doesNotMatch(entry,/data-tab=/);
  assert.doesNotMatch(read('display-polish.mjs'),/setups/);
 });
 

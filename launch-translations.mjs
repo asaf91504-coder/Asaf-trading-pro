@@ -1,3 +1,4 @@
+import {nightVioletTranslations} from './night-violet-translations.mjs';
 import {connectionRecoveryTranslations} from './connection-recovery-translations.mjs';
 import {beginnerTranslations} from './beginner-translations.mjs';
 import {promotionAdminTranslations} from './promotion-admin-translations.mjs';
@@ -79,3 +80,6 @@ for(const [code,copy] of Object.entries(beginnerTranslations))Object.assign(laun
 for(const [code,copy] of Object.entries(promotionAdminTranslations))Object.assign(launchTranslations[code],copy);
 
 for(const [code,copy] of Object.entries(connectionRecoveryTranslations))Object.assign(launchTranslations[code],copy);
+
+// Keep established translations for labels already used elsewhere in the product.
+for(const [code,copy] of Object.entries(nightVioletTranslations))for(const [source,value] of Object.entries(copy))launchTranslations[code][source]??=value;
