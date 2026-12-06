@@ -67,3 +67,9 @@
 # One scan every three hours, processed in credit-bounded minute batches.
 [functions."scanner-refresh"]
   schedule = "* * * * *"
+
+# Revalidate the entry that releases the initial Night Violet loading screen.
+[[headers]]
+  for = "/night-violet-ui.mjs"
+  [headers.values]
+    Cache-Control = "no-cache, max-age=0, must-revalidate"

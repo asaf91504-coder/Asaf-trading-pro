@@ -37,7 +37,10 @@ export const nightVioletTranslations={
   "מניה שבחרת": "Your selected stock",
   "פתח את הגרף": "Open chart",
   "כלי המחקר שלך": "Your research tools",
-  "הצגה של נתונים שכבר נטענו בלבד.": "Only previously loaded data is displayed."
+  "הצגה של נתונים שכבר נטענו בלבד.": "Only previously loaded data is displayed.",
+  "טוען…": "Loading…",
+  "רענון": "Refresh",
+  "יש להפעיל JavaScript כדי להשתמש באתר.": "Enable JavaScript to use this site."
  },
  "es": {
   "סקירה": "Resumen",
@@ -76,7 +79,10 @@ export const nightVioletTranslations={
   "מניה שבחרת": "Acción seleccionada",
   "פתח את הגרף": "Abrir gráfico",
   "כלי המחקר שלך": "Tus herramientas de investigación",
-  "הצגה של נתונים שכבר נטענו בלבד.": "Solo se muestran datos cargados previamente."
+  "הצגה של נתונים שכבר נטענו בלבד.": "Solo se muestran datos cargados previamente.",
+  "טוען…": "Cargando…",
+  "רענון": "Actualizar",
+  "יש להפעיל JavaScript כדי להשתמש באתר.": "Activa JavaScript para usar este sitio."
  },
  "fr": {
   "סקירה": "Vue d’ensemble",
@@ -115,7 +121,10 @@ export const nightVioletTranslations={
   "מניה שבחרת": "Votre action sélectionnée",
   "פתח את הגרף": "Ouvrir le graphique",
   "כלי המחקר שלך": "Vos outils de recherche",
-  "הצגה של נתונים שכבר נטענו בלבד.": "Seules les données déjà chargées sont affichées."
+  "הצגה של נתונים שכבר נטענו בלבד.": "Seules les données déjà chargées sont affichées.",
+  "טוען…": "Chargement…",
+  "רענון": "Actualiser",
+  "יש להפעיל JavaScript כדי להשתמש באתר.": "Activez JavaScript pour utiliser ce site."
  },
  "de": {
   "סקירה": "Übersicht",
@@ -154,7 +163,10 @@ export const nightVioletTranslations={
   "מניה שבחרת": "Deine ausgewählte Aktie",
   "פתח את הגרף": "Chart öffnen",
   "כלי המחקר שלך": "Deine Recherchewerkzeuge",
-  "הצגה של נתונים שכבר נטענו בלבד.": "Es werden nur bereits geladene Daten angezeigt."
+  "הצגה של נתונים שכבר נטענו בלבד.": "Es werden nur bereits geladene Daten angezeigt.",
+  "טוען…": "Wird geladen…",
+  "רענון": "Neu laden",
+  "יש להפעיל JavaScript כדי להשתמש באתר.": "Aktivieren Sie JavaScript, um diese Website zu verwenden."
  },
  "pt": {
   "סקירה": "Visão geral",
@@ -193,7 +205,10 @@ export const nightVioletTranslations={
   "מניה שבחרת": "Sua ação selecionada",
   "פתח את הגרף": "Abrir gráfico",
   "כלי המחקר שלך": "Suas ferramentas de pesquisa",
-  "הצגה של נתונים שכבר נטענו בלבד.": "Apenas dados já carregados são exibidos."
+  "הצגה של נתונים שכבר נטענו בלבד.": "Apenas dados já carregados são exibidos.",
+  "טוען…": "A carregar…",
+  "רענון": "Atualizar",
+  "יש להפעיל JavaScript כדי להשתמש באתר.": "Ative o JavaScript para utilizar este site."
  },
  "ru": {
   "סקירה": "Обзор",
@@ -232,7 +247,10 @@ export const nightVioletTranslations={
   "מניה שבחרת": "Выбранная акция",
   "פתח את הגרף": "Открыть график",
   "כלי המחקר שלך": "Ваши инструменты анализа",
-  "הצגה של נתונים שכבר נטענו בלבד.": "Показаны только ранее загруженные данные."
+  "הצגה של נתונים שכבר נטענו בלבד.": "Показаны только ранее загруженные данные.",
+  "טוען…": "Загрузка…",
+  "רענון": "Обновить",
+  "יש להפעיל JavaScript כדי להשתמש באתר.": "Включите JavaScript, чтобы использовать этот сайт."
  },
  "ar": {
   "סקירה": "نظرة عامة",
@@ -271,7 +289,10 @@ export const nightVioletTranslations={
   "מניה שבחרת": "السهم الذي اخترته",
   "פתח את הגרף": "فتح الرسم البياني",
   "כלי המחקר שלך": "أدوات البحث الخاصة بك",
-  "הצגה של נתונים שכבר נטענו בלבד.": "تُعرض فقط البيانات التي سبق تحميلها."
+  "הצגה של נתונים שכבר נטענו בלבד.": "تُعرض فقط البيانات التي سبق تحميلها.",
+  "טוען…": "جارٍ التحميل…",
+  "רענון": "تحديث",
+  "יש להפעיל JavaScript כדי להשתמש באתר.": "يجب تفعيل JavaScript لاستخدام الموقع."
  },
  "zh": {
   "סקירה": "概览",
@@ -310,7 +331,10 @@ export const nightVioletTranslations={
   "מניה שבחרת": "你选择的股票",
   "פתח את הגרף": "打开图表",
   "כלי המחקר שלך": "你的研究工具",
-  "הצגה של נתונים שכבר נטענו בלבד.": "仅显示已载入的数据。"
+  "הצגה של נתונים שכבר נטענו בלבד.": "仅显示已载入的数据。",
+  "טוען…": "正在加载…",
+  "רענון": "刷新",
+  "יש להפעיל JavaScript כדי להשתמש באתר.": "请启用 JavaScript 以使用此网站。"
  },
  "ja": {
   "סקירה": "概要",
@@ -349,6 +373,9 @@ export const nightVioletTranslations={
   "מניה שבחרת": "選択した銘柄",
   "פתח את הגרף": "チャートを開く",
   "כלי המחקר שלך": "あなたのリサーチツール",
-  "הצגה של נתונים שכבר נטענו בלבד.": "読み込み済みのデータのみを表示します。"
+  "הצגה של נתונים שכבר נטענו בלבד.": "読み込み済みのデータのみを表示します。",
+  "טוען…": "読み込み中…",
+  "רענון": "再読み込み",
+  "יש להפעיל JavaScript כדי להשתמש באתר.": "このサイトを利用するには JavaScript を有効にしてください。"
  }
 };

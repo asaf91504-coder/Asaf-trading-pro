@@ -167,3 +167,6 @@ window.addEventListener('asaf:language',()=>{renderWatch();sync();});
 document.addEventListener('focusin',event=>{if(event.target.matches('input,textarea,select'))body.classList.add('nv-keyboard-open');});
 document.addEventListener('focusout',()=>requestAnimationFrame(()=>{if(!document.activeElement?.matches('input,textarea,select'))body.classList.remove('nv-keyboard-open');}));
 body.classList.add('nv-app');sync();window.dispatchEvent(new Event('asaf:layout'));
+// Reveal only the completed Night Violet shell; retain its styled recovery
+// screen if a dependency fails rather than exposing the legacy markup.
+body.dataset.nvState='ready';$('nvStartup')?.remove();
