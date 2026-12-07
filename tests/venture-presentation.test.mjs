@@ -65,6 +65,16 @@ test('projection strips raw pivot prices and even unexpected future fields',()=>
  record.research.candidates=[{kind:'doubleBottom',label:'Candidate',stage:'waiting',firstLow:100,trigger:120,scenario:{entry:120,stop:100,target:150,movePercent:25,riskReward:1.5,side:'long'},raw:{bars}}];
  const result=ventureScanRecord(record,screenResult(record,{minVolume:0}));noRawFields(result);assert.equal(result.secret,undefined);assert.equal(result.patterns[0].movePercent,25);assert.equal(result.patterns[0].scenario,undefined);
 });
+test('scanner heatmap uses the same completed daily bars and never exports their prices',()=>{
+ const record={...scanBars('AAPL',bars),fundamentals:{status:'unavailable'}};
+ const result=ventureScanRecord(record,{matches:false,reasons:[]});noRawFields(result);
+ assert.equal(result.previousAsOf,bars.at(-2).date);
+ assert.equal(result.metrics.dailyChangePercent,(bars.at(-1).close/bars.at(-2).close-1)*100);
+ for(const altered of [{...record,latestBarMayBePartial:true},{...record,bars:[bars.at(-1)]},{...record,bars:[{...bars.at(-2),close:0},bars.at(-1)]}]){
+  const projected=ventureScanRecord(altered,{matches:false,reasons:[]});
+  assert.equal(projected.metrics.dailyChangePercent,null);assert.equal(projected.previousAsOf,null);noRawFields(projected);
+ }
+});
 test('cache-only re-screening never buys missing fundamentals or time series',async()=>{
  const {state,user}=seeded();const configured={...await paidScannerFixture(state,user),ASAF_MARKET_FUNDAMENTALS_ENABLED:'true',ASAF_MARKET_REQUESTS_PER_MINUTE:'64'};state.db.set(marketSnapshotKey('AAPL','1day',configured),JSON.stringify(snapshot));let calls=0;const handler=createScanMarketHandler({env:configured,run:state.run,now:()=>now,fetcher:async()=>{calls++;throw Error('Unexpected provider request')}});
  const result=await(await handler(request('scan-market',{symbols:['AAPL'],cachedOnly:true,filters:{minMarketCap:1e9}},user.cookie))).json();assert.equal(calls,0);assert.equal(result.records[0].screen.matches,false);

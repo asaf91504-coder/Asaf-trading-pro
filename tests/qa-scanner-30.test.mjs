@@ -38,7 +38,7 @@ for(const [label,delta,filters,rejection,extra] of filterCases)test('scanner fil
 });
 
 class Elem extends EventTarget {
- constructor(tag=''){super();this.tagName=tag;this.children=[];this.textContent='';this.hidden=false;this.disabled=false;this.checked=false;this.value='';}
+ constructor(tag=''){super();this.tagName=tag;this.children=[];this.textContent='';this.hidden=false;this.disabled=false;this.checked=false;this.value='';this.style={};this.classList={add(){}};}
  append(...kids){this.children.push(...kids);}
  replaceChildren(...kids){this.children=kids;}
  closest(kind){return this[kind]??=new Elem(kind);}
@@ -55,6 +55,7 @@ function fixture(fetcher=async()=>json({records:[derived()]})){
  const $=id=>{if(!elements.has(id)){const node=new Elem(id);node.id=id;elements.set(id,node);}return elements.get(id);};
  const document=new EventTarget();document.getElementById=$;document.createElement=tag=>new Elem(tag);
  document.documentElement={lang:'he'};
+ document.querySelector=()=>null;
  const headings=Array.from({length:15},()=>new Elem('th'));
  $('scanRows').closest('table').querySelectorAll=()=>headings;
  const window=new EventTarget();
@@ -88,6 +89,17 @@ ui('zero full matches still shows labelled long and short watch candidates',asyn
 });
 ui('relative-volume sort ranks results rather than arrival order',async()=>json({records:[derived('LOW',true,{relativeVolume:1}),derived('HIGH',true,{relativeVolume:8})]}),async f=>{f.$('scanSort').value='volume';await f.scan();assert.match(f.rows()[0].children[0].textContent,/^HIGH /);});
 ui('selected scanner result opens its exact symbol in chart',undefined,async f=>{await f.scan();f.rows()[0].children.at(-1).children[0].click();assert.deepEqual(f.open,['chart','QA']);});
+ui('heatmap opens the same dated scanner chart and clears account results on logout',async()=>json({records:[{...derived('HEAT',true,{dailyChangePercent:-2.25}),previousAsOf:'2026-11-17'},derived('MISSING')]}),async f=>{
+ await f.scan();
+ const root=f.$('scanSummary').next;
+ const all=node=>[node,...node.children.flatMap(all)];
+ const tiles=()=>all(root).filter(n=>n.className?.includes('rv-tile'));
+ assert.equal(tiles().length,2);assert.ok(tiles()[0].children.some(n=>n.textContent.includes('-2.25%')));
+ assert.ok(tiles()[1].children.some(n=>n.textContent==='—'));
+ tiles()[0].click();assert.deepEqual(f.open,['chart','HEAT']);assert.equal(f.calls.length,1);
+ f.filters({minPrice:25});assert.ok(all(root).some(n=>n.className==='rv-notice'));
+ f.window.dispatchEvent(new Event('asaf:logout'));assert.equal(tiles().length,0);
+});
 ui('manual request failure re-enables controls and the next run succeeds',async(q,n)=>n===1?json({error:'OFFLINE'},false):json({records:[derived()]}),async f=>{await f.scan();assert.equal(f.status(),'OFFLINE');assert.equal(f.$('scanProvider').disabled,false);await f.scan();assert.match(f.status(),/1 תוצאות/);});
 ui('failed cached refilter retains previous rows and can retry cache-only',async(q,n)=>n===2?json({error:'CACHE_UNAVAILABLE'},false):json({records:[derived()]}),async f=>{await f.scan();f.filters({minPrice:10});await f.update();assert.equal(f.status(),'CACHE_UNAVAILABLE');assert.match(f.rows()[0].children[0].textContent,/^QA /);await f.update();assert.equal(f.calls.length,3);assert.equal(f.calls[2].body.cachedOnly,true);assert.deepEqual(f.calls[2].body.symbols,['QA']);});
 ui('changed filters during a slow result flag refresh as required',async()=>{await new Promise(resolve=>setImmediate(resolve));return json({records:[derived()]});},async f=>{const pending=f.scan();f.filters({minPrice:21});await pending;assert.match(f.status(),/המסננים השתנו/);});

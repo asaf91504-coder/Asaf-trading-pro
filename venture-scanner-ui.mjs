@@ -4,6 +4,7 @@ import {indexStocks} from './index-stock-catalogue.mjs';
 import {collectScannerResults,SCANNER_SEARCH_POOL_LIMIT,SCANNER_MATCH_LIMIT} from './scanner-search-policy.mjs';
 import {rankedScannerCandidates} from './scanner-candidates.mjs';
 import {partialVolumeReason,volumeUnavailableReason} from './comparable-volume.mjs';
+import {mountScannerVisuals,scannerBreakdown} from './research-visuals-ui.mjs';
 const $=id=>document.getElementById(id),pretty=v=>Number.isFinite(v)?Number(v).toLocaleString('en-US',{maximumFractionDigits:2}):'חסר';
 const capValue=r=>r.marketCapStatus==='available'&&Number.isFinite(r.company?.marketCapUsd)?new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:2}).format(r.company.marketCapUsd):null;
 const headers=['מניה / יום בסיס','התאמה למסננים','מעל MA20 / MA150','ATR%','מחזור יחסי EOD','כיוון Supertrend','RSI14','ADX14','תבניות','יעד מדוד (%)','יחס סיכוי / סיכון','כיוון תרחיש','שווי שוק ($)','סיבות / מקור','פעולות'];
@@ -39,10 +40,12 @@ export function mountVentureScanner({filters,openCharts}){
  const pager=document.createElement('div'),previous=document.createElement('button'),next=document.createElement('button'),pageLabel=document.createElement('span');
  pager.className='scanner-pagination';previous.type=next.type='button';previous.onclick=()=>{page=Math.max(0,page-1);render()};next.onclick=()=>{page++;render()};pager.append(previous,pageLabel,next);$('scanRows').closest('table').before(pager);
  const open=(record,side=record.methodology?.side)=>{openCharts();window.dispatchEvent(new CustomEvent('asaf:open-provider-chart',{detail:{symbol:record.symbol,scannerContext:{asOf:record.asOf,receivedAt:record.receivedAt,filters:scannerScenarioFilters(Object.fromEntries(['pattern','crossedOnly','minMeasuredMove','minScenarioRR'].map(key=>[key,filters()[key]]).filter(([,value])=>value!==undefined))),...(['long','short'].includes(side)?{side}:{})}}}))};
+ const visuals=mountScannerVisuals({open});
  function ordered(){return [...records.values()].sort((a,b)=>$('scanSort').value==='symbol'?a.symbol.localeCompare(b.symbol):$('scanSort').value==='scenario'?Math.max(-1,...b.patterns.map(p=>p.movePercent??-1))-Math.max(-1,...a.patterns.map(p=>p.movePercent??-1)):$('scanSort').value==='volume'?(b.metrics.relativeVolume??-1)-(a.metrics.relativeVolume??-1):(b.metrics.atrPercent??-1)-(a.metrics.atrPercent??-1))}
  function render(){
   const host=$('scanRows');host.replaceChildren();const shortlist=$('scanShortlist');shortlist?.replaceChildren();
   const sorted=ordered(),matched=dirty?0:sorted.filter(r=>r.screen.matches).length,visible=sorted.filter(r=>dirty||!$('scanOnlyMatches').checked||r.screen.matches);
+  visuals.render(sorted,{dirty});
   coverageLabel.textContent=coverage?translate('זמינות נתונים: {available} · חסרים: {missing} · טרם נבדקו: {pending} · נפסלו במסננים: {rejected}.').replace('{available}',String(coverage.available)).replace('{missing}',String(coverage.missing)).replace('{pending}',String(coverage.pending)).replace('{rejected}',String(coverage.rejected)):'';
   const pages=Math.max(1,Math.ceil(visible.length/pageSize));page=Math.min(page,pages-1);
   pager.hidden=pages<=1;previous.disabled=page===0;next.disabled=page>=pages-1;localized(previous,['הקודם']);localized(next,['הבא']);localized(pageLabel,['עמוד ',String(page+1),' מתוך ',String(pages)]);
@@ -73,6 +76,7 @@ export function mountVentureScanner({filters,openCharts}){
     if(!full){localized(reason,['חסר לאישור: ',...o.reasons.slice(0,3).flatMap((item,i)=>i?[' · ',item]:[item])]);card.append(title,company,text,reason);}
     else card.append(title,company,text);
     const stage=document.createElement('p');localized(stage,[scannerStageText(r.scenarioStage!==undefined?r.scenarioStage:r.methodology?.stage)]);card.append(stage);
+    card.append(scannerBreakdown(r));
     const inspect=document.createElement('button');inspect.type='button';localized(inspect,['פרטי מחקר']);inspect.onclick=()=>details(r);card.append(inspect);
     go.type='button';localized(go,['פתח גרף מסומן']);go.onclick=()=>open(r,o.side);card.append(go);shortlist.append(card);
    }
