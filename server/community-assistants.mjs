@@ -80,6 +80,7 @@ if redis.call('GET',KEYS[4])~=ARGV[2] or redis.call('GET',KEYS[5])~=ARGV[3] then
 local session=cjson.decode(ARGV[2]);local clock=redis.call('TIME');if session.expires<=tonumber(clock[1])*1000 then return -1 end
 local posts=cjson.decode(redis.call('GET',KEYS[1]) or '[]');local next=cjson.decode(ARGV[4]);local found=nil
 for _,post in ipairs(posts) do if post.id==next.id then found=post;break end end
+if found and (ARGV[6]=='0' or found.kind~='assistant-discussion' or found.assistantId~=next.assistantId) then return -4 end
 if ARGV[6]=='1' and (not found or found.kind~='assistant-discussion' or found.assistantId~=next.assistantId) then return -4 end
 if not found then found=next;found.messages={};table.insert(posts,1,found) end
 for _,message in ipairs(cjson.decode(ARGV[5])) do

@@ -34,6 +34,11 @@ test('Lua 5.1: publication races, deduplication, schedule, account deletion and 
   assert.equal((await handler(request(body))).status,428);assert.equal((await book()).length,0);assert.equal((await handler(request({...body,creditConsent:4}))).status,200);
   const quota=storageKey('community:assistant-quota:'+actor+':'+new Date().toISOString().slice(0,10),env);assert.equal(await run(['GET',quota]),'1');
  });
+ await t.test('a new question cannot adopt another discussion ID',async()=>{
+  await seed();let calls=0;const handler=createCommunityAssistantHandler({env,run,chat:async()=>{calls++;return Response.json({answer:'answer',source:'none'})}}),body=input();
+  await run(['SET',communityBookKey(env),JSON.stringify([{id:body.requestId,authorId:'another-member',title:'Real member setup'}])]);
+  assert.equal((await handler(request(body))).status,409);assert.equal(calls,0);assert.equal((await book())[0].messages,undefined);
+ });
  await t.test('revoked sessions and deleted parents cannot publish after inference',async()=>{
   for(const deletedParent of [false,true]){await seed();const opening=input();await createCommunityAssistantHandler({env,run,chat:async()=>Response.json({answer:'seed',source:'none'})})(request(opening));
    const handler=createCommunityAssistantHandler({env,run,chat:async()=>{await run(deletedParent?['DEL',communityBookKey(env)]:['DEL',sessionKey]);return Response.json({answer:'must not publish',source:'none'})}});
