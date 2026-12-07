@@ -133,6 +133,16 @@ function draft(text){
  activate('chat');if(text){input.value=text;input.dispatchEvent(new Event('input'));}
  requestAnimationFrame(()=>{input.focus();input.scrollIntoView({block:'center',behavior:'instant'});});return true;
 }
+// Keep the selected asset explicit without an automatic provider request.
+function chartLoadLabel(){
+ const symbol=$('symbol').value.trim().toUpperCase();
+ $('loadChart').textContent=(window.asafTranslate?.('טען גרף')||'טען גרף')+(symbol?' · '+symbol:'');
+}
+$('symbol').addEventListener('input',chartLoadLabel);window.addEventListener('asaf:language',chartLoadLabel);chartLoadLabel();
+// Three starting points keep the composer prominent. Suggestions still only
+// fill drafts, and the existing conversation-start rule hides the whole group.
+const prompts=document.querySelector('.conversation-prompts');
+if(prompts){const extra=document.createElement('details'),summary=document.createElement('summary'),items=document.createElement('div');extra.className='conversation-more-prompts';summary.textContent='עוד רעיונות לשאלה';items.className='conversation-extra-prompts';extra.append(summary,items);for(const button of [...prompts.querySelectorAll('button')].slice(3))items.append(button);prompts.after(extra);}
 for(const prompt of document.querySelectorAll('[data-nv-prompt]'))prompt.onclick=()=>draft(window.asafTranslate?.(prompt.dataset.nvPrompt)||prompt.dataset.nvPrompt);
 $('nvDraftForm').onsubmit=event=>{event.preventDefault();const text=$('nvDraft').value.trim();if(draft(text))$('nvDraft').value='';};
 

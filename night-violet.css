@@ -364,3 +364,40 @@ body.nv-app{overflow-x:clip}
 .nv-app .nv-sidebar-foot .connection-strip{display:grid;gap:10px;padding:12px!important;border:1px solid var(--border);border-radius:10px;background:#10192a;font-size:13px;line-height:1.7}
 /* The conversation controller follows new replies by scrolling this viewport. */
 @media(max-width:900px){.nv-app[data-view=chat] #chatLog:not(:empty){height:clamp(160px,42dvh,440px);max-height:54dvh;overflow:auto;overscroll-behavior-y:contain}}
+
+/* Task-focused workspace: more room for research without changing data gates. */
+.nv-watch-row>span{font-size:14px;line-height:1.6;color:#bac5dd;white-space:normal}
+.nv-app[data-view=charts] .workspace-asset-search{margin-block:6px 12px;padding-block:0}
+.nv-app[data-view=charts] .workspace-asset-search>span{display:none}
+.nv-app[data-view=charts] .chart-load-status{font-size:13px;padding:7px 12px;line-height:1.5;margin-block:0 8px}
+.nv-app[data-view=charts] #charts>.terminal-command{padding:9px;margin-bottom:8px!important}
+.nv-app[data-view=charts] #terminalDataTools{margin-block:0 8px;padding-block:5px}
+.nv-app[data-view=charts] .venture-chart{padding:12px;margin-top:0}
+.nv-app[data-view=charts] .venture-chart-toolbar h3{font-size:16px;margin:0}
+.nv-app[data-view=charts] .venture-chart>p{font-size:14px;line-height:1.5;margin:8px 0}
+.nv-app .conversation-more-prompts{font-size:14px;color:#c8bcdd;margin:0}
+.nv-app .conversation-more-prompts>summary{cursor:pointer;min-height:40px;padding:8px}
+.nv-app .conversation-extra-prompts{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0}
+.nv-app #chat:has(#chatLog .bubble.user) .conversation-more-prompts{display:none!important}
+.nv-app[data-view=chat] #chat{min-height:0}
+.nv-app[data-view=chat] #chatLog:empty{display:none}
+.nv-app .scanner-full-table{margin-block:16px;border:1px solid #3c4463;border-radius:12px;padding:12px}
+.nv-app .scanner-full-table>summary{font-size:15px;cursor:pointer;min-height:40px;padding:8px}
+.nv-app .scanner-full-table .table-scroll{margin-block:12px}
+.community-examples{margin-top:26px;padding:20px;border:1px solid #62507d;border-radius:16px;background:#141b30}
+.community-examples h3{margin-top:0}
+.community-example-notice{font-size:16px!important;line-height:1.7;color:#e2caff!important;border-inline-start:3px solid #ad80f2;padding-inline-start:12px}
+.community-example-source{font-size:14px;color:#bfc9df;line-height:1.7}
+.community-example-threads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-block:18px}
+.community-example-thread{border:1px solid #3c4463;border-radius:12px;padding:16px;background:#101a2c}
+.community-example-thread h4{margin:0 0 14px;color:#d6b7ff}
+.community-example-message{padding:10px 0;border-top:1px solid #30384f}
+.community-example-message strong{font-size:14px;color:#c9b5e3}
+.community-example-message p{font-size:16px;line-height:1.75;margin:8px 0 0}
+body:has(.venture-chart-dialog[open]){overflow:hidden}
+.venture-chart-dialog[open]{display:flex;flex-direction:column;width:min(98vw,1800px);height:96dvh;max-height:96dvh;overflow:hidden;box-sizing:border-box}
+.venture-chart-dialog>h3{font-size:16px;margin:10px 0;flex:none}
+.venture-chart-dialog .venture-chart-wide{flex:1;min-height:0;max-height:none;overflow:hidden}
+.venture-chart-dialog .venture-chart-wide img{min-width:0;width:100%;height:100%;object-fit:contain}
+.venture-chart-dialog dl{flex:none;max-height:18dvh;overflow:auto}
+@media(max-width:700px){.community-example-threads{grid-template-columns:1fr}.community-examples{padding:14px}.nv-watch-list>.nv-watch-row{flex-wrap:wrap}.nv-app[data-view=charts] #charts>.terminal-command{padding:8px}.venture-chart-dialog[open]{width:100vw;height:98dvh;max-height:98dvh;padding:10px}}

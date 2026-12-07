@@ -1,4 +1,5 @@
 import {authState} from './auth-ui.mjs';
+import './community-examples-ui.mjs';
 import {setupInterval,setupIntervalNames,setupHoldingPeriod,holdingPeriodNames,openSetupChart} from './community-setup.mjs';
 const $=id=>document.getElementById(id),form=$('setupForm');let posts=[],busy=false,generation=0;
 const sideNames={long:'לונג',short:'שורט',watch:'למעקב'};
