@@ -1,5 +1,6 @@
 import {searchConfigured} from '../../server/web-research.mjs';
-import {aiProviderConfig,openaiDataAllowed} from '../../server/ai-provider.mjs';
+import {aiProviderConfig,openaiDataAllowed,OPENAI_REQUEST_CEILING_USD} from '../../server/ai-provider.mjs';
+import {creditsEnabled,creditsForCost} from '../../server/plans.mjs';
 import {intrinioConfigured} from '../../server/intrinio-research.mjs';
 import {fundamentalsConfigured} from '../../server/market-fundamentals.mjs';
 import {publicNewsEnabled} from '../../server/public-news.mjs';
@@ -11,7 +12,7 @@ import {googleConfigured} from "../../server/google-auth.mjs";
 import {publicMarketConfigured} from "./public-market.mjs";
 import {newsConfigured} from "../../server/news-core.mjs";
 // No network access, provider request, billing, or secrets are involved in this health check.
-const VERSION="2026-11-28-owner-credits-1";
+const VERSION="2026-12-07-audit-improvements-1";
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 export default async function handler(request) {
   if(request.method!=="GET")return Response.json({error:"Method not allowed"},{status:405,headers});
@@ -40,6 +41,7 @@ export default async function handler(request) {
     marketDataEnabled:process.env.ASAF_MARKET_ENABLED==="true"&&process.env.ASAF_MARKET_DISPLAY_LICENSE_CONFIRMED==="true"&&!!process.env.TWELVE_DATA_API_KEY&&!!process.env.ASAF_MARKET_ACCESS_CODE,
     paidAIEnabled:process.env.ASAF_CHAT_ENABLED==="true"&&!!process.env.OPENAI_API_KEY,
     aiProvider:ai.provider,
+    chatCreditMaximum:creditsEnabled()?creditsForCost(ai.provider==='openai'?OPENAI_REQUEST_CEILING_USD:0.02):null,
     aiModel:ai.model,
     aiEnabled:ai.enabled&&access,
     openaiAIEnabled:ai.provider==='openai'&&ai.enabled&&access,

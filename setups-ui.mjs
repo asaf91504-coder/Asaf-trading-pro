@@ -1,5 +1,6 @@
 import {languageCode} from './interface-language.mjs';
 import {requestSetups,setupLoadingMessage} from './setup-loading.mjs';
+import {setupQuality} from './setup-quality.mjs';
 const $=id=>document.getElementById(id);
 const locale=()=>languageCode(document.documentElement.lang);
 const names={entry:'כניסה',stop:'סטופ',target:'יעד יציאה'};
@@ -97,7 +98,11 @@ function card(item,review){
  if(title)node.append(authored(el('h4',title,'setup-annotation')));
  if(analysis)node.append(authored(el('p',analysis,'setup-annotation')));
  if(item.edited)node.append(el('p','רמות או ניסוח נערכו לפני הפרסום.','meta'));
- node.append(levelsFor(draft?{...item.scenario,...draft}:item.scenario),el('p',item.manual?'נוצר: '+date(item.createdAt):'נר אחרון: '+candleDate(item.candleDate)+' · סריקה: '+date(item.scanAt),'meta'));
+ const scenario=draft?{...item.scenario,...draft}:item.scenario;
+ node.append(levelsFor(scenario),el('p',item.manual?'נוצר: '+date(item.createdAt):'נר אחרון: '+candleDate(item.candleDate)+' · סריקה: '+date(item.scanAt),'meta'));
+ const quality=setupQuality(scenario);
+ node.append(el('p',quality.valid?'יחס סיכוי/סיכון מתוכנן: '+quality.riskReward.toLocaleString(locale(),{maximumFractionDigits:2})+' : 1':'לא ניתן לחשב יחס סיכוי/סיכון מהרמות האלה.','setup-quality'));
+ if(review&&(!quality.valid||quality.riskReward<1))node.append(el('p',quality.valid?'המרחק ליעד קטן מהמרחק לסטופ. בדוק את התרחיש והרמות לפני פרסום.':'בדוק שהסטופ והיעד נמצאים בצד הנכון של הכניסה לפני פרסום.','setup-quality-warning'));
  if(item.approvedAt)node.append(el('p','אושר לפרסום: '+date(item.approvedAt),'meta'));
  if(!review)return node;
  const isEditing=editing?.id===item.id;
@@ -123,7 +128,7 @@ function render(){
  for(const [id,items,review] of [['published',data.published.map(x=>x.manual&&data.canAuthor?(data.manualQueue||[]).find(y=>y.id===x.id)||{...x,status:'approved'}:{...x,status:'approved'}),data.reviewer],['queue',queue,true]]){
   const host=$(id);host.replaceChildren();
   for(const item of items)host.append(card(item,review&&(!item.manual||data.canAuthor===true)));
-  if(!items.length)host.append(el('p',id==='queue'?'אין מועמדים במצב שנבחר.':'עדיין אין סטאפים מאושרים להצגה.','empty'));
+  if(!items.length){host.append(el('p',id==='queue'?'אין מועמדים במצב שנבחר.':'עדיין אין סטאפים מאושרים להצגה.','empty'));if(id==='published'){const note=el('p','אפשר להמשיך לסורק ולבדוק מועמדות למחקר. הופעה בסורק אינה אישור לפרסום.','meta'),link=el('a','פתח את סורק המניות','empty-action');link.href='/?tab=scanner';host.append(note,link);}}
  }
  $('review').hidden=!data.reviewer;$('manualSetup').hidden=data.canAuthor!==true;$('count').textContent=data.published.length.toLocaleString(locale())+' סטאפים';
 }
