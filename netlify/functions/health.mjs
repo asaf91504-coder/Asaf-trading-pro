@@ -12,7 +12,7 @@ import {googleConfigured} from "../../server/google-auth.mjs";
 import {publicMarketConfigured} from "./public-market.mjs";
 import {newsConfigured} from "../../server/news-core.mjs";
 // No network access, provider request, billing, or secrets are involved in this health check.
-const VERSION="2026-12-07-audit-improvements-1";
+const VERSION="2026-12-07-community-assistants-1";
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 export default async function handler(request) {
   if(request.method!=="GET")return Response.json({error:"Method not allowed"},{status:405,headers});
@@ -47,6 +47,7 @@ export default async function handler(request) {
     openaiAIEnabled:ai.provider==='openai'&&ai.enabled&&access,
     freeAIEnabled:ai.provider==='openrouter'&&ai.enabled&&access,
     publicAuthEnabled:publicAuthConfigured(),
+    communityAssistantsConfigured:publicAuthConfigured()&&process.env.ASAF_COMMUNITY_ASSISTANTS_ENABLED!=='false',
     durableQuotaEnabled:storeConfigured()&&(process.env.ASAF_PUBLIC_AUTH_ENABLED==='true'||process.env.ASAF_FREE_AI_DURABLE_QUOTA==='true'),
     newsEnabled:(newsConfigured()||publicNewsEnabled())&&storeConfigured(),
     newsMode:newsConfigured()?'licensed':publicNewsEnabled()&&storeConfigured()?'public-rss':'off',

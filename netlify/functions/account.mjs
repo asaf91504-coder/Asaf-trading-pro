@@ -16,7 +16,10 @@ const DELETE=`-- account-self-delete
 ${ACTOR_GUARD.replaceAll('KEYS[3]','KEYS[14]').replaceAll('KEYS[4]','KEYS[15]').replaceAll('ARGV[5]','ARGV[7]').replaceAll('ARGV[6]','ARGV[8]')}
 if redis.call('GET',KEYS[1])~=ARGV[1] or redis.call('GET',KEYS[2])~=ARGV[2] then return 0 end
 if ARGV[3]=='1' and redis.call('GET',KEYS[5])==ARGV[4] then redis.call('DEL',KEYS[5]) end
-local posts=cjson.decode(redis.call('GET',KEYS[12]) or '[]');for i=#posts,1,-1 do if posts[i].authorId==ARGV[6] then table.remove(posts,i) elseif posts[i].reports then posts[i].reports[ARGV[6]]=nil end end;redis.call('SET',KEYS[12],cjson.encode(posts));
+local posts=cjson.decode(redis.call('GET',KEYS[12]) or '[]');for i=#posts,1,-1 do if posts[i].authorId==ARGV[6] or posts[i].createdByAuthorId==ARGV[6] then table.remove(posts,i) else
+ if posts[i].reports then posts[i].reports[ARGV[6]]=nil end
+ if posts[i].messages then for j=#posts[i].messages,1,-1 do local m=posts[i].messages[j];if m.authorId==ARGV[6] or m.replyToAuthorId==ARGV[6] then table.remove(posts[i].messages,j) end end end
+end end;redis.call('SET',KEYS[12],cjson.encode(posts));
 redis.call('DEL',KEYS[1],KEYS[2],KEYS[3],KEYS[4],KEYS[6],KEYS[8],KEYS[9],KEYS[10],KEYS[13]);redis.call('SREM',KEYS[11],ARGV[5]);redis.call('SREM',KEYS[7],ARGV[5]);return 1`;
 export function createAccountHandler({env=process.env,run=command}={}){return async request=>{
  if(!['GET','POST'].includes(request.method))return reply({error:'Method not allowed'},405);
