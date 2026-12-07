@@ -33,7 +33,7 @@ export function createCommunityHandler({env=process.env,run=command,authenticate
  try{
  const user=await authenticate(request,{env,run,includeRecords:true});if(!user)return reply({error:'יש להתחבר כדי לצפות בקהילה ולפרסם סטאפים.'},401);
  const author=digest(user.id),admin=(env.ASAF_ADMIN_MEMBER_IDS||'').split(',').map(s=>s.trim()).includes(user.id),key=storageKey('community:posts',env);
- if(request.method==='GET'){const posts=JSON.parse(await run(['GET',key],{env})||'[]');return reply({posts:(Array.isArray(posts)?posts:[]).map(p=>publicSetup(p,author,admin)),admin})}
+ if(request.method==='GET'){const posts=JSON.parse(await run(['GET',key],{env})||'[]');return reply({posts:(Array.isArray(posts)?posts:[]).filter(p=>p.kind!=='assistant-discussion').map(p=>publicSetup(p,author,admin)),admin})}
  if(!(request.headers.get('content-type')||'').includes('application/json'))return reply({error:'JSON only'},415);
  const raw=await request.text();if(Buffer.byteLength(raw)>12000)return reply({error:'הפרסום גדול מדי'},413);
  let body,post;try{body=JSON.parse(raw);if(!['create','delete','report'].includes(body.action))throw Error('פעולה לא תקינה');if(body.action==='create')post={...setupInput(body),id:randomUUID(),authorId:author,createdAt:new Date().toISOString(),reports:{}};else if(!/^[a-f0-9-]{36}$/.test(body.id||''))throw Error('מזהה לא תקין')}catch(e){return reply({error:e.message},400)}
