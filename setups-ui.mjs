@@ -1,6 +1,7 @@
 import {languageCode} from './interface-language.mjs';
 import {requestSetups,setupLoadingMessage} from './setup-loading.mjs';
 import {setupQuality} from './setup-quality.mjs';
+import {setupBreakdown} from './research-visuals-ui.mjs';
 const $=id=>document.getElementById(id);
 const locale=()=>languageCode(document.documentElement.lang);
 const names={entry:'כניסה',stop:'סטופ',target:'יעד יציאה'};
@@ -101,6 +102,7 @@ function card(item,review){
  const scenario=draft?{...item.scenario,...draft}:item.scenario;
  node.append(levelsFor(scenario),el('p',item.manual?'נוצר: '+date(item.createdAt):'נר אחרון: '+candleDate(item.candleDate)+' · סריקה: '+date(item.scanAt),'meta'));
  const quality=setupQuality(scenario);
+ const breakdown=setupBreakdown(scenario,item.atr14);if(breakdown)node.append(breakdown);
  node.append(el('p',quality.valid?'יחס סיכוי/סיכון מתוכנן: '+quality.riskReward.toLocaleString(locale(),{maximumFractionDigits:2})+' : 1':'לא ניתן לחשב יחס סיכוי/סיכון מהרמות האלה.','setup-quality'));
  if(review&&(!quality.valid||quality.riskReward<1))node.append(el('p',quality.valid?'המרחק ליעד קטן מהמרחק לסטופ. בדוק את התרחיש והרמות לפני פרסום.':'בדוק שהסטופ והיעד נמצאים בצד הנכון של הכניסה לפני פרסום.','setup-quality-warning'));
  if(item.approvedAt)node.append(el('p','אושר לפרסום: '+date(item.approvedAt),'meta'));

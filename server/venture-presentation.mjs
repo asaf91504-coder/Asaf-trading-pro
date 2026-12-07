@@ -73,8 +73,12 @@ export async function ventureChart(snapshot,input=[],options={}){
 // Explicit allowlist: never spread a scan record, summary or pattern candidate.
 export function ventureScanRecord(record,screen,methodology,opportunities=[],now=Date.now()){
  const s=record.summary;
+ const last=record.bars?.at(-1),previous=record.bars?.at(-2);
+ const comparable=record.latestBarMayBePartial!==true&&last?.date===s.date&&/^\d{4}-\d{2}-\d{2}$/.test(last?.date||'')&&/^\d{4}-\d{2}-\d{2}$/.test(previous?.date||'')&&previous.date<last.date&&Number.isFinite(last.close)&&last.close>0&&Number.isFinite(previous.close)&&previous.close>0;
+ const dailyChangePercent=comparable?(last.close/previous.close-1)*100:null;
  return {presentation:'derived-only',source:'Twelve Data',symbol:record.symbol,receivedAt:record.receivedAt,asOf:s.date,coverage:record.coverage,barPolicy:record.barPolicy,
-  metrics:{aboveMA20:s.aboveMA20,aboveMA150:s.aboveMA150,atrPercent:s.atrPercent,relativeVolume:record.volumeComparison?.status==='verified'?s.volumeRatio:null,volumeComparison:record.volumeComparison?.status||'unverifiable',volumeCoverage:record.volumeComparison?.coverage||null,rsi14:s.rsi14,adx14:s.adx14,supertrendDirection:s.supertrendDirection},
+  previousAsOf:comparable?previous.date:null,
+  metrics:{dailyChangePercent:Number.isFinite(dailyChangePercent)?dailyChangePercent:null,aboveMA20:s.aboveMA20,aboveMA150:s.aboveMA150,atrPercent:s.atrPercent,relativeVolume:record.volumeComparison?.status==='verified'?s.volumeRatio:null,volumeComparison:record.volumeComparison?.status||'unverifiable',volumeCoverage:record.volumeComparison?.coverage||null,rsi14:s.rsi14,adx14:s.adx14,supertrendDirection:s.supertrendDirection},
   marketCapStatus:marketCapAvailable(record,now)?'available':'unavailable',
   company:marketCapAvailable(record,now)?{marketCapUsd:record.fundamentals.marketCap,receivedAt:record.fundamentals.receivedAt,asOf:record.fundamentals.asOf||null}:null,
   patterns:(record.research?.candidates||[]).map(c=>({kind:c.kind,label:c.label,stage:c.stage,movePercent:c.scenario?.movePercent??null,riskReward:c.scenario?.riskReward??null,side:c.scenario?.side??null})),

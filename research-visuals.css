@@ -1,0 +1,37 @@
+/* Use the existing Night Violet tokens on the workspace and approved setups. */
+.research-visuals{min-inline-size:0;margin-block:1.25rem;padding:1.25rem;background:var(--nv-surface);border:1px solid var(--nv-border);border-radius:18px;color:var(--nv-text);font:inherit}
+.research-visuals[hidden]{display:none!important}
+.research-visuals h3{margin:0 0 .4rem;font-size:1.25rem;color:var(--nv-text)}
+.research-visuals .rv-caption{margin:.5rem 0;color:var(--nv-muted);font-size:.875rem;line-height:1.7;overflow-wrap:anywhere}
+.research-visuals .rv-summary,.research-visuals .rv-details{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin-block:1rem}
+.research-visuals .rv-metric{min-inline-size:0;padding:1rem;border:1px solid var(--nv-border);border-radius:14px;background:var(--nv-surface-raised)}
+.research-visuals dt{font-size:.875rem;color:var(--nv-muted);line-height:1.6;overflow-wrap:anywhere}
+.research-visuals dd{margin:.25rem 0 0;font-size:1.55rem;font-weight:700;line-height:1.4;overflow-wrap:anywhere}
+.research-visuals .rv-positive dd{color:var(--nv-turquoise)}
+.research-visuals .rv-negative dd{color:#ff9bab}
+.research-visuals .rv-distribution,.research-visuals .rv-plan-bar{display:flex;direction:ltr;height:8px;gap:3px;overflow:hidden;border-radius:8px}
+.research-visuals .rv-distribution span{min-inline-size:2px}
+.research-visuals .rv-distribution .rv-up,.research-visuals .rv-plan-reward{background:var(--nv-turquoise)}
+.research-visuals .rv-distribution .rv-down,.research-visuals .rv-plan-risk{background:#ff9bab}
+.research-visuals .rv-distribution .rv-flat{background:var(--nv-violet)}
+.research-visuals .rv-distribution .rv-unknown{background:#65718a}
+.research-visuals .rv-legend{display:flex;gap:.5rem 1rem;flex-wrap:wrap}
+.research-visuals .rv-heatmap{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:.65rem;margin-block:1rem}
+.research-visuals button.rv-tile{min-inline-size:0;min-block-size:88px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3rem;margin:0;padding:.8rem .5rem;border:1px solid var(--nv-border);border-radius:12px;color:var(--nv-text);font:inherit;cursor:pointer}
+.research-visuals button.rv-up{background:#163e3b;border-color:#28685c}
+.research-visuals button.rv-down{background:#482638;border-color:#754057}
+.research-visuals button.rv-flat,.research-visuals button.rv-unknown{background:var(--nv-surface-raised)}
+.research-visuals button.rv-tile:hover{border-color:var(--nv-violet);filter:brightness(1.15)}
+.research-visuals button.rv-tile:focus-visible{outline:3px solid var(--nv-violet);outline-offset:3px}
+.research-visuals .rv-symbol{font-size:.875rem;font-weight:600;overflow-wrap:anywhere}
+.research-visuals .rv-change{font-size:1.2rem;font-weight:750;font-variant-numeric:tabular-nums}
+.research-visuals .rv-empty,.research-visuals .rv-notice{color:var(--nv-muted);font-size:1rem;line-height:1.7}
+.research-visuals .rv-notice{color:#e2c6ff}
+.research-visuals.rv-breakdown{padding:.85rem 1rem;border-radius:14px;background:var(--nv-surface-raised)}
+.research-visuals.rv-breakdown>summary{display:list-item;min-block-size:44px;align-content:center;cursor:pointer;color:var(--nv-violet);font-weight:600;font-size:1rem;line-height:1.6}
+.research-visuals.rv-breakdown .rv-details{grid-template-columns:repeat(2,minmax(0,1fr))}
+.research-visuals.rv-breakdown .rv-metric{background:var(--nv-surface);padding:.75rem}
+.research-visuals.rv-breakdown dd{font-size:1rem}
+.research-visuals .rv-plan-bar{margin-block:1rem .5rem}
+@media(max-width:650px){.research-visuals{padding:1rem}.research-visuals .rv-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.research-visuals .rv-heatmap{grid-template-columns:repeat(3,minmax(0,1fr))}.research-visuals .rv-metric{padding:.75rem}.research-visuals dd{font-size:1.35rem}}
+@media(prefers-contrast:more){.research-visuals button.rv-tile{border:2px solid currentColor}}

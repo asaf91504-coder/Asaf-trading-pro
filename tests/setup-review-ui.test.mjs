@@ -6,6 +6,8 @@ import {languageCode,languageNames} from '../interface-language.mjs';
 import {launchTranslations} from '../launch-translations.mjs';
 import {requestSetups,setupLoadingMessage} from '../setup-loading.mjs';
 import {setupQuality} from '../setup-quality.mjs';
+import {setupVisualModel,scannerVisualModel} from '../research-visuals-core.mjs';
+import {visualCopy} from '../research-visuals-copy.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const source=read('setups-ui.mjs').replace(/^import .*\n/gm,'');
 const candidate={id:'a'.repeat(64),symbol:'AAPL',status:'pending',pattern:'Generated',scenario:{side:'long',entry:110,stop:100,target:130}};
@@ -15,7 +17,7 @@ function harness(lang='he'){
  const elements=new Map(),events={},post=[],queue=[];
  function node(tag){
   const attrs={},listeners={},children=[];
-  return {tag,attrs,listeners,children,value:'',classList:{add(){},remove(){},contains(){return false}},
+  return {tag,attrs,listeners,children,value:'',style:{},classList:{add(){},remove(){},contains(){return false}},
    setAttribute(k,v){attrs[k]=v},append(...n){children.push(...n)},replaceChildren(...n){children.splice(0,children.length,...n)},
    addEventListener(k,v){listeners[k]=v},focus(){this.focused=true}};
  }
@@ -31,7 +33,10 @@ function harness(lang='he'){
   if(opts?.body)post.push(JSON.parse(opts.body));const body=queue.shift();assert.ok(body,'Unexpected network request');if(body instanceof Error)throw body;
   return {ok:true,json:async()=>body};
  };
- vm.runInNewContext(source,{document,window:{addEventListener:(e,fn)=>events[e]=fn},fetch,AbortSignal,languageCode,requestSetups,setupLoadingMessage,setupQuality,Date,Number,Promise});
+ const context=vm.createContext({document,window:{addEventListener:(e,fn)=>events[e]=fn},fetch,AbortSignal,languageCode,requestSetups,setupLoadingMessage,setupQuality,setupVisualModel,scannerVisualModel,visualCopy,Date,Number,Promise});
+ const visuals=read('research-visuals-ui.mjs').replace(/^import .*\n/gm,'').replace(/^export /gm,'');
+ context.setupBreakdown=vm.runInContext('(function(){'+visuals+';return setupBreakdown})()',context);
+ vm.runInContext(source,context);
  return {get:document.getElementById,events,post,queue,all:function all(node){return [node,...node.children.flatMap(all)]}};
 }
 const state=(queue,published=[])=>({reviewer:true,published,queue,completedAt:'2026-11-20T12:00:00Z'});
@@ -81,7 +86,7 @@ test('all setup card levels use up to two locale decimals without rounding the e
   const tiny={...item,scenario:{...levels,stop:0.001}};
   h.queue.push(state([item],[item,whole,tiny]));
   await h.events.pageshow();
-  const values=h.all(h.get('published')).filter(n=>n.tag==='dd').map(n=>n.textContent);
+  const values=h.all(h.get('published')).filter(n=>n.className==='levels').flatMap(list=>h.all(list).filter(n=>n.tag==='dd').map(n=>n.textContent));
   assert.deepEqual(values.slice(0,3),['110'+decimal+'13','100'+decimal+'24','130'+decimal+'77']);
   assert.equal(values[4],'100');
   assert.equal(values[7],'<0'+decimal+'01');
