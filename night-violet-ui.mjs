@@ -143,6 +143,15 @@ $('symbol').addEventListener('input',chartLoadLabel);window.addEventListener('as
 // fill drafts, and the existing conversation-start rule hides the whole group.
 const prompts=document.querySelector('.conversation-prompts');
 if(prompts){const extra=document.createElement('details'),summary=document.createElement('summary'),items=document.createElement('div');extra.className='conversation-more-prompts';summary.textContent='עוד רעיונות לשאלה';items.className='conversation-extra-prompts';extra.append(summary,items);for(const button of [...prompts.querySelectorAll('button')].slice(3))items.append(button);prompts.after(extra);}
+// Before the first question, place the real composer near the introduction.
+// Once a user message exists, return it below the conversation. Move the same
+// form, preserving the draft, event handlers and existing credit confirmation.
+function positionComposer(){
+ const chat=$('chat'),form=$('chatForm'),started=!!$('chatLog').querySelector('.bubble.user');
+ const target=started?chat.querySelector('.terminal-ai-advanced'):chat.querySelector('.conversation-intro')?.nextElementSibling;
+ if(target&&target!==form&&form.nextElementSibling!==target)target.before(form);
+}
+new MutationObserver(positionComposer).observe($('chatLog'),{childList:true,subtree:true});positionComposer();
 for(const prompt of document.querySelectorAll('[data-nv-prompt]'))prompt.onclick=()=>draft(window.asafTranslate?.(prompt.dataset.nvPrompt)||prompt.dataset.nvPrompt);
 $('nvDraftForm').onsubmit=event=>{event.preventDefault();const text=$('nvDraft').value.trim();if(draft(text))$('nvDraft').value='';};
 
