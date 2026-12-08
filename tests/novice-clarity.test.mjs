@@ -47,3 +47,9 @@ test('changing raster language uses the same authenticated cached market snapsho
  for(const language of ['he','en']){const response=await handler(request('public-market',{symbol:'AAPL',language,cachedOnly:true},user.cookie));assert.equal(response.status,200);images.push(await response.json())}
  assert.equal(calls,0);assert.notEqual(images[0].image,images[1].image);assert.equal(images[0].receivedAt,images[1].receivedAt);
 });
+
+test('the setups guide heading asks what a setup is',()=>{
+ assert.equal(clarityCopy('setupGuideTitle','he'),'מה זה סטאפ?');
+ assert.equal(clarityCopy('setupGuideTitle','en'),'What is a setup?');
+ assert.match(clarityCopy('setupGuideBody','he'),/^סטאפ הוא/);
+});
