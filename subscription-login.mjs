@@ -3,6 +3,12 @@ import {forgetGoogleAttempt,googleLoginAttemptMs,oauthGoogleOptions,usesIosGoogl
 const button=document.getElementById('billingLogin');
 const slot=document.getElementById('billingGoogleButton');
 const status=document.getElementById('billingLoginStatus');
+const disclaimer=document.getElementById('registrationDisclaimer');
+const disclaimerRow=document.getElementById('registrationDisclaimerRow');
+function renderDisclaimer(){disclaimerRow.hidden=authState.authenticated}
+window.addEventListener('asaf:auth',renderDisclaimer);
+renderDisclaimer();
+disclaimer.onchange=()=>{if(!disclaimer.checked)clearAttempt()};
 let loading,active=null;
 function clearAttempt(attempt=active){
  if(!attempt||attempt!==active)return;
@@ -37,13 +43,14 @@ async function post(body){
 }
 button.onclick=async()=>{
  clearAttempt();
+ if(!authState.authenticated&&!disclaimer.checked){status.textContent='לפני ההרשמה יש לאשר שהתוכן באתר אינו מהווה ייעוץ פיננסי או ייעוץ השקעות.';disclaimer.reportValidity();return}
  const attempt={startedAt:Date.now(),nonce:null,timer:null};
  active=attempt;
  button.disabled=true;slot.replaceChildren();status.textContent='מכין כניסה מאובטחת עם Google…';
  try{
   const redirect=await redirectAvailable();
   if(active!==attempt)return;
-  const begin=await post({action:'begin'});
+  const begin=await post({action:'begin',financialDisclaimerAccepted:disclaimer.checked===true});
   if(active!==attempt)return;
   attempt.nonce=begin.nonce;await loadGoogle();
   if(active!==attempt)return;

@@ -1,3 +1,4 @@
+import {registrationConsentTranslations} from './registration-consent-translations.mjs';
 import {nightVioletTranslations} from './night-violet-translations.mjs';
 import {flowCopies} from './novice-flow-copy.mjs';
 import {auditTranslations} from './audit-translations.mjs';
@@ -90,3 +91,5 @@ for(const [code,copy] of Object.entries(auditTranslations))Object.assign(launchT
 
 for(const [code,copy] of Object.entries(beginnerImprovementTranslations))Object.assign(launchTranslations[code],copy);
 for(const [code,copy] of Object.entries(flowCopies))if(code!=='he')for(const [key,source] of Object.entries(flowCopies.he))launchTranslations[code][source]=copy[key];
+
+for(const [code,copy] of Object.entries(registrationConsentTranslations))Object.assign(launchTranslations[code],copy);

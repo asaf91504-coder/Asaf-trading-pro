@@ -6,6 +6,7 @@ import {publicAuthConfigured,digest,normalizeEmail,currentUser,sessionCookie,SES
 
 const google=new OAuth2Client();
 const uuid=/^[a-f0-9-]{36}$/;
+const financialDisclaimerVersion='2026-12-08';
 export const googleConfigured=(env=process.env)=>publicAuthConfigured(env)&&env.ASAF_GOOGLE_AUTH_ENABLED==='true'&&/^[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(env.GOOGLE_CLIENT_ID||'');
 export const GOOGLE_REDIRECT_ORIGIN='https://asafpro.com';
 export const googleRedirectEnabled=(env,origin)=>origin===GOOGLE_REDIRECT_ORIGIN&&env.ASAF_GOOGLE_IOS_REDIRECT_ENABLED==='true'&&googleConfigured(env);
@@ -38,7 +39,7 @@ export function createGoogleHandler({env=process.env,run=command,verify=async to
    if(allowed!==1)return reply({error:'יותר מדי ניסיונות כניסה. נסה בעוד דקה.'},429);
    if(body.action==='begin'){
     const nonce=randomBytes(32).toString('hex'),binding=randomBytes(32).toString('hex');
-    await run(['SET',storageKey('auth:google-nonce:'+digest(nonce),env),JSON.stringify({binding:digest(binding),expires:now()+300000}),'EX','300'],{env});
+    await run(['SET',storageKey('auth:google-nonce:'+digest(nonce),env),JSON.stringify({binding:digest(binding),expires:now()+300000,...(body.financialDisclaimerAccepted===true?{financialDisclaimer:{version:financialDisclaimerVersion,acceptedAt:now()}}:{})}),'EX','300'],{env});
     return reply({nonce,clientId:env.GOOGLE_CLIENT_ID},200,{'Set-Cookie':'asaf_google_binding='+binding+'; Path=/.netlify/functions/google-auth; HttpOnly; Secure; SameSite=Strict; Max-Age=300'});
    }
    if(typeof body.credential!=='string'||body.credential.length>14000||!body.credential||!/^[a-f0-9]{64}$/.test(body.nonce||''))return reply({error:'בקשת Google אינה תקינה.'},400);
@@ -64,9 +65,12 @@ export function createGoogleHandler({env=process.env,run=command,verify=async to
    if(current&&previous&&current.id!==previous.id)return reply({error:'צא מהחשבון לפני מעבר לחשבון Google אחר.'},409);
    if(current&&!previous)return reply({error:'לקישור Google, בחר את אותו אימייל של החשבון הקיים.'},409);
    if(!previous&&env.ASAF_GOOGLE_SIGNUP_ENABLED!=='true')return reply({error:'הרשמה עם Google עדיין אינה פתוחה.'},403);
+   // Keep consent bound to the one-use login attempt so iOS redirects carry it
+   // safely. Existing accounts can still sign in using an older client.
+   if(!previous&&nonce.financialDisclaimer?.version!==financialDisclaimerVersion)return reply({error:'לפני ההרשמה יש לאשר שהתוכן באתר אינו מהווה ייעוץ פיננסי או ייעוץ השקעות.',code:'consent_required'},400);
    const id=previous?.id||randomUUID(),version=previous?.version||randomUUID(),memberKey=storageKey('auth:member:'+id,env),memberRaw=await run(['GET',memberKey],{env}),member=parse(memberRaw);
    if(previous&&(!member||member.enabled!==true||member.id!==id||member.version!==version))return reply({error:'הגישה לחשבון חסומה.'},403);
-   const user={...previous,id,version,enabled:true,googleSubject:subjectHash};
+   const user={...previous,id,version,enabled:true,googleSubject:subjectHash,...(!previous?{financialDisclaimer:nonce.financialDisclaimer}:{})};
    const session=randomBytes(32).toString('hex'),max=Number(env.ASAF_ACCOUNT_MAX_MEMBERS||100);
    if(!Number.isInteger(max)||max<1||max>10000)throw Error('Invalid account limit');
    const saved=await run(['EVAL',COMMIT,'7',nonceKey,identityKey,userKey,memberKey,storageKey('auth:session:'+digest(session),env),storageKey('auth:index:'+id,env),storageKey('auth:members',env),nonceRaw,identity||'',previousRaw||'',memberRaw||'',emailHash,JSON.stringify(user),JSON.stringify({id,version,enabled:true}),JSON.stringify({id,version,expires:now()+SESSION_SECONDS*1000}),String(max),id],{env});

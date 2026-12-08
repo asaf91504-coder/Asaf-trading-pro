@@ -13,7 +13,7 @@ function fixture(page,{ua='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X
  const status=page==='main'?'googleLoginStatus':'billingLoginStatus';
  const node=id=>{if(!elements.has(id)){
   const classes=new Set();
-  elements.set(id,{rendered:false,classList:{add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c)},replaceChildren(){this.rendered=false},removeAttribute(){}});
+  elements.set(id,{checked:true,rendered:false,reportValidity(){this.validityReported=true},classList:{add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c)},replaceChildren(){this.rendered=false},removeAttribute(){}});
  }return elements.get(id)};
  const listeners=new Map(),store=new Map(),calls=[],initializations=[],timers=new Map();
  let serial=0,now=100000,handle=0;
@@ -40,10 +40,18 @@ function fixture(page,{ua='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X
     body?.action==='signin'?Response.json({error:'denied'},{status:401}):Response.json({enabled:true,redirectEnabled:enabled});
   }};
  vm.runInNewContext(sources[page],ctx);
- return {ready:()=>new Promise(resolve=>setImmediate(resolve)),authState,announce,store,calls,initializations,listing:node(listing),status:node(status),click:()=>node(prepare).onclick(),expire(){now+=300000;for(const fn of [...timers.values()])fn()}};
+ return {ready:()=>new Promise(resolve=>setImmediate(resolve)),authState,announce,store,calls,initializations,disclaimer:node('registrationDisclaimer'),listing:node(listing),status:node(status),click:()=>node(prepare).onclick(),expire(){now+=300000;for(const fn of [...timers.values()])fn()}};
 }
 
 for(const [page,path] of [['main','/'],['billing','/subscription.html']]){
+ test(page+' requires consent and cancels a prepared Google attempt when unchecked',async()=>{
+  const f=fixture(page,{enabled:false});await f.ready();f.disclaimer.checked=false;
+  await f.click();assert.equal(f.calls.some(c=>c.action==='begin'),false);assert.equal(f.disclaimer.validityReported,true);assert.match(f.status.textContent,/ייעוץ פיננסי/);
+  f.disclaimer.checked=true;await f.click();assert.equal(f.listing.rendered,true);
+  assert.equal(f.calls.find(c=>c.action==='begin').financialDisclaimerAccepted,true);
+  const callback=f.initializations[0].callback;f.disclaimer.checked=false;f.disclaimer.onchange();
+  assert.equal(f.listing.rendered,false);await callback({credential:'cancelled'});assert.equal(f.calls.some(c=>c.action==='signin'),false);
+ });
  test(page+' uses same-tab redirect on iOS only when configured',async()=>{
   const f=fixture(page);await f.ready();await f.click();
   assert.equal(f.listing.rendered,true);
