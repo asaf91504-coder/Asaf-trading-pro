@@ -45,6 +45,10 @@ test('all ten interfaces have complete beginner guidance and preserve interpolat
   for(const [key,value] of Object.entries(copy)){assert.ok(value.trim(),code+key);assert.deepEqual(value.match(/\{\w+\}/g)||[],source[key].match(/\{\w+\}/g)||[]);if(code!=='he')assert.doesNotMatch(value,/\p{Script=Hebrew}/u);}
   assert.ok(helpCopy('ratioHelp',code,{ratio:'2.5'}).includes('2.5'));
   const lines=chartReadingLines(chartReadingSummary(snapshot),code);assert.equal(lines.length,5);
+  for(const volumeTrend of ['unverified',undefined,'partial']){
+   const hidden=chartReadingLines({...chartReadingSummary(snapshot),volumeTrend},code);
+   assert.deepEqual(hidden,lines.slice(0,4),code);
+  }
   if(code!=='he')for(const [label,value] of lines)assert.doesNotMatch(label+' '+value,/\p{Script=Hebrew}/u);
  }
  for(const [code,catalog] of Object.entries(beginnerImprovementTranslations)){
