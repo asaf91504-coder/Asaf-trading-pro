@@ -1,4 +1,5 @@
 import {marketCoverage,marketCapAvailable} from '../market-quality.mjs';
+import {chartReadingSummary} from './chart-reading-summary.mjs';
 import {comparableDailyVolume} from '../comparable-volume.mjs';
 import {Resvg} from '@resvg/resvg-js';
 import {resolve} from 'node:path';
@@ -67,7 +68,7 @@ export async function ventureChart(snapshot,input=[],options={}){
  // Historical endpoints can fall outside this image's visible window. The
  // receipt must count the same rendered marks as annotationCount.
  const messages=receipt.messages.map(message=>message===chartAnnotationReceipt(annotations.length)?chartAnnotationReceipt(marks.length):message);
- return {presentation:'server-raster',source:'Twelve Data',symbol:snapshot.symbol,interval:snapshot.interval,receivedAt:snapshot.receivedAt,latestBarTime:snapshot.latestBarTime,candleCount:bars.length,chartSettings:{style,indicators:[...indicators],visibleRange:{start:visible[0].date,end:snapshot.latestBarTime}},indicatorLegend:[...indicators].map((id,i)=>({id,color:colors[i],available:series[id].slice(start).some(Number.isFinite)})),researchLegend:[...new Map(marks.map(m=>[m.kind,m])).values()],accessibleLevels,annotationCount:marks.length,firstVisibleBarTime:visible[0].date,exchangeTimezone:snapshot.exchangeTimezone,coverage:marketCoverage(snapshot.interval,chartVolumeCoverage),barPolicy:snapshot.barPolicy,latestBarMayBePartial:snapshot.latestBarMayBePartial,delayMinutes:snapshot.delayMinutes,cached:snapshot.cached===true,image:'data:image/png;base64,'+Buffer.from(png).toString('base64'),messages};
+ return {readingSummary:chartReadingSummary(snapshot),presentation:'server-raster',source:'Twelve Data',symbol:snapshot.symbol,interval:snapshot.interval,receivedAt:snapshot.receivedAt,latestBarTime:snapshot.latestBarTime,candleCount:bars.length,chartSettings:{style,indicators:[...indicators],visibleRange:{start:visible[0].date,end:snapshot.latestBarTime}},indicatorLegend:[...indicators].map((id,i)=>({id,color:colors[i],available:series[id].slice(start).some(Number.isFinite)})),researchLegend:[...new Map(marks.map(m=>[m.kind,m])).values()],accessibleLevels,annotationCount:marks.length,firstVisibleBarTime:visible[0].date,exchangeTimezone:snapshot.exchangeTimezone,coverage:marketCoverage(snapshot.interval,chartVolumeCoverage),barPolicy:snapshot.barPolicy,latestBarMayBePartial:snapshot.latestBarMayBePartial,delayMinutes:snapshot.delayMinutes,cached:snapshot.cached===true,image:'data:image/png;base64,'+Buffer.from(png).toString('base64'),messages};
 }
 
 // Explicit allowlist: never spread a scan record, summary or pattern candidate.

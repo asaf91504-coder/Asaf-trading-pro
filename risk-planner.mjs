@@ -1,3 +1,4 @@
+import {helpCopy} from './beginner-help-copy.mjs';
 export function planPosition({account, riskPercent, entry, stop, target, budget, side='long'}) {
   if (![account,riskPercent,entry,stop,budget].every(n=>typeof n==='number'&&Number.isFinite(n)&&n>0)||riskPercent>100||!['long','short'].includes(side)) throw Error('יש להזין מספרים חיוביים; סיכון עד 100% וכיוון עסקה תקין.');
   if (target!=null&&(!Number.isFinite(target)||target<=0)) throw Error('מחיר היעד חייב להיות מספר חיובי.');
@@ -28,6 +29,7 @@ if (typeof document!=='undefined' && document.getElementById('risk') && document
   const $=id=>document.getElementById(id), outputs=['riskAmount','shares','rr','positionValue','targetProfit','actualRiskPct'];
   const number=n=>n.toLocaleString('en-US',{maximumFractionDigits:2}), money=n=>'$'+number(n);
   const fieldIds={account:'account',riskPercent:'pct',entry:'entry',stop:'stop',target:'target',budget:'positionBudget',side:'riskSide'};
+  const ratioHelp=document.createElement('p');ratioHelp.className='risk-ratio-help';ratioHelp.translate=false;$('riskTargetResults').append(ratioHelp);
   const fieldMessages=new Map();
   for(const id of Object.values(fieldIds)){
     const field=$(id),message=document.createElement('span');message.id=id+'Error';message.className='risk-field-error';message.hidden=true;field.after(message);fieldMessages.set(id,message);
@@ -53,6 +55,7 @@ if (typeof document!=='undefined' && document.getElementById('risk') && document
       const values=[money(r.actualRisk),number(r.shares),r.ratio==null?'—':number(r.ratio)+':1',money(r.positionValue),r.targetProfit==null?'—':money(r.targetProfit),number(r.actualRiskPercent)+'%'];
       outputs.forEach((id,i)=>$(id).textContent=values[i]);
       $('riskTargetResults').hidden=r.ratio==null;
+      ratioHelp.textContent=r.ratio==null?'':helpCopy('ratioHelp',document.documentElement.lang||'he',{ratio:new Intl.NumberFormat(document.documentElement.lang||'he',{maximumFractionDigits:2}).format(r.ratio)});
       $('riskSummary').textContent=r.shares?'לפי הכניסה והסטופ שהזנת, הסיכון המתוכנן למניה הוא '+money(Math.abs(input.entry-input.stop))+'.':'אין כמות מניות שלמות שעומדת במגבלות שהזנת.';
       $('riskLimit').textContent=!r.shares?'התקציב אינו מספיק למניה שלמה אחת במסגרת הסיכון שנבחר.':r.capitalLimited?'הכמות הוגבלה לפי ההון הזמין לעסקה. תקציב הסיכון המרבי: '+money(r.riskBudget)+'.':'הכמות הוגבלה לפי תקציב הסיכון: '+money(r.riskBudget)+'.';
       if(focusError && $('risk').hasAttribute('data-public-risk')) $('publicRiskResult')?.focus();
@@ -60,5 +63,6 @@ if (typeof document!=='undefined' && document.getElementById('risk') && document
   }
   $('rr').dir='ltr';$('calc').onclick=()=>calculate({focusError:true});
   for(const id of ['account','pct','entry','stop','target','positionBudget','riskSide'])$(id).addEventListener('input',calculate);
+  window.addEventListener('asaf:language',()=>calculate());
   calculate();
 }

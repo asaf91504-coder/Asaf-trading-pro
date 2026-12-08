@@ -161,7 +161,7 @@ function installVentureSnapshot(result,symbol){
  if(result.presentation!=='server-raster'||result.source!=='Twelve Data'||result.symbol!==symbol.split(':').at(-1)||result.interval!==$('marketInterval').value||!Number.isInteger(result.candleCount)||result.candleCount<21)throw Error('תמונת הגרף אינה תואמת לבחירה.');
  chartRevision++;lastVisibleChart=null;
  const meta={source:'Twelve Data',interval:result.interval,receivedAt:result.receivedAt,...marketSnapshotMetadata(result)};
- loaded={symbol,presentation:'server-raster',...meta,context:{symbol,date:result.latestBarTime,bars:result.candleCount,...meta},image:result.image,firstVisibleBarTime:result.firstVisibleBarTime,chartSettings:result.chartSettings,...(result.scannerContext?{scannerContext:result.scannerContext}:{}),researchLegend:result.researchLegend,annotationCount:result.annotationCount};
+ loaded={symbol,presentation:'server-raster',...meta,context:{symbol,date:result.latestBarTime,bars:result.candleCount,...meta},image:result.image,firstVisibleBarTime:result.firstVisibleBarTime,chartSettings:result.chartSettings,...(result.scannerContext?{scannerContext:result.scannerContext}:{}),researchLegend:result.researchLegend,readingSummary:result.readingSummary,accessibleLevels:result.accessibleLevels,indicatorLegend:result.indicatorLegend,annotationCount:result.annotationCount};
  localChart.setSnapshot({...result,symbol});sessionStorage.removeItem(key);renderStatus();datasetReady();
 }
 async function runVentureActions(actions,{signal,epoch}={}){

@@ -43,7 +43,7 @@ test('normal and fullscreen raster images describe semantic level lists, refresh
   const lists=nodes.filter(node=>node.tag==='dl'),images=nodes.filter(node=>node.tag==='img');
   assert.equal(lists.length,2);
   for(let i=0;i<2;i++){
-   assert.equal(images[i].attributes['aria-describedby'],lists[i].id);
+   const descriptions=images[i].attributes['aria-describedby'].split(' ');assert.ok(descriptions.includes(lists[i].id));assert.ok(descriptions.includes(i===0?'ventureChartReading':'ventureChartLargeReading'));
    assert.deepEqual(lists[i].children.map(node=>[node.tag,node.textContent]),[['dt','תמיכה'],['dd','123.45']]);
   }
   view.setSnapshot({...snapshot,symbol:'NVDA',accessibleLevels:[]});
