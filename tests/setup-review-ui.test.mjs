@@ -6,6 +6,7 @@ import {languageCode,languageNames} from '../interface-language.mjs';
 import {launchTranslations} from '../launch-translations.mjs';
 import {requestSetups,setupLoadingMessage} from '../setup-loading.mjs';
 import {setupQuality} from '../setup-quality.mjs';
+import {setupApprovalNotice} from '../novice-clarity-copy.mjs';
 import {setupVisualModel,scannerVisualModel} from '../research-visuals-core.mjs';
 import {visualCopy} from '../research-visuals-copy.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -33,7 +34,7 @@ function harness(lang='he'){
   if(opts?.body)post.push(JSON.parse(opts.body));const body=queue.shift();assert.ok(body,'Unexpected network request');if(body instanceof Error)throw body;
   return {ok:true,json:async()=>body};
  };
- const context=vm.createContext({document,window:{addEventListener:(e,fn)=>events[e]=fn},fetch,AbortSignal,languageCode,requestSetups,setupLoadingMessage,setupQuality,setupVisualModel,scannerVisualModel,visualCopy,Date,Number,Promise});
+ const context=vm.createContext({document,window:{addEventListener:(e,fn)=>events[e]=fn},fetch,AbortSignal,languageCode,requestSetups,setupLoadingMessage,setupQuality,setupApprovalNotice,setupVisualModel,scannerVisualModel,visualCopy,Date,Number,Promise});
  const visuals=read('research-visuals-ui.mjs').replace(/^import .*\n/gm,'').replace(/^export /gm,'');
  context.setupBreakdown=vm.runInContext('(function(){'+visuals+';return setupBreakdown})()',context);
  vm.runInContext(source,context);
@@ -41,6 +42,12 @@ function harness(lang='he'){
 }
 const state=(queue,published=[])=>({reviewer:true,published,queue,completedAt:'2026-11-20T12:00:00Z'});
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
+test('empty publication area explains owner approval without posting a review decision',async()=>{
+ const h=harness();h.queue.push(state([candidate]));await h.events.pageshow();
+ const notice=h.all(h.get('published')).find(node=>node.className==='setup-approval-notice');
+ assert.match(notice.textContent,/1 רעיונות ממתינים/);assert.equal(notice.translate,false);assert.equal(h.post.length,0);
+ assert.equal(h.all(h.get('published')).some(node=>node.tag==='button'),false);
+});
 test('owner UI keeps Save draft separate from Approve, preserves typed text as text and uses the revision',async()=>{
  const h=harness();
  h.queue.push(state([candidate]));await h.events.pageshow();

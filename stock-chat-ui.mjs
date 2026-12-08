@@ -161,10 +161,10 @@ function installVentureSnapshot(result,symbol){
  if(result.presentation!=='server-raster'||result.source!=='Twelve Data'||result.symbol!==symbol.split(':').at(-1)||result.interval!==$('marketInterval').value||!Number.isInteger(result.candleCount)||result.candleCount<21)throw Error('תמונת הגרף אינה תואמת לבחירה.');
  chartRevision++;lastVisibleChart=null;
  const meta={source:'Twelve Data',interval:result.interval,receivedAt:result.receivedAt,...marketSnapshotMetadata(result)};
- loaded={symbol,presentation:'server-raster',...meta,context:{symbol,date:result.latestBarTime,bars:result.candleCount,...meta},image:result.image,firstVisibleBarTime:result.firstVisibleBarTime,chartSettings:result.chartSettings,...(result.scannerContext?{scannerContext:result.scannerContext}:{}),researchLegend:result.researchLegend,readingSummary:result.readingSummary,accessibleLevels:result.accessibleLevels,indicatorLegend:result.indicatorLegend,annotationCount:result.annotationCount};
+ loaded={symbol,presentation:'server-raster',...meta,context:{symbol,date:result.latestBarTime,bars:result.candleCount,...meta},image:result.image,imageLanguage:result.imageLanguage,firstVisibleBarTime:result.firstVisibleBarTime,chartSettings:result.chartSettings,...(result.scannerContext?{scannerContext:result.scannerContext}:{}),researchLegend:result.researchLegend,readingSummary:result.readingSummary,accessibleLevels:result.accessibleLevels,indicatorLegend:result.indicatorLegend,annotationCount:result.annotationCount};
  localChart.setSnapshot({...result,symbol});sessionStorage.removeItem(key);renderStatus();datasetReady();
 }
-async function runVentureActions(actions,{signal,epoch}={}){
+async function runVentureActions(actions,{signal,epoch,forceRender=false}={}){
  const selection=actions.filter(a=>a.type==='symbol'),symbols=[...new Set(selection.map(a=>a.symbol))];
  if(symbols.length>1)return {changed:false,messages:['אפשר לפתוח מניה אחת בכל בקשה.']};
  const selected=symbols[0];
@@ -175,11 +175,11 @@ async function runVentureActions(actions,{signal,epoch}={}){
  }
  if(!current())throw new DOMException('Cancelled','AbortError');
  const render=actions.filter(a=>a.type!=='symbol');
- if(!render.length){window.dispatchEvent(new Event('asaf:chart-actions'));return {changed:true,dataLoadAttempted:true,messages:['נפתחה תמונת מחקר מהשרת עבור '+normSymbol()+'.']};}
- const next=mergeResearchActions(ventureActions,render),symbol=normSymbol(),interval=$('marketInterval').value;
- const response=await fetch('/.netlify/functions/public-market',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,interval,actions:next,cachedOnly:true,...(loaded?.scannerContext?{scannerContext:{...loaded.scannerContext,autoAnnotate:false}}:{})}),signal});
+ if(!render.length&&!forceRender){window.dispatchEvent(new Event('asaf:chart-actions'));return {changed:true,dataLoadAttempted:true,messages:['נפתחה תמונת מחקר מהשרת עבור '+normSymbol()+'.']};}
+ const next=mergeResearchActions(ventureActions,render),symbol=normSymbol(),interval=$('marketInterval').value,language=globalThis.document?.documentElement?.lang||'he';
+ const response=await fetch('/.netlify/functions/public-market',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,interval,language,actions:next,cachedOnly:true,...(loaded?.scannerContext?{scannerContext:{...loaded.scannerContext,autoAnnotate:false}}:{})}),signal});
  const result=await response.json();if(!response.ok)throw subscriptionAccessError(response,result)||Error(result.error||'לא ניתן לעדכן את תמונת המחקר.');
- if(!current()||normSymbol()!==symbol||$('marketInterval').value!==interval)throw new DOMException('Cancelled','AbortError');
+ if(!current()||normSymbol()!==symbol||$('marketInterval').value!==interval||(globalThis.document?.documentElement?.lang||'he')!==language)throw new DOMException('Cancelled','AbortError');
  installVentureSnapshot(result,symbol);ventureActions=next;window.dispatchEvent(new Event('asaf:chart-actions'));
  return {changed:true,dataLoadAttempted:true,messages:['תמונת המחקר עודכנה בשרת.',...(result.messages||[])]};
 }
@@ -564,7 +564,7 @@ async function loadMarketData({fromChat=false,signal,isCurrent=()=>true,scannerC
  marketStatus.textContent=crypto?'טוען נרות מ־CoinLore לניסוי מחקר פנימי של בעל הפרויקט…':'מתחבר לספק הנתונים (בקשה מפורשת בלבד)…';
  try{
   const response=await fetch(crypto?'/.netlify/functions/crypto-research':intrinio?'/.netlify/functions/intrinio-research':memberMode?'/.netlify/functions/public-market':'/.netlify/functions/market',{
-   method:'POST',signal,credentials:'same-origin',headers:{'Content-Type':'application/json',...(!crypto&&!memberMode?{'x-asaf-market-access':passcode}:{})},body:JSON.stringify({symbol,interval,...(scannerContext?{scannerContext,cachedOnly:true}:{})})
+   method:'POST',signal,credentials:'same-origin',headers:{'Content-Type':'application/json',...(!crypto&&!memberMode?{'x-asaf-market-access':passcode}:{})},body:JSON.stringify({symbol,interval,language:globalThis.document?.documentElement?.lang||'he',...(scannerContext?{scannerContext,cachedOnly:true}:{})})
   });
   let result;try{result=await response.json()}catch{throw Error('פונקציית הנתונים החזירה תשובה לא תקינה.');}
   if(!response.ok){if(response.status===401&&!crypto)sessionStorage.removeItem(privateAccessKey);throw subscriptionAccessError(response,result)||Error(result.error||'קריאת נתונים נכשלה');}
@@ -683,3 +683,14 @@ window.addEventListener('asaf:ask-news',event=>{const id=event.detail?.id;if(typ
 
 // Invalidate pending tool plans if a user changes chart settings while AI waits.
 document.querySelectorAll('#localChartPanel input,#localChartPanel select').forEach(control=>control.addEventListener('change',()=>{chartRevision++}));
+
+let imageLanguageController;
+function refreshRasterLanguage(){
+ imageLanguageController?.abort();
+ if(loaded?.presentation!=='server-raster'||!loaded.imageLanguage||loaded.symbol!==normSymbol()||loaded.interval!==$('marketInterval').value||loaded.imageLanguage===(document.documentElement.lang||'he'))return;
+ imageLanguageController=new AbortController();
+ const controller=imageLanguageController,timer=setTimeout(()=>controller.abort(),20000);
+ void runVentureActions([],{signal:controller.signal,epoch:conversationEpoch,forceRender:true}).catch(error=>{if(error.name!=='AbortError')marketStatus.textContent=window.asafTranslate?.('נסה לטעון שוב')||'נסה לטעון שוב'}).finally(()=>clearTimeout(timer));
+}
+window.addEventListener('asaf:language',refreshRasterLanguage);
+window.addEventListener('asaf:provider-image-ready',()=>queueMicrotask(refreshRasterLanguage));
