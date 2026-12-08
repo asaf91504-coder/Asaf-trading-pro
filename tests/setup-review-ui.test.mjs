@@ -7,6 +7,7 @@ import {launchTranslations} from '../launch-translations.mjs';
 import {requestSetups,setupLoadingMessage} from '../setup-loading.mjs';
 import {setupQuality} from '../setup-quality.mjs';
 import {setupApprovalNotice} from '../novice-clarity-copy.mjs';
+import {setupScanStatus} from '../setup-scan-status.mjs';
 import {setupVisualModel,scannerVisualModel} from '../research-visuals-core.mjs';
 import {visualCopy} from '../research-visuals-copy.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -34,7 +35,7 @@ function harness(lang='he'){
   if(opts?.body)post.push(JSON.parse(opts.body));const body=queue.shift();assert.ok(body,'Unexpected network request');if(body instanceof Error)throw body;
   return {ok:true,json:async()=>body};
  };
- const context=vm.createContext({document,window:{addEventListener:(e,fn)=>events[e]=fn},fetch,AbortSignal,languageCode,requestSetups,setupLoadingMessage,setupQuality,setupApprovalNotice,setupVisualModel,scannerVisualModel,visualCopy,Date,Number,Promise});
+ const context=vm.createContext({document,window:{addEventListener:(e,fn)=>events[e]=fn},fetch,AbortSignal,languageCode,requestSetups,setupLoadingMessage,setupQuality,setupApprovalNotice,setupScanStatus,setupVisualModel,scannerVisualModel,visualCopy,Date,Number,Promise});
  const visuals=read('research-visuals-ui.mjs').replace(/^import .*\n/gm,'').replace(/^export /gm,'');
  context.setupBreakdown=vm.runInContext('(function(){'+visuals+';return setupBreakdown})()',context);
  vm.runInContext(source,context);

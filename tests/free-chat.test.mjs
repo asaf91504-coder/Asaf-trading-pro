@@ -36,6 +36,14 @@ async function simulate(env,runner,choice={message:{content:"אני רואה מ�
  }
 }
 const enabled={ASAF_FREE_AI_ENABLED:"true",OPENROUTER_API_KEY:"test_only_not_a_real_key",ASAF_FREE_AI_ACCESS_CODE:pass};
+test('beginner question reaches the model with actual product steps and an explanation requirement for SPY',async()=>{
+ await simulate(enabled,async calls=>{
+  const result=await handler(req({message:'אני חדש לגמרי בשוק ההון. איפה מתחילים באתר?',language:'he'}));
+  assert.equal(result.status,200);assert.equal(calls.length,1);
+  const system=calls[0].body.messages.find(message=>message.role==='system').content;
+  assert.match(system,/ASAF PRODUCT GUIDANCE/);assert.match(system,/1 · חפש חברה/);assert.match(system,/Daily is already the default/);assert.match(system,/SPY.*ETF tracking the S&P 500/);
+ });
+});
 test("off by default: no provider calls",async()=>{
  await simulate({},async calls=>{
   const result=await handler(req({message:"נתח מניה"}));

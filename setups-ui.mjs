@@ -3,6 +3,7 @@ import {requestSetups,setupLoadingMessage} from './setup-loading.mjs';
 import {setupQuality} from './setup-quality.mjs';
 import {setupBreakdown} from './research-visuals-ui.mjs';
 import {setupApprovalNotice} from './novice-clarity-copy.mjs';
+import {setupScanStatus} from './setup-scan-status.mjs';
 const $=id=>document.getElementById(id);
 const locale=()=>languageCode(document.documentElement.lang);
 const names={entry:'כניסה',stop:'סטופ',target:'יעד יציאה'};
@@ -135,7 +136,7 @@ function render(){
  }
  $('review').hidden=!data.reviewer;$('manualSetup').hidden=data.canAuthor!==true;$('count').textContent=data.published.length.toLocaleString(locale())+' סטאפים';
 }
-function renderStatus(){$('status').textContent='סריקה אחרונה: '+date(data.updatedAt||data.completedAt)+' · הבאה: '+date(data.nextUpdateAt)+(data.stale?' · העדכון מתעכב':'')+(data.partial?' · חלק מהנתונים אינם זמינים':'')+(data.queueUnavailable?' · '+setupLoadingMessage('queue',locale()):'')}
+function renderStatus(){$('status').translate=false;$('status').textContent=setupScanStatus(data,locale())+(data.queueUnavailable?' · '+setupLoadingMessage('queue',locale()):'')}
 const jsonRequest=body=>requestSetups(fetch,{body,language:locale()});
 const post=body=>jsonRequest(body);
 async function load(){
