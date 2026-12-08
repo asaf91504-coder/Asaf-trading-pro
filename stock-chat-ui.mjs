@@ -1,4 +1,5 @@
 import {subscriptionAccessError} from './subscription-access.mjs';
+import {resumeWorkspaceChart} from './workspace-chart-resume.mjs';
 import {createChatRequestTracker} from './chat-request-client.mjs';
 import {chatRequestCopy} from './chat-request-copy.mjs';
 import {questionAsset,sameChatAsset,stockDiscoveryIntent} from './chat-asset-intent.mjs';
@@ -531,7 +532,7 @@ const providerFeed=createMarketFeedClient({onChange:({intrinio,publicMarket})=>{
 const refreshProviderFeed=()=>providerFeed.refresh(JSON.stringify([authState.enabled,authState.authenticated,authState.memberId]));
 window.addEventListener('asaf:auth',refreshProviderFeed);
 refreshProviderFeed();
-async function loadMarketData({fromChat=false,signal,isCurrent=()=>true,scannerContext=null}={}){
+async function loadMarketData({fromChat=false,signal,isCurrent=()=>true,scannerContext=null,cachedOnly=false}={}){
  const revision=(loadMarketData.revision||0)+1;loadMarketData.revision=revision;
  const current=()=>isCurrent()&&loadMarketData.revision===revision;
  const requested=normSymbol(),crypto=cryptoResearchSymbol(requested),symbol=crypto||requested;
@@ -541,6 +542,7 @@ async function loadMarketData({fromChat=false,signal,isCurrent=()=>true,scannerC
  if(!crypto)await refreshProviderFeed();
  const {intrinio:intrinioConfig,publicMarket:feed}=crypto?{intrinio:{enabled:false},publicMarket:{enabled:false}}:await providerFeed.get();
  const memberMode=authState.enabled,intrinio=!crypto&&memberMode&&!feed.enabled&&intrinioConfig.enabled===true;
+ if(cachedOnly&&(crypto||intrinio||!memberMode||!authState.authenticated||!feed.enabled))throw Error('ניתן לשחזר רק תמונת גרף שמורה דרך חיבור החשבון.');
  if(intrinio&&interval!=='1day')throw Object.assign(Error('ניסיון Intrinio תומך כרגע בנרות יומיים בלבד. בחר 1day.'),{code:'chart_interval_unsupported'});
  if(crypto){
   if(!authState.authenticated)throw Error('יש להיכנס לחשבון בעל הפרויקט לפני טעינת נתוני ניסוי הקריפטו.');
@@ -564,7 +566,7 @@ async function loadMarketData({fromChat=false,signal,isCurrent=()=>true,scannerC
  marketStatus.textContent=crypto?'טוען נרות מ־CoinLore לניסוי מחקר פנימי של בעל הפרויקט…':'מתחבר לספק הנתונים (בקשה מפורשת בלבד)…';
  try{
   const response=await fetch(crypto?'/.netlify/functions/crypto-research':intrinio?'/.netlify/functions/intrinio-research':memberMode?'/.netlify/functions/public-market':'/.netlify/functions/market',{
-   method:'POST',signal,credentials:'same-origin',headers:{'Content-Type':'application/json',...(!crypto&&!memberMode?{'x-asaf-market-access':passcode}:{})},body:JSON.stringify({symbol,interval,language:globalThis.document?.documentElement?.lang||'he',...(scannerContext?{scannerContext,cachedOnly:true}:{})})
+   method:'POST',signal,credentials:'same-origin',headers:{'Content-Type':'application/json',...(!crypto&&!memberMode?{'x-asaf-market-access':passcode}:{})},body:JSON.stringify({symbol,interval,language:globalThis.document?.documentElement?.lang||'he',...(scannerContext?{scannerContext,cachedOnly:true}:{}),...(cachedOnly?{cachedOnly:true}:{})})
   });
   let result;try{result=await response.json()}catch{throw Error('פונקציית הנתונים החזירה תשובה לא תקינה.');}
   if(!response.ok){if(response.status===401&&!crypto)sessionStorage.removeItem(privateAccessKey);throw subscriptionAccessError(response,result)||Error(result.error||'קריאת נתונים נכשלה');}
@@ -694,3 +696,11 @@ function refreshRasterLanguage(){
 }
 window.addEventListener('asaf:language',refreshRasterLanguage);
 window.addEventListener('asaf:provider-image-ready',()=>queueMicrotask(refreshRasterLanguage));
+
+const resumeSymbol=new URL(location.href).searchParams.get('symbol');
+resumeWorkspaceChart({url:location.href,auth:authState,
+ listen:fn=>window.addEventListener('asaf:auth',fn),unlisten:fn=>window.removeEventListener('asaf:auth',fn),
+ replace:url=>history.replaceState(null,'',url),load:loadMarketData,
+ isCurrent:()=>normSymbol()===resumeSymbol&&$('marketInterval').value==='1day',
+ report:error=>{marketStatus.textContent=error.message}
+});

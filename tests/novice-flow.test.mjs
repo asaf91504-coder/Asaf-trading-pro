@@ -8,6 +8,7 @@ import {asafScannerPreset} from '../scanner-presets.mjs';
 import {setupScanStatus} from '../setup-scan-status.mjs';
 import {visibleSetups} from '../server/setup-review.mjs';
 import {workspaceReturnPath,workspaceInfoPage} from '../workspace-return.mjs';
+import {resumeWorkspaceChart} from '../workspace-chart-resume.mjs';
 
 test('all ten languages provide complete flow copy and preserve progress counts',()=>{
  assert.equal(Object.keys(flowCopies).length,10);
@@ -36,8 +37,24 @@ test('setup progress is projected as counts only and is distinguished from a com
 test('return context retains only an internal workspace tab and canonical symbol',()=>{
  const origin='https://asafpro.com';
  assert.equal(workspaceReturnPath('/?symbol=NASDAQ%3AAAPL&tab=charts&token=secret#private',origin),'/?tab=charts&symbol=NASDAQ%3AAAPL');
+ assert.equal(workspaceReturnPath('/?symbol=NASDAQ%3AAAPL&tab=charts&resumeChart=1',origin),'/?tab=charts&symbol=NASDAQ%3AAAPL&resumeChart=1');
  for(const value of ['https://evil.example/?tab=charts','//evil.example/','javascript:alert(1)','/help','/?tab=admin','/?symbol=Apple אפל · NASDAQ:AAPL'])assert.equal(workspaceReturnPath(value,origin),null,value);
  assert.equal(workspaceInfoPage('/help'),true);assert.equal(workspaceInfoPage('/data-privacy.html'),true);assert.equal(workspaceInfoPage('/subscription.html'),false);
+});
+test('explicit chart returns wait for auth and only request the cached snapshot once',async()=>{
+ const auth={checkAvailable:false,authenticated:false},calls=[],errors=[];let listener,replaced;
+ resumeWorkspaceChart({url:'https://asafpro.com/?tab=charts&symbol=NASDAQ%3AAAPL&resumeChart=1',auth,
+  listen:fn=>listener=fn,unlisten:()=>{},replace:url=>replaced=url.href,load:async options=>calls.push(options),report:error=>errors.push(error)});
+ assert.equal(calls.length,0);assert.doesNotMatch(replaced,/resumeChart/);
+ auth.checkAvailable=true;auth.authenticated=true;listener();listener();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(calls.length,1);assert.equal(calls[0].cachedOnly,true);assert.equal(calls[0].fromChat,true);assert.equal(errors.length,0);
+});
+test('ordinary visits, unauthenticated returns and changed selections never load a chart',()=>{
+ for(const [url,auth,isCurrent] of [
+  ['https://asafpro.com/?tab=charts&symbol=AAPL',{checkAvailable:true,authenticated:true},()=>true],
+  ['https://asafpro.com/?tab=charts&symbol=AAPL&resumeChart=1',{checkAvailable:true,authenticated:false},()=>true],
+  ['https://asafpro.com/?tab=charts&symbol=AAPL&resumeChart=1',{checkAvailable:true,authenticated:true},()=>false]
+ ]){let calls=0;resumeWorkspaceChart({url,auth,isCurrent,listen:()=>{},unlisten:()=>{},replace:()=>{},load:async()=>calls++,report:()=>{}});assert.equal(calls,0);}
 });
 test('help return uses native back for the matching workspace, while modified/new-tab navigation retains a safe href',()=>{
  const origin='https://asafpro.com',referrer=origin+'/?symbol=NASDAQ%3AAAPL&tab=charts';
