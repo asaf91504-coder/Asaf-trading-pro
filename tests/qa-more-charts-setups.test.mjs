@@ -1,3 +1,4 @@
+import {SETUP_WEEK_MS} from '../setup-lifetime.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {prepareChartData} from '../chart-data.mjs';
@@ -87,8 +88,8 @@ const mockDaily=Array.from({length:15},(_,i)=>({date:new Date(Date.UTC(2026,7,i+
 const scan=(candidates,extra={})=>({startedAt:time(-1000),completedAt:time(),nextUpdateAt:now+60_000,records:[{symbol:'AAPL',summary:{date:'2026-09-14'},bars:mockDaily,interval:'1day',barPolicy:'previous-daily-sessions',latestBarMayBePartial:false,receivedAt:time(),source:'synthetic',research:{candidates}}],...extra});
 const base=scan([item('reference')]), accepted=setupCandidates(base)[0];
 const context=(book={},extra={})=>({scan:base,key:'fixture',snapshot:'{}',raw:'',book,candidates:[accepted],...extra});
-same('approval age at exactly 24h expires',()=>visibleSetups(context({id:{status:'approved',at:time(-86390000),item:{...accepted,scanAt:time(-86400000)}}}),false,now).published,[]);
-same('approval remains visible just under 24h',()=>visibleSetups(context({id:{status:'approved',at:time(-86390000),item:{...accepted,scanAt:time(-86399999)}}}),false,now).published.length,1);
+same('approval age at exactly seven days expires',()=>visibleSetups(context({id:{status:'approved',at:time(-SETUP_WEEK_MS),item:{...accepted,scanAt:time(-SETUP_WEEK_MS-4000)}}}),false,now).published,[]);
+same('approval remains visible just under seven days even when the scan is older',()=>visibleSetups(context({id:{status:'approved',at:time(1-SETUP_WEEK_MS),item:{...accepted,scanAt:time(-SETUP_WEEK_MS-4000)}}}),false,now).published.length,1);
 same('reviewer sees existing rejected candidate separately from public listing',()=>{const r=visibleSetups(context({[accepted.id]:{status:'rejected',at:time(),item:accepted}}),true,now);return [r.queue[0].status,r.published.length]},['rejected',0]);
 same('published candidate exposes approval timestamp not reviewer account id',()=>{const r=visibleSetups(context({id:{status:'approved',at:time(),reviewer:'alice',item:accepted}}),false,now);return [r.published[0].approvedAt,r.published[0].reviewer]},[time(),undefined]);
 same('approver identity configuration rejects a missing account',()=>canReviewSetups(null,{ASAF_SETUPS_REVIEWER_MEMBER_ID:'12345678-1234-1234-1234-123456789abc'}),false);

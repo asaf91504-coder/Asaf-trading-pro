@@ -1,3 +1,4 @@
+import {SETUP_WEEK_MS} from '../setup-lifetime.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSetupsHandler} from '../netlify/functions/setups.mjs';
@@ -147,4 +148,19 @@ test('published setups never read the 10,000-stock candle queue and owner review
  assert.doesNotMatch(JSON.stringify(review),/"bars"|setup-row:|"rows"/);
  const unavailable=createSetupsHandler({env,now:()=>x.now,run:async a=>{if(a[0]==='MGET')throw Error('queue storage temporarily unavailable');return x.run(a)}});
  const fallback=await unavailable(request('setups',null,x.owner.cookie)),retained=await fallback.json();assert.equal(fallback.status,200);assert.equal(retained.published.length,1);assert.equal(retained.queueUnavailable,true);assert.equal(retained.queue.length,0);
+});
+
+test('approved scanner setups survive a missing scanner through day seven then become owner-only',async()=>{
+ const x=setup(),env={...x.env,ASAF_ADMIN_MEMBER_IDS:x.owner.record.id,ASAF_CHAT_OWNER_MEMBER_ID:x.owner.record.id};
+ const original=await get(x),id=original.queue[0].id;await x.handler(request('setups',{id,decision:'approved'},x.owner.cookie));
+ x.f.db.delete(x.key+':snapshot');
+ const make=ms=>createSetupsHandler({env,run:x.run,now:()=>x.now+ms});
+ const live=await(await make(SETUP_WEEK_MS-1)(request('setups',null,x.other.cookie))).json();
+ assert.equal(live.published[0].id,id);assert.equal(live.archive,undefined);
+ const owner=await(await make(SETUP_WEEK_MS)(request('setups',null,x.owner.cookie))).json();
+ assert.deepEqual(owner.published,[]);assert.equal(owner.archive[0].id,id);assert.equal(owner.archive[0].outcome.reason,'unverified');
+ const response=await make(SETUP_WEEK_MS)(request('setups',null,x.other.cookie));
+ assert.equal((await response.json()).archive,undefined);
+ const attempt=await make(SETUP_WEEK_MS)(request('setups',{action:'set-archive-outcome',id,status:'success'},x.other.cookie));
+ assert.equal(attempt.status,403);
 });

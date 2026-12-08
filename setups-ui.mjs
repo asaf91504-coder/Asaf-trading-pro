@@ -1,3 +1,5 @@
+import {archiveCopy} from './setup-archive-copy.mjs';
+import {withinSetupWeek} from './setup-lifetime.mjs';
 import {setupDraftPrefill} from './setup-draft-link.mjs';
 import {languageCode} from './interface-language.mjs';
 import {requestSetups,setupLoadingMessage} from './setup-loading.mjs';
@@ -8,7 +10,7 @@ import {setupScanStatus} from './setup-scan-status.mjs';
 const $=id=>document.getElementById(id);
 const locale=()=>languageCode(document.documentElement.lang);
 const names={entry:'כניסה',stop:'סטופ',target:'יעד יציאה'};
-let data=null,busy=false,editing=null,usedDraftLink=false;
+let data=null,busy=false,editing=null,usedDraftLink=false,archiveLimit=24,archiveFilter="all";
 const el=(tag,text='',className)=>{const node=document.createElement(tag);node.textContent=text;if(className)node.className=className;return node};
 function date(value){if(value==null||value==='')return '—';const stamp=new Date(value);return Number.isFinite(stamp.getTime())?stamp.toLocaleString(locale()):'—'}
 function candleDate(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(value||''))return '—';const stamp=new Date(value+'T00:00:00Z');return Number.isFinite(stamp.getTime())?stamp.toLocaleDateString(locale(),{timeZone:'UTC'}):'—'}
@@ -135,7 +137,48 @@ function render(){
   for(const item of items)host.append(card(item,review&&(!item.manual||data.canAuthor===true)));
   if(!items.length){host.append(el('p',id==='queue'?'אין מועמדים במצב שנבחר.':'עדיין אין סטאפים מאושרים להצגה.','empty'));if(id==='published'){const approval=el('p',setupApprovalNotice(data,locale()),'setup-approval-notice');approval.translate=false;const note=el('p','אפשר להמשיך לסורק ולבדוק מועמדות למחקר. הופעה בסורק אינה אישור לפרסום.','meta'),link=el('a','פתח את סורק המניות','empty-action');link.href='/?tab=scanner';host.append(approval,note,link);}}
  }
+ renderArchive();
  $('review').hidden=!data.reviewer;$('manualSetup').hidden=data.canAuthor!==true;$('count').textContent=data.published.length.toLocaleString(locale())+' סטאפים';
+}
+const archiveStatuses=['open','success','failed'];
+function renderArchive(){
+ const host=$('setupArchive'),cards=$('setupArchiveCards');
+ host.hidden=data?.canAuthor!==true;
+ cards.replaceChildren();
+ if(host.hidden)return;
+ host.translate=false;
+ const copy=key=>archiveCopy(key,locale());
+ $('setupArchiveTitle').textContent=copy('title');$('setupArchiveIntro').textContent=copy('intro');
+ const filter=$('setupArchiveFilter');filter.setAttribute('aria-label',copy('filter'));
+ const label=$('setupArchiveFilterLabel').querySelector?.('span');if(label)label.textContent=copy('filter');
+ filter.replaceChildren();for(const value of ['all',...archiveStatuses]){
+  const option=el('option',copy(value));option.value=value;filter.append(option);
+ }
+ filter.value=archiveFilter;
+ filter.onchange=()=>{archiveFilter=filter.value;archiveLimit=24;renderArchive()};
+ const items=(data.archive||[]).filter(item=>archiveFilter==='all'||item.outcome?.status===archiveFilter);
+ for(const item of items.slice(0,archiveLimit)){
+  const node=card(item,false),outcome=item.outcome||{status:'open',reason:'unverified'};
+  const status=archiveStatuses.includes(outcome.status)?outcome.status:'open';
+  node.append(el('strong',copy(status),'setup-outcome '+status),el('p',copy(outcome.reason)+(outcome.asOf?' · '+candleDate(outcome.asOf):''),'meta'));
+  const controls=el('form','','actions setup-outcome-form');
+  const select=el('select');select.setAttribute('aria-label',copy('record')+' · '+item.symbol);select.disabled=busy;
+  for(const value of ['automatic',...archiveStatuses]){const option=el('option',copy(value));option.value=value;select.append(option);}
+  select.value=outcome.reason==='owner'?status:'automatic';controls.append(select);
+  const submit=el('button',copy('record'));submit.type='submit';submit.disabled=busy;controls.append(submit);
+  controls.onsubmit=event=>{
+   event.preventDefault();if(busy||data?.canAuthor!==true)return;
+   const status=select.value;
+   void perform(async()=>{try{
+    await post({action:'set-archive-outcome',id:item.id,status});await load();
+    $('setupArchiveFeedback').textContent=archiveCopy('saved',locale());
+   }catch(error){$('setupArchiveFeedback').textContent=archiveCopy('failedSave',locale());if([401,403].includes(error.status))throw error;}});
+  };
+  node.append(controls);cards.append(node);
+ }
+ if(!items.length)cards.append(el('p',copy('empty'),'empty'));
+ const more=$('setupArchiveMore');more.hidden=items.length<=archiveLimit;more.textContent=copy('more');
+ more.onclick=()=>{archiveLimit+=24;renderArchive()};
 }
 function renderStatus(){$('status').translate=false;$('status').textContent=setupScanStatus(data,locale())+(data.queueUnavailable?' · '+setupLoadingMessage('queue',locale()):'')}
 const jsonRequest=body=>requestSetups(fetch,{body,language:locale()});
@@ -160,10 +203,10 @@ async function perform(work,{reload=false}={}){
  catch(e){
   if(!data||[401,403].includes(e.status)){
    data=null;editing=null;$('status').textContent=e.message;$('status').classList.add('error');
-   $('published').replaceChildren();$('queue').replaceChildren();$('review').hidden=true;$('manualSetup').hidden=true;$('count').textContent='';
+   $('published').replaceChildren();$('queue').replaceChildren();$('review').hidden=true;$('manualSetup').hidden=true;$('count').textContent='';$('setupArchive').hidden=true;$('setupArchiveCards').replaceChildren();
   }else if(reload){
-   const stamp=item=>Date.parse(item.manual?item.approvedAt:item.scanAt),now=Date.now();
-   data={...data,stale:true,partial:true,queue:[],manualQueue:[],published:data.published.filter(item=>Number.isFinite(stamp(item))&&now-stamp(item)>=0&&now-stamp(item)<86400000)};editing=null;render();
+   const now=Date.now();
+   data={...data,stale:true,partial:true,queue:[],manualQueue:[],archive:[],published:data.published.filter(item=>withinSetupWeek(item.approvedAt,now))};editing=null;render();
    $('status').textContent=e.message+' '+setupLoadingMessage('previous',locale());$('status').classList.add('error');
   }else reportError(e.message);
  }finally{busy=false;$('refresh').disabled=false;$('filter').disabled=false;for(const c of $('manualForm').elements)c.disabled=false;if(data){render();applyDraftLink()}}

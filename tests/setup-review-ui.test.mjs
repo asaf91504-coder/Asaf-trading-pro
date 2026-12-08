@@ -1,3 +1,5 @@
+import {archiveCopy} from '../setup-archive-copy.mjs';
+import {withinSetupWeek,SETUP_WEEK_MS} from '../setup-lifetime.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -36,7 +38,7 @@ function harness(lang='he',href='https://asafpro.com/setups'){
   if(opts?.body)post.push(JSON.parse(opts.body));const body=queue.shift();assert.ok(body,'Unexpected network request');if(body instanceof Error)throw body;
   return {ok:true,json:async()=>body};
  };
- const context=vm.createContext({document,window:{location:{href},addEventListener:(e,fn)=>events[e]=fn},fetch,AbortSignal,setupDraftPrefill,languageCode,requestSetups,setupLoadingMessage,setupQuality,setupApprovalNotice,setupScanStatus,setupVisualModel,scannerVisualModel,visualCopy,Date,Number,Promise});
+ const context=vm.createContext({document,window:{location:{href},addEventListener:(e,fn)=>events[e]=fn},fetch,AbortSignal,setupDraftPrefill,archiveCopy,withinSetupWeek,languageCode,requestSetups,setupLoadingMessage,setupQuality,setupApprovalNotice,setupScanStatus,setupVisualModel,scannerVisualModel,visualCopy,Date,Number,Promise});
  const visuals=read('research-visuals-ui.mjs').replace(/^import .*\n/gm,'').replace(/^export /gm,'');
  context.setupBreakdown=vm.runInContext('(function(){'+visuals+';return setupBreakdown})()',context);
  vm.runInContext(source,context);
@@ -145,7 +147,7 @@ test('manual authoring is owner-only and submits just a new private draft even w
 
 
 test('failed refresh keeps unexpired published cards, removes expired cards and re-enables controls',async()=>{
- const h=harness(),valid={...candidate,scanAt:new Date().toISOString()},expired={...candidate,symbol:'OLD',scanAt:new Date(Date.now()-86400001).toISOString()};
+ const h=harness(),valid={...candidate,approvedAt:new Date().toISOString()},expired={...candidate,symbol:'OLD',approvedAt:new Date(Date.now()-SETUP_WEEK_MS-1).toISOString()};
  h.queue.push({reviewer:false,published:[valid,expired]});await h.events.pageshow();
  h.queue.push(new TypeError('Connection lost'));await h.get('refresh').onclick();
  assert.equal(h.get('refresh').disabled,false);assert.equal(h.get('filter').disabled,false);assert.match(h.get('status').textContent,/תוצאות קודמות/);
@@ -169,4 +171,17 @@ test('only verified owners can prefill a stock draft and opening the link never 
  owner.get('manualForm').elements.namedItem('symbol').value='NVDA';
  owner.queue.push(data);await owner.events.pageshow();
  assert.equal(owner.get('manualForm').elements.namedItem('symbol').value,'NVDA');
+});
+
+test('archive is hidden for other accounts and shows only the selected outcome to the owner',async()=>{
+ const h=harness(),items=[{...candidate,approvedAt:'2026-11-01',outcome:{status:'success',reason:'target'}},{...candidate,symbol:'MSFT',outcome:{status:'open',reason:'unverified'}}];
+ h.queue.push({reviewer:true,canAuthor:false,published:[],archive:items});await h.events.pageshow();
+ assert.equal(h.get('setupArchive').hidden,true);assert.deepEqual(h.get('setupArchiveCards').children,[]);
+ h.queue.push({reviewer:true,canAuthor:true,published:[],archive:items});await h.events.pageshow();
+ assert.equal(h.get('setupArchive').hidden,false);
+ let cards=h.all(h.get('setupArchiveCards'));assert.ok(cards.some(n=>n.textContent==='הצליח'));assert.ok(cards.some(n=>n.textContent==='אין נתונים מאומתים מספיק לקביעה.'));
+ const filter=h.get('setupArchiveFilter');filter.value='open';filter.onchange();
+ cards=h.all(h.get('setupArchiveCards'));assert.ok(cards.some(n=>n.textContent==='MSFT'));assert.ok(!cards.some(n=>n.textContent==='AAPL'));
+ h.queue.push(new TypeError('offline'));await h.get('refresh').onclick();
+ assert.ok(!h.all(h.get('setupArchiveCards')).some(n=>n.textContent==='MSFT'));
 });

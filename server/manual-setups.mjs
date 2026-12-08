@@ -1,3 +1,4 @@
+import {isArchivedSetup,withinSetupWeek} from '../setup-lifetime.mjs';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {MarketError} from './market-feed.mjs';
 import {storageKey} from './storage.mjs';
@@ -5,7 +6,7 @@ import {isChatOwner} from './owner-chat.mjs';
 import {canReviewSetups,draftText,setupMutationActor} from './setup-review.mjs';
 import {exactTwoAtrStop} from './setup-atr.mjs';
 
-const DAY=86400000, LIMIT=60;
+const LIMIT=60;
 const SYMBOL=/^(?:[A-Z0-9]{2,12}:)?[A-Z0-9][A-Z0-9.-]{0,19}$/;
 const fields=['entry','target','title','analysis'];
 const invalid=()=>new MarketError('שדות הסטאפ הידני אינם תקינים.',400);
@@ -18,7 +19,7 @@ if (redis.call('GET',KEYS[1]) or '')~=ARGV[1] then return 0 end
 redis.call('SET',KEYS[1],ARGV[2])
 return 1`;
 
-const isRecent=(at,now)=>{const age=now-Date.parse(at);return age>=0&&age<DAY};
+const isRecent=withinSetupWeek;
 const isPublished=(record,now)=>record.status==='approved'&&isRecent(record.at,now);
 export async function manualSetupBook({env,run}){
  const key=storageKey('setups:owner-authored:v1',env);
@@ -33,7 +34,7 @@ function publicRecord(record){
 }
 export function manualSetupView(book,owner,now){
  return {published:Object.values(book.records).filter(r=>isPublished(r,now)).map(publicRecord),
-  ...(owner?{manualQueue:Object.values(book.records).filter(r=>r.status==='pending'||isRecent(r.at,now)).sort((a,b)=>b.at.localeCompare(a.at)).map(r=>
+  ...(owner?{manualArchive:Object.values(book.records).filter(r=>r.status==='approved'&&isArchivedSetup(r.at,now)).map(publicRecord),manualQueue:Object.values(book.records).filter(r=>r.status==='pending'||isRecent(r.at,now)).sort((a,b)=>b.at.localeCompare(a.at)).map(r=>
    ({...r.item,manual:true,pattern:'רעיון ידני של אסף',status:r.status,...(r.status==='approved'?{approvedAt:r.at}:{}),draft:{revision:r.revision,
     title:r.item.title,analysis:r.item.analysis,entry:r.item.scenario.entry,stop:r.item.scenario.stop,target:r.item.scenario.target}}))}:{})};
 }
@@ -77,9 +78,9 @@ export async function writeManualSetup(body,{user,env,run,now}){
    record={...existing,revision,status:body.decision,at};
   }
  }
- const retained=Object.fromEntries(Object.entries(records).filter(([,r])=>r.status==='pending'||isRecent(r.at,now)));
+ const retained=Object.fromEntries(Object.entries(records).filter(([,r])=>r.status==='approved'||r.status==='pending'||isRecent(r.at,now)));
  // Pending drafts are persistent; confirmed rejection frees their slot immediately.
- const active=Object.values(retained).filter(r=>r.status!=='rejected').length;
+ const active=Object.values(retained).filter(r=>r.status==='pending'||isPublished(r,now)).length;
  if(creating&&active>=LIMIT)throw new MarketError('תור הרעיונות הידניים מלא. אפשר להסיר טיוטה ישנה ולנסות שוב.',429);
  const updated={...retained,[id]:record};
  const rejected=Object.entries(updated).filter(([,r])=>r.status==='rejected').sort(([,a],[,b])=>b.at.localeCompare(a.at));
