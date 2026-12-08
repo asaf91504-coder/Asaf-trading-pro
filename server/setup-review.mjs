@@ -1,3 +1,4 @@
+import {isArchivedSetup,withinSetupWeek} from '../setup-lifetime.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {sharedScannerKey,readSharedScan} from './shared-scanner.mjs';
 import {MarketError,marketAccessAllowed} from './market-feed.mjs';
@@ -51,7 +52,7 @@ if redis.call('GET',KEYS[3])~=ARGV[4] or redis.call('GET',KEYS[4])~=ARGV[5] then
 local session=cjson.decode(ARGV[4]);local clock=redis.call('TIME');if session.expires<=tonumber(clock[1])*1000+tonumber(clock[2])/1000 then return -1 end
 if (redis.call('GET',KEYS[1]) or '')~=ARGV[1] then return 0 end
 if (redis.call('GET',KEYS[2]) or '')~=ARGV[2] then return 0 end
-redis.call('SET',KEYS[2],ARGV[3],'EX',172800)
+redis.call('SET',KEYS[2],ARGV[3])
 return 1`;
 export async function setupReviewContext({env,run,now,memberId,includeCandidates=true,timeoutMs=10000}){
  const startedAt=Date.now(),deadline=startedAt+Math.min(10000,Math.max(1,timeoutMs));
@@ -64,8 +65,7 @@ export async function setupReviewContext({env,run,now,memberId,includeCandidates
  let scan=await read(()=>readSharedScan({env,run,now,memberId,symbols:[]}));
  const key=sharedScannerKey(env),snapshot=await read(()=>run(['GET',key+':snapshot'],{env}));
  if(!snapshot||(JSON.parse(snapshot).updatedAt||JSON.parse(snapshot).completedAt)!==(scan.updatedAt||scan.completedAt))throw new MarketError('הסריקה עודכנה. רענן את העמוד.',409);
- const raw=await read(()=>run(['GET',key+':reviews'],{env}))||'';
- const book=raw?JSON.parse(raw):{};
+ const {raw,book}=await read(()=>readSetupReviewBook({key,env,run,persist:includeCandidates}));
  if(includeCandidates){
   const records=[],stamp=scan.updatedAt||scan.completedAt;
   let offset=0,hasMore=true,queueUnavailable=false;
@@ -84,7 +84,16 @@ export async function setupReviewContext({env,run,now,memberId,includeCandidates
  if(!marketAccessAllowed(memberId,env,now+Math.max(0,Date.now()-startedAt)))throw new MarketError('הסריקה המשותפת אינה זמינה לחשבון זה.',403);
  return {scan,key,snapshot,raw,book,candidates:includeCandidates?setupCandidates(scan):[]};
 }
-function freshApproval(v,now){return v.status==='approved'&&now-Date.parse(v.item.scanAt)<86400000}
+export async function readSetupReviewBook({key,env,run,persist=false}){
+ const raw=await run(['GET',key+':reviews'],{env})||'',book=raw?JSON.parse(raw):{};
+ // Remove the TTL of legacy books without changing their values. New writes are durable.
+ if(persist&&Object.values(book).some(row=>row.status==='approved'))try{await run(['PERSIST',key+':reviews'],{env})}catch{}
+ return {raw,book};
+}
+const freshApproval=(v,now)=>v.status==='approved'&&withinSetupWeek(v.at,now);
+export function archivedScannerSetups(book,now){
+ return Object.values(book).filter(row=>row.status==='approved'&&isArchivedSetup(row.at,now)).map(row=>publishedItem(row.item,row.at));
+}
 export function visibleSetups(context,reviewer,now){
  const {scan,book,candidates}=context;
  const published=Object.values(book).filter(v=>freshApproval(v,now)).map(v=>publishedItem(v.item,v.at));
@@ -101,10 +110,10 @@ function checkRevision(expected,stored){
 }
 async function writeReview(context,id,record,{user,env,run,now}){
  const actor=setupMutationActor(user,env);
- // Keep reviews for this scan and still-published items only. A new scan never inherits a draft.
+ // Keep all approvals for the owner's private history; only current candidates retain drafts.
  const ids=new Set(context.candidates.map(c=>c.id));
- const book=Object.fromEntries(Object.entries(context.book).filter(([key,v])=>ids.has(key)||freshApproval(v,now)));
- if(!Object.hasOwn(book,id)&&Object.keys(book).length>=1000)throw new MarketError('תור האישור מלא. נסה לאחר פקיעת הסטאפים הישנים.',429);
+ const book=Object.fromEntries(Object.entries(context.book).filter(([key,v])=>ids.has(key)||v.status==='approved'));
+ if(!Object.hasOwn(book,id)&&Object.values(book).filter(v=>v.status!=='approved'||freshApproval(v,now)).length>=1000)throw new MarketError('תור האישור מלא. נסה לאחר פקיעת הסטאפים הישנים.',429);
  book[id]=record;
  const committed=await run(['EVAL',REVIEW_COMMIT,'4',context.key+':snapshot',context.key+':reviews',...actor.keys,context.snapshot,context.raw,JSON.stringify(book),...actor.args],{env});
  if(committed===-1)throw new MarketError('יש להתחבר מחדש לפני שינוי הסטאפ.',401);

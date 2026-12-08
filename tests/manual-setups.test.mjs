@@ -1,3 +1,5 @@
+import {SETUP_WEEK_MS} from '../setup-lifetime.mjs';
+import {ARCHIVE_STATUS_COMMIT} from '../server/setup-outcomes.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSetupsHandler} from '../netlify/functions/setups.mjs';
@@ -10,8 +12,15 @@ function setup(){
  viewer=seed(f,'viewer@example.test','32345678-1234-1234-1234-123456789abe','f'.repeat(64));
  const when=Date.now(),env={...authEnv,ASAF_CHAT_OWNER_MEMBER_ID:owner.record.id,ASAF_SETUPS_REVIEWER_MEMBER_ID:owner.record.id,
   ASAF_ADMIN_MEMBER_IDS:[owner.record.id,admin.record.id].join(',')};
- let failWrite=false;
+ let failWrite=false;const outcomes=new Map();
  const run=async a=>{
+  if(a[0]==='HMGET')return a.slice(2).map(id=>outcomes.get(a[1]+id)||null);
+  if(a[1]===ARCHIVE_STATUS_COMMIT){
+   const [key,sessionKey,memberKey,id,status,sessionRaw,memberRaw]=a.slice(3);
+   if(f.db.get(sessionKey)!==sessionRaw||f.db.get(memberKey)!==memberRaw)return 0;
+   if(status==='automatic')outcomes.delete(key+id);else outcomes.set(key+id,status);
+   return 1;
+  }
   if(a[1]!==MANUAL_COMMIT)return f.run(a);
   const [key,sessionKey,memberKey,old,next,sessionRaw,memberRaw]=a.slice(3);
   if(f.db.get(sessionKey)!==sessionRaw||f.db.get(memberKey)!==memberRaw||JSON.parse(sessionRaw).expires<=Date.now())return -1;
@@ -53,7 +62,8 @@ test('manual flow works without a scanner, keeps a private draft, versions edits
  assert.equal(published.source,undefined);assert.equal(published.atr14,undefined);assert.equal(published.draft,undefined);
  assert.equal(published.manual,true);assert.equal(published.title,'A changed title');assert.equal(published.scenario.stop,94.75);
  assert.equal((await t.make({ASAF_TWELVE_PRIVATE_TRIAL:'true'})(req(t.viewer))).status,403);
- assert.equal((await t.make({},t.when+86400001)(req(t.viewer))).status,403);
+ assert.equal((await t.make({},t.when+SETUP_WEEK_MS-1)(req(t.viewer))).status,200);
+ assert.equal((await t.make({},t.when+SETUP_WEEK_MS)(req(t.viewer))).status,403);
 });
 
 test('manual drafts reject tampered fields and invalid ATR, require authored analysis, and derive a short stop',async()=>{
@@ -71,4 +81,21 @@ test('a stale write fails rather than clobbering manual drafts',async()=>{
  const t=setup();t.failWrite();
  assert.equal((await t.handler(req(t.owner,create()))).status,409);
  assert.deepEqual((await(await t.handler(req(t.owner))).json()).manualQueue,[]);
+});
+
+test('manual approval moves to owner-only history at seven days and retains a private outcome',async()=>{
+ const t=setup(),draft=await(await t.handler(req(t.owner,create()))).json(),id=draft.id;
+ await t.handler(req(t.owner,decision(id,draft.revision)));
+ const mark={action:'set-archive-outcome',id,status:'success'};
+ assert.equal((await t.handler(req(t.owner,mark))).status,404);
+ const h=t.make({},t.when+SETUP_WEEK_MS);
+ assert.equal((await h(req(t.admin,mark))).status,403);
+ assert.equal((await h(req(t.viewer,mark))).status,403);
+ assert.equal((await h(req(t.owner,mark))).status,200);
+ const state=await(await h(req(t.owner))).json();assert.deepEqual(state.published,[]);
+ assert.equal(state.archive[0].id,id);assert.deepEqual(state.archive[0].outcome,{status:'success',reason:'owner'});
+ await h(req(t.owner,create({...example,symbol:'NASDAQ:NEW'})));
+ assert.equal((await(await h(req(t.owner))).json()).archive[0].id,id);
+ assert.equal((await h(req(t.owner,{...mark,status:'automatic'}))).status,200);
+ assert.equal((await(await h(req(t.owner))).json()).archive[0].outcome.status,'open');
 });
