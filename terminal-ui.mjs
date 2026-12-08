@@ -73,8 +73,9 @@ const railNote=document.createElement('p');railNote.className='terminal-rail-not
 const quotes=new Map();
 function renderWatch(){
  watchList.replaceChildren();let watch=[];try{watch=watchRecords(JSON.parse(localStorage.getItem('asaf_watch_v2')||'null'))}catch{}
- // The full watchlist module owns the canonical key; fall back to its visible rows.
- if(!watch.length)watch=[...$('watchRows').querySelectorAll('article > strong')].map(el=>({symbol:el.textContent}));
+ // The full watchlist module owns defaults and legacy records. Read its stable
+ // identity instead of the company-name heading, which may also be translated.
+ if(!watch.length)watch=watchRecords([...$('watchRows').querySelectorAll('article[data-watch-symbol]')].map(el=>({symbol:el.dataset.watchSymbol})));
  for(const item of watch){const row=document.createElement('button');row.type='button';row.className='terminal-watch-row';row.setAttribute('aria-label','פתח גרף '+item.symbol);const symbol=document.createElement('strong');symbol.textContent=item.symbol;symbol.dir='ltr';const price=document.createElement('span'),quote=quotes.get(item.symbol)||[...quotes].find(([key])=>key.split(':').at(-1)===item.symbol.split(':').at(-1))?.[1];price.textContent=quote?(quote.chartOnly?'גרף סוף יום · '+quote.date:'סגירת נר: '+quote.close.toLocaleString('en-US',{maximumFractionDigits:4})):'טען גרף לצפייה';price.title=quote?'נר '+quote.date+' · '+quote.source:'טרם נטענו נתוני המניה. לחיצה טוענת גרף עם מקור ותאריך.';row.append(symbol,price);row.classList.toggle('selected',normalizeSymbol($('symbol').value)===item.symbol);row.onclick=()=>openAssetOnDaily(item.symbol);watchList.append(row)}
  if(!watchList.children.length){const p=document.createElement('p');p.textContent='הוסף מניות לרשימת המעקב שלך.';watchList.append(p)}
 }
