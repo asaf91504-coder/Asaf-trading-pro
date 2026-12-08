@@ -241,3 +241,9 @@
 .scanner-shortlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;margin:16px 0}.scanner-candidate{min-width:0;padding:18px;border:1px solid #385166;background:#132333;border-radius:12px}.scanner-candidate h4{margin:0;font-size:18px}.scanner-candidate p{overflow-wrap:anywhere}.scanner-candidate button{min-height:44px}
 
 .scanner-shortlist>h3,.scanner-shortlist>p{grid-column:1/-1}
+
+/* Owner-only shortcut is separate from selecting the chart result. */
+.asset-search-owner-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:stretch}
+.asset-search-setup{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:6px 10px;border:1px solid #796aaf;border-radius:10px;background:#2b2445;color:#f6efff;text-align:center;text-decoration:none;font-size:.85rem}
+.asset-search-setup:hover,.asset-search-setup:focus-visible{background:#493a70}
+@media(max-width:520px){.asset-search-owner-row{grid-template-columns:minmax(0,1fr);gap:3px}.asset-search-owner-row .asset-search-setup{justify-self:end}}
