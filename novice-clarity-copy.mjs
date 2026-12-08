@@ -19,7 +19,7 @@ const rows={
  'שיחה אישית בחשבון',
  'השיחה אינה מתפרסמת בקהילה. הודעות שהושלמו נשמרות בחשבונך; השאלה וההקשר הנדרש מועברים לספק ה־AI לצורך מענה. אין כאן הבטחת סודיות מול מפעיל האתר או ספקי השירות.',
  'פרטיות השיחה',
- 'איך קוראים סטאפ?',
+ 'מה זה סטאפ?',
  'סטאפ הוא רעיון למחקר, לא הוראה לקנות. כניסה היא מחיר מתוכנן לפתיחת העסקה; סטופ הוא מחיר מתוכנן ליציאה אם התרחיש נכשל; יעד הוא מחיר יציאה מתוכנן ברווח. בדקו את כיוון העסקה, תאריך הנתונים ויחס הרווח לסיכון. ביצוע במחירים האלה אינו מובטח.',
  '{count} רעיונות ממתינים לבדיקה ולאישור שלך. הם עדיין אינם גלויים לקהל.',
  'פרסום סטאפ דורש אישור של אסף ותוקף נתונים מתאים. כרגע אין סטאפים מאושרים ובתוקף להצגה. אפשר לקרוא את ההסבר כאן או להמשיך לסורק.'
@@ -43,7 +43,7 @@ const rows={
  'Personal account conversation',
  'This conversation is not published in the community. Completed messages are saved to your account; the question and necessary context are sent to the AI provider to answer. This does not promise secrecy from the site operator or service providers.',
  'Conversation privacy',
- 'How do I read a setup?',
+ 'What is a setup?',
  'A setup is a research idea, not an instruction to buy. Entry is a planned opening price; stop is a planned exit if the scenario fails; target is a planned profitable exit price. Check direction, data date and reward/risk ratio. Execution at these prices is not guaranteed.',
  '{count} ideas await your review and approval. They are not yet visible to the public.',
  'Publishing a setup requires Asaf’s approval and valid data. No approved, current setups are available to display. Read the guide here or continue to the scanner.'
@@ -67,7 +67,7 @@ const rows={
  'Conversación personal de la cuenta',
  'La conversación no se publica en la comunidad. Los mensajes completados se guardan en tu cuenta; la pregunta y el contexto necesario se envían al proveedor de IA. Esto no promete secreto frente al operador o los proveedores de servicios.',
  'Privacidad de la conversación',
- '¿Cómo leo un setup?',
+ '¿Qué es un setup?',
  'Un setup es una idea de investigación, no una orden de compra. Entrada es el precio previsto para abrir; stop es la salida prevista si falla el escenario; objetivo es la salida prevista con ganancia. Revisa dirección, fecha y relación beneficio/riesgo. La ejecución a esos precios no está garantizada.',
  '{count} ideas esperan tu revisión y aprobación. Aún no son públicas.',
  'Publicar requiere la aprobación de Asaf y datos vigentes. No hay setups aprobados y vigentes para mostrar. Lee la guía o continúa al escáner.'
@@ -91,7 +91,7 @@ const rows={
  'محادثة شخصية في الحساب',
  'لا تُنشر المحادثة في المجتمع. تُحفظ الرسائل المكتملة في حسابك، ويُرسل السؤال والسياق اللازم إلى مزود الذكاء الاصطناعي للإجابة. لا يعد ذلك بسرية تجاه مشغل الموقع أو مزودي الخدمات.',
  'خصوصية المحادثة',
- 'كيف أقرأ فكرة تداول؟',
+ 'ما هي فكرة التداول؟',
  'الفكرة بحث وليست أمراً بالشراء. الدخول سعر افتتاح مخطط؛ والوقف خروج مخطط عند فشل السيناريو؛ والهدف سعر خروج مخطط بربح. افحص الاتجاه وتاريخ البيانات ونسبة العائد للمخاطرة. التنفيذ بهذه الأسعار غير مضمون.',
  '{count} أفكار تنتظر مراجعتك وموافقتك. لم تصبح متاحة للجمهور بعد.',
  'يتطلب النشر موافقة أساف وبيانات صالحة. لا توجد أفكار معتمدة وسارية للعرض حالياً. اقرأ الدليل أو انتقل إلى الفاحص.'
@@ -115,7 +115,7 @@ const rows={
  'Conversation personnelle du compte',
  'La conversation n’est pas publiée dans la communauté. Les messages terminés sont enregistrés dans votre compte ; la question et le contexte nécessaire sont transmis au fournisseur d’IA. Cela ne promet pas le secret vis-à-vis de l’opérateur ou des prestataires.',
  'Confidentialité de la conversation',
- 'Comment lire un setup ?',
+ 'Qu’est-ce qu’un setup ?',
  'Un setup est une idée de recherche, pas un ordre d’achat. L’entrée est un cours d’ouverture prévu ; le stop, une sortie prévue en cas d’échec ; l’objectif, une sortie prévue avec gain. Vérifiez sens, date et ratio gain/risque. L’exécution à ces cours n’est pas garantie.',
  '{count} idées attendent votre examen et votre approbation. Elles ne sont pas encore publiques.',
  'La publication exige l’accord d’Asaf et des données valides. Aucun setup approuvé et valide n’est affichable. Lisez le guide ou passez au scanner.'
@@ -139,7 +139,7 @@ const rows={
  'Persönliches Kontogespräch',
  'Das Gespräch wird nicht in der Community veröffentlicht. Abgeschlossene Nachrichten werden im Konto gespeichert; Frage und nötiger Kontext gehen an den KI-Anbieter. Dies verspricht keine Geheimhaltung gegenüber Betreiber oder Dienstleistern.',
  'Gesprächsdatenschutz',
- 'Wie lese ich ein Setup?',
+ 'Was ist ein Setup?',
  'Ein Setup ist eine Rechercheidee, keine Kaufanweisung. Einstieg ist der geplante Eröffnungskurs, Stopp ein geplanter Ausstieg bei Scheitern, Ziel ein geplanter Gewinn-Ausstiegskurs. Prüfen Sie Richtung, Datum und Gewinn/Risiko. Ausführung zu diesen Kursen ist nicht garantiert.',
  '{count} Ideen warten auf Ihre Prüfung und Freigabe. Sie sind noch nicht öffentlich.',
  'Veröffentlichung benötigt Asafs Freigabe und gültige Daten. Derzeit sind keine freigegebenen, gültigen Setups verfügbar. Lesen Sie die Hilfe oder öffnen Sie den Scanner.'
@@ -163,7 +163,7 @@ const rows={
  'Conversa pessoal da conta',
  'A conversa não é publicada na comunidade. Mensagens concluídas são guardadas na conta; a pergunta e o contexto necessário são enviados ao fornecedor de IA. Isto não promete segredo perante o operador ou os prestadores.',
  'Privacidade da conversa',
- 'Como ler um setup?',
+ 'O que é um setup?',
  'Um setup é uma ideia de investigação, não uma ordem de compra. Entrada é o preço planeado para abrir; stop é a saída planeada se o cenário falhar; alvo é a saída planeada com lucro. Verifique direção, data e relação retorno/risco. A execução a esses preços não é garantida.',
  '{count} ideias aguardam a sua análise e aprovação. Ainda não são públicas.',
  'Publicar exige aprovação de Asaf e dados válidos. Não há setups aprovados e válidos para mostrar. Leia o guia ou continue para o scanner.'
@@ -187,7 +187,7 @@ const rows={
  'Личный диалог в аккаунте',
  'Диалог не публикуется в сообществе. Завершённые сообщения сохраняются в аккаунте; вопрос и нужный контекст передаются поставщику ИИ. Это не обещает тайну от оператора сайта или поставщиков услуг.',
  'Конфиденциальность диалога',
- 'Как читать сетап?',
+ 'Что такое сетап?',
  'Сетап — исследовательская идея, не приказ покупать. Вход — плановая цена открытия; стоп — плановый выход при неудаче; цель — плановая прибыльная цена выхода. Проверьте направление, дату и прибыль/риск. Исполнение по этим ценам не гарантировано.',
  '{count} идей ожидают вашей проверки и одобрения. Они пока не видны публике.',
  'Для публикации нужны одобрение Асафа и действительные данные. Одобренных актуальных сетапов сейчас нет. Прочитайте справку или откройте сканер.'
@@ -211,7 +211,7 @@ const rows={
  '账户个人对话',
  '对话不会发布到社区。已完成的消息会保存到账户，问题及必要上下文会发送给AI提供方以作答。这不保证对网站运营者或服务商保密。',
  '对话隐私',
- '如何阅读交易研究方案？',
+ '什么是交易研究方案？',
  '方案是研究想法，不是买入指令。入场是计划开仓价；止损是情景失败时的计划退出价；目标是计划获利退出价。请检查方向、数据日期和收益风险比，不保证按这些价格成交。',
  '{count}个想法等待您审查和批准，尚未对公众显示。',
  '发布需要Asaf批准及有效数据。目前没有已批准且有效的方案可供显示。可阅读说明或继续使用扫描器。'
@@ -235,7 +235,7 @@ const rows={
  'アカウントの個人会話',
  '会話はコミュニティには公開されません。完了したメッセージはアカウントに保存され、質問と必要な文脈は回答のためAI提供者へ送信されます。運営者やサービス提供者に対する秘密保持を保証するものではありません。',
  '会話のプライバシー',
- 'セットアップの読み方',
+ 'セットアップとは？',
  'セットアップは調査案で、買い指示ではありません。エントリーは予定開始価格、ストップは想定が崩れた際の予定決済価格、目標は予定利益決済価格です。方向、データ日付、利益リスク比を確認してください。これらの価格での約定は保証されません。',
  '{count}件の案が審査と承認を待っています。まだ一般公開されていません。',
  '公開にはAsafの承認と有効なデータが必要です。現在、承認済みで有効なセットアップはありません。説明を読むかスキャナーをご利用ください。'
