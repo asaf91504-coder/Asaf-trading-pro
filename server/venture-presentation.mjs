@@ -1,3 +1,4 @@
+import {chartLabel,chartLabelLanguage,translatedChartMark} from '../chart-labels.mjs';
 import {marketCoverage,marketCapAvailable} from '../market-quality.mjs';
 import {chartReadingSummary} from './chart-reading-summary.mjs';
 import {comparableDailyVolume} from '../comparable-volume.mjs';
@@ -11,10 +12,12 @@ import {entryStopScenario} from '../entry-stop-scenario.mjs';
 
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 const number=value=>Number(value).toLocaleString('en-US',{maximumFractionDigits:2});
-// Bundle a small licensed ASCII font: Lambda runtimes need not have system fonts.
-export function rasterFontOptions(){return {loadSystemFonts:false,fontFiles:[resolve(process.env.LAMBDA_TASK_ROOT||process.cwd(),'server-assets/chart-sans.ttf')],defaultFontFamily:'DejaVu Sans'}}
+// Bundle licensed fonts, including Hebrew and CJK: no system-font dependency.
+export function rasterFontOptions(){return {loadSystemFonts:false,fontFiles:['chart-sans.ttf','chart-cjk.ttf'].map(file=>resolve(process.env.LAMBDA_TASK_ROOT||process.cwd(),'server-assets',file)),defaultFontFamily:'DejaVu Sans'}}
 // This SVG stays on the server. Only rasterized PNG pixels cross the boundary.
 export async function ventureChart(snapshot,input=[],options={}){
+ const imageLanguage=chartLabelLanguage(options.language),label=key=>chartLabel(imageLanguage,key),rtl=['he','ar'].includes(imageLanguage);
+ const text=(value,x,y,size=14,color='#d9e8fa',directional=true)=>`<text x="${x}" y="${y}" font-size="${size}" fill="${color}"${directional?` direction="${rtl?'rtl':'ltr'}" text-anchor="${rtl?'end':'start'}"`:' direction="ltr" text-anchor="end"'}>${escape(value)}</text>`;
  const actions=validateChartActions(input);
  if(actions.some(a=>a.type==='symbol'))throw new MarketError('בחר מניה בשדה הסימול.',400);
  const bars=snapshot.bars,indicators=new Set(['MA20','MA150']);let annotations=[],style='candles';
@@ -29,13 +32,14 @@ export async function ventureChart(snapshot,input=[],options={}){
  const prices=visible.flatMap(b=>[b.low,b.high]);for(const a of annotations)if(/^(BREAK|STOP|MEASURED)/.test(a.label||''))prices.push(...a.points.map(p=>p.price));for(const id of indicators)prices.push(...series[id].slice(start).filter(Number.isFinite));
  let low=Math.min(...prices),high=Math.max(...prices);const pad=(high-low||high*.05)*.08;low-=pad;high+=pad;
  const step=(W-left-right)/visible.length,x=i=>left+(i+.5)*step,y=p=>bottom-(p-low)/(high-low)*(bottom-top);
- let svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="1200" height="690" fill="#101b2a"/><g font-family="DejaVu Sans,Arial,sans-serif" fill="#d9e8fa"><text x="25" y="32" font-size="22">ASAF PRO | ${escape(snapshot.symbol)} | ${escape(snapshot.interval)}</text><text x="25" y="57" font-size="14">Last bar: ${escape(snapshot.latestBarTime)} | Received: ${escape(snapshot.receivedAt)}</text>`;
+ const times=rtl?text(label('last')+':',1175,57,13)+text(snapshot.latestBarTime,1100,57,13,'#d9e8fa',false)+text(label('received')+':',880,57,13)+text(snapshot.receivedAt,820,57,13,'#d9e8fa',false):text(label('last')+': '+snapshot.latestBarTime,25,57,13)+text(label('received')+': '+snapshot.receivedAt,550,57,13);
+ let svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="1200" height="690" fill="#101b2a"/><g font-family="DejaVu Sans,Noto Sans CJK JP,Arial,sans-serif" fill="#d9e8fa">${text("ASAF PRO | "+snapshot.symbol+" | "+(snapshot.interval==='1day'?label('day'):snapshot.interval),rtl?W-25:25,32,22)}${times}`;
  for(let i=0;i<=5;i++){const py=top+(bottom-top)*i/5,p=high-(high-low)*i/5;svg+=`<path d="M${left} ${py}H${W-right}" stroke="#29384b"/><text x="${W-right+8}" y="${py+5}" font-size="13">${number(p)}</text>`}
  svg+='<defs><clipPath id="plot"><rect x="70" y="85" width="1040" height="425"/></clipPath></defs><g clip-path="url(#plot)">';
  if(style==='line')svg+=`<polyline points="${visible.map((b,i)=>x(i)+','+y(b.close)).join(' ')}" fill="none" stroke="#5eead4" stroke-width="2"/>`;
  else visible.forEach((b,i)=>{const px=x(i),color=b.close>=b.open?'#42dbc0':'#fb7185',w=Math.max(2,step*.6);svg+=`<path d="M${px} ${y(b.high)}V${y(b.low)}" stroke="${color}"/><rect x="${px-w/2}" y="${Math.min(y(b.open),y(b.close))}" width="${w}" height="${Math.max(1,Math.abs(y(b.open)-y(b.close)))}" fill="${color}"/>`});
  const colors=['#38bdf8','#fbbf24','#c084fc','#fb923c','#a3e635','#f472b6'];let legend=[];
- [...indicators].forEach((id,j)=>{const points=series[id].slice(start).map((v,i)=>Number.isFinite(v)?x(i)+','+y(v):null).filter(Boolean);if(points.length)svg+=`<polyline points="${points.join(' ')}" fill="none" stroke="${colors[j]}" stroke-width="2"/>`;legend.push(`<text x="${25+j*140}" y="620" fill="${colors[j]}" font-size="14">${id}${points.length?'':' (no history)'}</text>`)});
+ [...indicators].forEach((id,j)=>{const points=series[id].slice(start).map((v,i)=>Number.isFinite(v)?x(i)+','+y(v):null).filter(Boolean);if(points.length)svg+=`<polyline points="${points.join(' ')}" fill="none" stroke="${colors[j]}" stroke-width="2"/>`;legend.push(text(id+(points.length?'':' · '+label('history')),rtl?W-25-j*190:25+j*190,620,14,colors[j]))});
  const positions=new Map(visible.map((b,i)=>[b.date,i]));
  const lineLabels=[],marks=[],accessibleLevels=[];
  for(const a of [...annotations].sort((a,b)=>Number(/^(BREAK|STOP|MEASURED)/.test(b.label||''))-Number(/^(BREAK|STOP|MEASURED)/.test(a.label||'')))){
@@ -54,21 +58,21 @@ export async function ventureChart(snapshot,input=[],options={}){
   const anchorY=y(a.points.at(-1).price);let labelY=Math.max(top+15,Math.min(bottom-4,anchorY-4));
   while(lineLabels.some(v=>Math.abs(v-labelY)<15)&&labelY<bottom-20)labelY+=15;
   while(lineLabels.some(v=>Math.abs(v-labelY)<15)&&labelY>top+15)labelY-=15;
-  if(anchorY>=top&&anchorY<=bottom){svg+=`<path d="M${left+4} ${anchorY}L${left+8} ${labelY}" stroke="${color}"/><text x="${left+10}" y="${labelY}" fill="${color}" font-size="12">${escape(label)}</text>`;lineLabels.push(labelY)}
+  if(anchorY>=top&&anchorY<=bottom){svg+=`<path d="M${left+4} ${anchorY}L${left+8} ${labelY}" stroke="${color}"/><text x="${rtl?W-right-10:left+10}" y="${labelY}" direction="${rtl?'rtl':'ltr'}" text-anchor="${rtl?'end':'start'}" fill="${color}" font-size="12">${escape(translatedChartMark(label,imageLanguage))}</text>`;lineLabels.push(labelY)}
  }
  svg+='</g>';
  const maxVolume=Math.max(0,...visible.map(b=>b.volume||0));
  if(maxVolume>0)visible.forEach((b,i)=>{if(!Number.isFinite(b.volume))return;const height=b.volume/maxVolume*48;svg+=`<rect x="${x(i)-step*.3}" y="${580-height}" width="${Math.max(2,step*.6)}" height="${height}" fill="${b.close>=b.open?'#42dbc0':'#fb7185'}" opacity=".6"/>`});
  const chartVolumeCoverage=snapshot.interval==='1day'?comparableDailyVolume(visible,snapshot,{verifyWholeSeries:true}).coverage:snapshot.volumeCoverage;
- const volumeLabel=chartVolumeCoverage==='consolidated'?'VOL (consolidated)':chartVolumeCoverage==='partial'?'VOL (selected venues)':'VOL (coverage unverified)';
- svg+=`<text x="25" y="540" font-size="10">${volumeLabel}</text>`;
+ const volumeLabel=label(chartVolumeCoverage==='consolidated'?'volumeFull':chartVolumeCoverage==='partial'?'volumePartial':'volumeUnknown');
+ svg+=text(volumeLabel,rtl?W-25:25,528,12);
  for(const i of [0,Math.floor(visible.length/2),visible.length-1])svg+=`<text x="${x(i)}" y="595" text-anchor="middle" font-size="12">${escape(visible[i].date.slice(0,16))}</text>`;
- svg+=legend.join('')+`<text x="25" y="650" font-size="14">Data provided by Twelve Data | Static research image | No raw data export</text><text x="25" y="674" font-size="12">${snapshot.interval==='1day'?'Previous daily sessions only. EOD volume; not live intraday volume.':'Latest candle may be incomplete.'} Conditional research, not a trade order.</text></g></svg>`;
+ svg+=legend.join('')+text('Data provided by Twelve Data · '+label('footer'),rtl?W-25:25,650,13)+text(label(snapshot.interval==='1day'?'daily':'partial')+' '+label('research'),rtl?W-25:25,674,12)+'</g></svg>';
  const png=new Resvg(svg,{font:rasterFontOptions()}).render().asPng();
  // Historical endpoints can fall outside this image's visible window. The
  // receipt must count the same rendered marks as annotationCount.
  const messages=receipt.messages.map(message=>message===chartAnnotationReceipt(annotations.length)?chartAnnotationReceipt(marks.length):message);
- return {readingSummary:chartReadingSummary(snapshot),presentation:'server-raster',source:'Twelve Data',symbol:snapshot.symbol,interval:snapshot.interval,receivedAt:snapshot.receivedAt,latestBarTime:snapshot.latestBarTime,candleCount:bars.length,chartSettings:{style,indicators:[...indicators],visibleRange:{start:visible[0].date,end:snapshot.latestBarTime}},indicatorLegend:[...indicators].map((id,i)=>({id,color:colors[i],available:series[id].slice(start).some(Number.isFinite)})),researchLegend:[...new Map(marks.map(m=>[m.kind,m])).values()],accessibleLevels,annotationCount:marks.length,firstVisibleBarTime:visible[0].date,exchangeTimezone:snapshot.exchangeTimezone,coverage:marketCoverage(snapshot.interval,chartVolumeCoverage),barPolicy:snapshot.barPolicy,latestBarMayBePartial:snapshot.latestBarMayBePartial,delayMinutes:snapshot.delayMinutes,cached:snapshot.cached===true,image:'data:image/png;base64,'+Buffer.from(png).toString('base64'),messages};
+ return {imageLanguage,readingSummary:chartReadingSummary(snapshot),presentation:'server-raster',source:'Twelve Data',symbol:snapshot.symbol,interval:snapshot.interval,receivedAt:snapshot.receivedAt,latestBarTime:snapshot.latestBarTime,candleCount:bars.length,chartSettings:{style,indicators:[...indicators],visibleRange:{start:visible[0].date,end:snapshot.latestBarTime}},indicatorLegend:[...indicators].map((id,i)=>({id,color:colors[i],available:series[id].slice(start).some(Number.isFinite)})),researchLegend:[...new Map(marks.map(m=>[m.kind,m])).values()],accessibleLevels,annotationCount:marks.length,firstVisibleBarTime:visible[0].date,exchangeTimezone:snapshot.exchangeTimezone,coverage:marketCoverage(snapshot.interval,chartVolumeCoverage),barPolicy:snapshot.barPolicy,latestBarMayBePartial:snapshot.latestBarMayBePartial,delayMinutes:snapshot.delayMinutes,cached:snapshot.cached===true,image:'data:image/png;base64,'+Buffer.from(png).toString('base64'),messages};
 }
 
 // Explicit allowlist: never spread a scan record, summary or pattern candidate.

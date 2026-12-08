@@ -18,6 +18,16 @@ test('chat chart actions request a server image, never download or compute provi
  const f=fixture();const result=await f.c.runChatActions([{type:'symbol',symbol:'NASDAQ:AAPL'},{type:'indicator',indicator:'MA20',enabled:true},{type:'levels',kind:'both'}],{epoch:0});
  assert.equal(result.changed,true);assert.ok(result.messages.includes('Server annotations applied'));assert.equal(f.requests.length,1);assert.equal(f.requests[0].url,'/.netlify/functions/public-market');assert.equal(f.requests[0].body.cachedOnly,true);assert.equal(f.requests[0].body.bars,undefined);assert.equal(f.c.loaded.bars,undefined);assert.equal(f.c.loaded.context.bars,500);assert.equal(f.images.length,2);assert.ok(f.events.includes('asaf:chart-actions'));
 });
+test('language-only rendering preserves the selected cached snapshot and requests no new provider data',async()=>{
+ const f=fixture();f.c.document={documentElement:{lang:'en'}};f.c.installVentureSnapshot({...f.image,imageLanguage:'he'},'AAPL');
+ const result=await f.c.runVentureActions([],{epoch:0,forceRender:true});
+ assert.equal(result.changed,true);assert.equal(f.requests.length,1);assert.equal(f.requests[0].body.cachedOnly,true);assert.equal(f.requests[0].body.language,'en');assert.deepEqual(f.requests[0].body.actions,[]);assert.equal(f.c.loaded.bars,undefined);
+});
+test('a delayed raster in the previous language cannot replace the current selection',async()=>{
+ const f=fixture();f.c.document={documentElement:{lang:'en'}};f.c.installVentureSnapshot(f.image,'AAPL');
+ f.c.fetch=async()=>{f.c.document.documentElement.lang='he';return Response.json(f.image)};
+ await assert.rejects(f.c.runVentureActions([],{epoch:0,forceRender:true}),{name:'AbortError'});assert.equal(f.images.length,1);
+});
 test('late image/tool results cannot replace a new symbol or a cancelled conversation',async()=>{
  for(const change of ['symbol','conversation']){const f=fixture();f.c.fetch=async()=>{if(change==='symbol')f.c.chartSymbol.value='NVDA';else f.c.conversationEpoch++;return {ok:true,json:async()=>f.image}};
  await assert.rejects(f.c.runChatActions([{type:'levels',kind:'both'}],{epoch:0}),{name:'AbortError'});assert.equal(f.images.length,1);}
