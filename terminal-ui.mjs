@@ -131,7 +131,7 @@ const exactRange=document.createElement('div');exactRange.className='row';const 
 
 // Chart workspace occupies the page; retain a single conversation and chart instance.
 const searchBar=document.createElement('div');searchBar.className='workspace-asset-search';searchBar.setAttribute('aria-label','חיפוש מניה ופתיחת גרף');main.querySelector('.tabs').before(searchBar);
-mountAssetSearch({host:searchBar,open:openAssetOnDaily});
+mountAssetSearch({host:searchBar,open:openAssetOnDaily,canAuthorSetup:()=>authState.authenticated&&authState.canAuthorSetup});
 const workspaceChat=document.createElement('button');workspaceChat.type='button';workspaceChat.className='workspace-chat-toggle';workspaceChat.textContent='✦ ASAF AI';workspaceChat.setAttribute('aria-expanded','false');command.append(workspaceChat);
 function toggleWorkspaceChat(open){if(open&&!wide.matches){document.body.classList.remove('chart-chat-open');workspaceChat.setAttribute('aria-expanded','false');workspaceChat.textContent='✦ ASAF AI';selectTab('chat');$('chatInput').focus();return}document.body.classList.toggle('chart-chat-open',open);workspaceChat.setAttribute('aria-expanded',String(open));workspaceChat.textContent=open?'סגור צ׳אט':'✦ ASAF AI';if(open)$('chatInput').focus();window.dispatchEvent(new Event('asaf:layout'))}
 workspaceChat.onclick=()=>toggleWorkspaceChat(!document.body.classList.contains('chart-chat-open'));

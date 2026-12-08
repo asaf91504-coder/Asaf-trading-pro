@@ -1,3 +1,4 @@
+import {setupDraftPrefill} from './setup-draft-link.mjs';
 import {languageCode} from './interface-language.mjs';
 import {requestSetups,setupLoadingMessage} from './setup-loading.mjs';
 import {setupQuality} from './setup-quality.mjs';
@@ -7,7 +8,7 @@ import {setupScanStatus} from './setup-scan-status.mjs';
 const $=id=>document.getElementById(id);
 const locale=()=>languageCode(document.documentElement.lang);
 const names={entry:'כניסה',stop:'סטופ',target:'יעד יציאה'};
-let data=null,busy=false,editing=null;
+let data=null,busy=false,editing=null,usedDraftLink=false;
 const el=(tag,text='',className)=>{const node=document.createElement(tag);node.textContent=text;if(className)node.className=className;return node};
 function date(value){if(value==null||value==='')return '—';const stamp=new Date(value);return Number.isFinite(stamp.getTime())?stamp.toLocaleString(locale()):'—'}
 function candleDate(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(value||''))return '—';const stamp=new Date(value+'T00:00:00Z');return Number.isFinite(stamp.getTime())?stamp.toLocaleDateString(locale(),{timeZone:'UTC'}):'—'}
@@ -165,13 +166,23 @@ async function perform(work,{reload=false}={}){
    data={...data,stale:true,partial:true,queue:[],manualQueue:[],published:data.published.filter(item=>Number.isFinite(stamp(item))&&now-stamp(item)>=0&&now-stamp(item)<86400000)};editing=null;render();
    $('status').textContent=e.message+' '+setupLoadingMessage('previous',locale());$('status').classList.add('error');
   }else reportError(e.message);
- }finally{busy=false;$('refresh').disabled=false;$('filter').disabled=false;for(const c of $('manualForm').elements)c.disabled=false;if(data)render()}
+ }finally{busy=false;$('refresh').disabled=false;$('filter').disabled=false;for(const c of $('manualForm').elements)c.disabled=false;if(data){render();applyDraftLink()}}
 }
 async function decide(item,decision){
  await perform(async()=>{await post({...(item.manual?{action:'decide-manual'}:{}),id:item.id,decision,revision:item.draft?.revision??null});await load()});
 }
 const manualForm=$('manualForm');
 const manualField=name=>manualForm.elements.namedItem(name);
+function applyDraftLink(){
+ if(usedDraftLink||data?.canAuthor!==true)return;
+ const symbol=setupDraftPrefill(window.location?.href,data.canAuthor);
+ if(!symbol)return;
+ usedDraftLink=true;
+ const field=manualField('symbol');
+ if(field.value)return;
+ field.value=symbol;
+ $('manualSetup').scrollIntoView?.({block:'start'});
+}
 function refreshManualStop(){
  const entry=parseLevel(manualField('entry').value),atr=parseLevel(manualField('atr14').value);
  const stop=entry===null||atr===null?null:entry+(manualField('side').value==='long'?-2:2)*atr;

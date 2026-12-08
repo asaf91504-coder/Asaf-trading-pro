@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {languageCode,languageNames} from '../interface-language.mjs';
 import {launchTranslations} from '../launch-translations.mjs';
 import {requestSetups,setupLoadingMessage} from '../setup-loading.mjs';
+import {setupDraftPrefill,setupDraftHref} from '../setup-draft-link.mjs';
 import {setupQuality} from '../setup-quality.mjs';
 import {setupApprovalNotice} from '../novice-clarity-copy.mjs';
 import {setupScanStatus} from '../setup-scan-status.mjs';
@@ -15,7 +16,7 @@ const source=read('setups-ui.mjs').replace(/^import .*\n/gm,'');
 const candidate={id:'a'.repeat(64),symbol:'AAPL',status:'pending',pattern:'Generated',scenario:{side:'long',entry:110,stop:100,target:130}};
 const rev='12345678-1234-1234-1234-123456789abc';
 const next={...candidate,draft:{revision:rev,title:'Review <script>',analysis:'Author',entry:111,stop:100,target:130}};
-function harness(lang='he'){
+function harness(lang='he',href='https://asafpro.com/setups'){
  const elements=new Map(),events={},post=[],queue=[];
  function node(tag){
   const attrs={},listeners={},children=[];
@@ -35,7 +36,7 @@ function harness(lang='he'){
   if(opts?.body)post.push(JSON.parse(opts.body));const body=queue.shift();assert.ok(body,'Unexpected network request');if(body instanceof Error)throw body;
   return {ok:true,json:async()=>body};
  };
- const context=vm.createContext({document,window:{addEventListener:(e,fn)=>events[e]=fn},fetch,AbortSignal,languageCode,requestSetups,setupLoadingMessage,setupQuality,setupApprovalNotice,setupScanStatus,setupVisualModel,scannerVisualModel,visualCopy,Date,Number,Promise});
+ const context=vm.createContext({document,window:{location:{href},addEventListener:(e,fn)=>events[e]=fn},fetch,AbortSignal,setupDraftPrefill,languageCode,requestSetups,setupLoadingMessage,setupQuality,setupApprovalNotice,setupScanStatus,setupVisualModel,scannerVisualModel,visualCopy,Date,Number,Promise});
  const visuals=read('research-visuals-ui.mjs').replace(/^import .*\n/gm,'').replace(/^export /gm,'');
  context.setupBreakdown=vm.runInContext('(function(){'+visuals+';return setupBreakdown})()',context);
  vm.runInContext(source,context);
@@ -150,4 +151,22 @@ test('failed refresh keeps unexpired published cards, removes expired cards and 
  assert.equal(h.get('refresh').disabled,false);assert.equal(h.get('filter').disabled,false);assert.match(h.get('status').textContent,/תוצאות קודמות/);
  assert.ok(h.all(h.get('published')).some(n=>n.textContent==='AAPL'));assert.equal(h.all(h.get('published')).some(n=>n.textContent==='OLD'),false);
  h.queue.push({reviewer:false,published:[]});await h.get('refresh').onclick();assert.ok(h.all(h.get('published')).some(n=>n.textContent==='עדיין אין סטאפים מאושרים להצגה.'));
+});
+
+test('only verified owners can prefill a stock draft and opening the link never writes a setup',async()=>{
+ const path=setupDraftHref(' nasdaq:aapl ',true);
+ assert.equal(path,'/setups?draftSymbol=NASDAQ%3AAAPL#manualSetup');
+ assert.equal(setupDraftHref('ZZZZ',true),'/setups?draftSymbol=ZZZZ#manualSetup');
+ for(const value of ['AAPL&x=bad','<script>','COINLORE:BTC','NYSE:A:B',''])assert.equal(setupDraftHref(value,true),null);
+ assert.equal(setupDraftHref('AAPL',false),null);
+ const owner=harness('he','https://asafpro.com'+path),viewer=harness('he','https://asafpro.com'+path),reviewer=harness('he','https://asafpro.com'+path);
+ const data={...state([]),canAuthor:true,manualQueue:[]};
+ for(const [h,reply,value] of [[owner,data,'NASDAQ:AAPL'],[viewer,{published:[]},''],[reviewer,state([]),'']]){
+  h.queue.push(reply);await h.events.pageshow();
+  assert.equal(h.get('manualForm').elements.namedItem('symbol').value,value);
+  assert.equal(h.post.length,0);
+ }
+ owner.get('manualForm').elements.namedItem('symbol').value='NVDA';
+ owner.queue.push(data);await owner.events.pageshow();
+ assert.equal(owner.get('manualForm').elements.namedItem('symbol').value,'NVDA');
 });
