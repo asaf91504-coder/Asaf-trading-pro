@@ -1,5 +1,7 @@
 // Raster presentation only: no provider OHLCV is received or reconstructed here.
 import {scannerStageText} from './scanner-result-copy.mjs';
+import {helpCopy} from './beginner-help-copy.mjs';
+import {chartReadingLines} from './chart-reading-copy.mjs';
 const markLabels={support:'תמיכה',resistance:'התנגדות',trendline:'קווי המגמה',neckline:'קו צוואר',headShoulders:'ראש וכתפיים',inverseHeadShoulders:'ראש וכתפיים הפוך',doubleTop:'דאבל טופ',doubleBottom:'דאבל בוטום',cupHandle:'ספל וידית',entry:'כניסה',stop:'סטופ',target:'יעד'};
 export function accessibleResearchLevels(value){
  const levels=[];
@@ -13,12 +15,13 @@ export function createVentureChartView(local){
  const panel=document.getElementById('localChartPanel'),empty=document.getElementById('chartEmpty');
  const host=document.createElement('section');host.className='panel venture-chart';host.hidden=true;
  const title=document.createElement('h3'),note=document.createElement('p'),image=document.createElement('img'),legend=document.createElement('ul'),missing=document.createElement('p');
- const levels=document.createElement('dl'),largeLevels=document.createElement('dl');levels.id='ventureChartLevels';largeLevels.id='ventureChartLargeLevels';image.setAttribute('aria-describedby',levels.id);
+ const reading=document.createElement('section'),largeReading=document.createElement('section');reading.id='ventureChartReading';largeReading.id='ventureChartLargeReading';reading.className=largeReading.className='chart-reading-summary';reading.translate=largeReading.translate=false;
+ const levels=document.createElement('dl'),largeLevels=document.createElement('dl');levels.id='ventureChartLevels';largeLevels.id='ventureChartLargeLevels';image.setAttribute('aria-describedby',reading.id+' '+levels.id);
  const toolbar=document.createElement('div'),expand=document.createElement('button');toolbar.className='venture-chart-toolbar';expand.type='button';toolbar.append(title,expand);
  image.style.cssText='display:block;width:100%;height:auto;border-radius:12px';legend.className='venture-chart-legend';missing.className='muted';
- const source=document.createElement('a');source.href='https://twelvedata.com';source.target='_blank';source.rel='noopener noreferrer';source.textContent='Data provided by Twelve Data';host.append(toolbar,note,image,legend,levels,missing,source);panel.after(host);
+ const source=document.createElement('a');source.href='https://twelvedata.com';source.target='_blank';source.rel='noopener noreferrer';source.textContent='Data provided by Twelve Data';host.append(toolbar,note,image,legend,reading,levels,missing,source);panel.after(host);
  const dialog=document.createElement('dialog'),close=document.createElement('button'),largeTitle=document.createElement('h3'),largeImage=document.createElement('img'),frame=document.createElement('div');
- dialog.className='venture-chart-dialog';close.type='button';frame.className='venture-chart-wide';frame.append(largeImage);largeImage.setAttribute('aria-describedby',largeLevels.id);dialog.append(close,largeTitle,frame,largeLevels);document.body.append(dialog);
+ dialog.className='venture-chart-dialog';close.type='button';frame.className='venture-chart-wide';frame.append(largeImage);largeImage.setAttribute('aria-describedby',largeReading.id+' '+largeLevels.id);dialog.append(close,largeTitle,frame,largeReading,largeLevels);document.body.append(dialog);
  let snapshot=null;
  const translate=value=>window.asafTranslate?.(value)??value;
  function paint(){
@@ -26,6 +29,11 @@ export function createVentureChartView(local){
   if(!snapshot)return;
   const heading=snapshot.symbol+' · '+snapshot.interval+' · '+snapshot.latestBarTime;title.textContent=largeTitle.textContent=heading;
   image.alt=largeImage.alt=heading+(snapshot.scannerContext?' · '+translate('גרף מסומן מהסורק'):'');
+  const language=document.documentElement.lang||'he',facts=chartReadingLines(snapshot.readingSummary,language);
+  for(const section of [reading,largeReading]){
+   section.replaceChildren();section.hidden=!facts.length;
+   if(facts.length){const h=document.createElement('h4'),date=document.createElement('p'),dl=document.createElement('dl');h.textContent=helpCopy('summaryTitle',language);date.textContent=snapshot.latestBarTime+' · '+helpCopy('notLive',language);for(const [label,text] of facts){const term=document.createElement('dt'),value=document.createElement('dd');term.textContent=label;value.textContent=text;dl.append(term,value)}section.append(h,date,dl)}
+  }
   for(const list of [levels,largeLevels]){
    list.replaceChildren();
    for(const level of accessibleResearchLevels(snapshot.accessibleLevels)){

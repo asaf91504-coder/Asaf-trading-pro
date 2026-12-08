@@ -1,4 +1,5 @@
 import {scannerScenarioFilters} from './scanner-scenario-filters.mjs';
+import {helpCopy} from './beginner-help-copy.mjs';
 import {scannerStageText} from './scanner-result-copy.mjs';
 import {indexStocks} from './index-stock-catalogue.mjs';
 import {collectScannerResults,SCANNER_SEARCH_POOL_LIMIT,SCANNER_MATCH_LIMIT} from './scanner-search-policy.mjs';
@@ -28,7 +29,7 @@ export async function scannerJson(fetcher,url,options,signal,timeoutMs){
  }
 }
 export function mountVentureScanner({filters,openCharts}){
- const records=new Map();let busy=false,controller=null,revision=0,lastFilters='',dirty=true,inspectedSymbol=null,page=0,sharedScan=false,discoverySymbols=[];
+ const records=new Map();let busy=false,controller=null,revision=0,lastFilters='',dirty=true,hasScanned=false,inspectedSymbol=null,page=0,sharedScan=false,discoverySymbols=[];
  const pageSize=100;
  let coverage=null;
  const coverageLabel=document.createElement('p');coverageLabel.id='scanCoverageSummary';coverageLabel.setAttribute('role','status');$('scanSummary').after(coverageLabel);
@@ -43,6 +44,7 @@ export function mountVentureScanner({filters,openCharts}){
  const visuals=mountScannerVisuals({open});
  function ordered(){return [...records.values()].sort((a,b)=>$('scanSort').value==='symbol'?a.symbol.localeCompare(b.symbol):$('scanSort').value==='scenario'?Math.max(-1,...b.patterns.map(p=>p.movePercent??-1))-Math.max(-1,...a.patterns.map(p=>p.movePercent??-1)):$('scanSort').value==='volume'?(b.metrics.relativeVolume??-1)-(a.metrics.relativeVolume??-1):(b.metrics.atrPercent??-1)-(a.metrics.atrPercent??-1))}
  function render(){
+  update.hidden=!records.size||!dirty;update.disabled=busy;
   const host=$('scanRows');host.replaceChildren();const shortlist=$('scanShortlist');shortlist?.replaceChildren();
   const sorted=ordered(),matched=dirty?0:sorted.filter(r=>r.screen.matches).length,visible=sorted.filter(r=>dirty||!$('scanOnlyMatches').checked||r.screen.matches);
   visuals.render(sorted,{dirty});
@@ -81,8 +83,8 @@ export function mountVentureScanner({filters,openCharts}){
     go.type='button';localized(go,['פתח גרף מסומן']);go.onclick=()=>open(r,o.side);card.append(go);shortlist.append(card);
    }
   }
-  if(!host.children.length){const row=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=15;cell.textContent=records.size?(watchCount?'אין התאמות מלאות; מועמדות למעקב מוצגות למעלה.':'אין התאמות במסננים האלה.'):'לחץ על מצא לי מניות. נתוני המקור נשארים בשרת.';row.append(cell);host.append(row)}
-  $('scanSummary').textContent=`נבדקו ${records.size} מניות · ${dirty?'יש לעדכן מסננים':matched+' התאמות'} · מחקר על ימים שהסתיימו`;
+  if(!host.children.length){const row=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=15;cell.textContent=records.size?(watchCount?'אין התאמות מלאות; מועמדות למעקב מוצגות למעלה.':'אין התאמות במסננים האלה.'):helpCopy(busy?'scanBusy':hasScanned?'scanEmpty':'scanIdle',document.documentElement.lang||'he');row.append(cell);host.append(row)}
+  $('scanSummary').textContent=records.size?`נבדקו ${records.size} מניות · ${dirty?'יש לעדכן מסננים':matched+' התאמות'} · מחקר על ימים שהסתיימו`:helpCopy(busy?'scanBusy':hasScanned?'scanEmpty':'scanIdle',document.documentElement.lang||'he');
   if(!dirty&&watchCount){const note=document.createElement('p');localized(note,['מועמדות למעקב אינן התאמות מלאות. התנאים החסרים מוצגים בכל מניה.']);shortlist.append(note);}
   $('scanStatus').textContent=dirty&&records.size?'המסננים השתנו. לחץ ״עדכן תוצאות״ לחישוב בשרת.':'תוצאות נגזרות בלבד · Data provided by Twelve Data · ללא מחירי מקור או נתוני נרות להורדה.';
  }
@@ -112,7 +114,7 @@ export function mountVentureScanner({filters,openCharts}){
     if(offset&&!cachedOnly&&!shared){status.textContent='ממתין למכסת הקבוצה הבאה…';await new Promise((resolve,reject)=>{const abort=()=>{clearTimeout(timer);reject(new DOMException('Cancelled','AbortError'))},timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve()},delay);signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort()})}
     status.textContent=`בודק ${offset+1}–${Math.min(symbols.length,offset+batchSize)} מתוך ${symbols.length}…`;
     const {response,data}=await scannerJson(fetch,'/.netlify/functions/scan-market',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbols:symbols.slice(offset,offset+batchSize),filters:selected,cachedOnly})},signal,35000);
-    if(!response.ok)throw Error(data.error||'הסריקה נכשלה.');if(current!==revision||signal.aborted)return;
+    if(!response.ok)throw Error(data.error||'הסריקה נכשלה.');if(current!==revision||signal.aborted)return;hasScanned=true;
     if(data.shared){shared=sharedScan=true;sharedReceipt='סריקה משותפת · עדכון '+(data.updatedAt||data.completedAt)+' · עדכון הבא '+new Date(data.nextUpdateAt).toLocaleString(globalThis.document?.documentElement?.lang||'he-IL')+(data.stale?' · ממתין לרענון':'');if(data.progress&&!data.progress.complete)sharedReceipt+=' · '+translate('עדכון ברקע: {processed} מתוך {total} מניות').replace('{processed}',String(data.progress.processed)).replace('{total}',String(data.progress.total));}
     targetReached=collectScannerResults(staged,data.records)>=SCANNER_MATCH_LIMIT;
     const returned=new Map((data.records||[]).filter(r=>r.presentation==='derived-only').map(r=>[r.symbol,r]));
@@ -128,14 +130,14 @@ export function mountVentureScanner({filters,openCharts}){
    const searchReceipt=discoverySymbols.length?translate('מאגר חיפוש: {total} מניות · עצירה אחרי 50 התאמות שונות.').replace('{total}',String(discoverySymbols.length))+' '+translate(dirty?'המסננים השתנו במהלך הסריקה. עדכן תוצאות.':targetReached?'הסריקה נעצרה לאחר 50 התאמות שונות.':'החיפוש בנתונים הזמינים הסתיים; נמצאו פחות מ־50 התאמות.')+' ':'';
    status.textContent=searchReceipt+(sharedReceipt||`הסריקה הסתיימה: התקבלו ${records.size} תוצאות נגזרות. `+(dirty?'המסננים השתנו במהלך הסריקה. עדכן תוצאות.':'החישוב בשרת; נפח יומי EOD, ללא מחירי מקור להורדה.'));
   }catch(e){status.textContent=e.name==='AbortError'?'הסריקה נעצרה.':e.message;}
-  finally{if(current===revision){busy=false;controller=null;update.disabled=false;$('scanProvider').disabled=false;if($('scanDiscover'))$('scanDiscover').disabled=false;if(stop)stop.hidden=true}}
+  finally{if(current===revision){busy=false;controller=null;render();update.disabled=false;$('scanProvider').disabled=false;if($('scanDiscover'))$('scanDiscover').disabled=false;if(stop)stop.hidden=true}}
  }
  $('scanProvider').onclick=()=>scan();update.onclick=()=>scan({cachedOnly:true});
  document.addEventListener('click',e=>{if(e.target.id==='scanDiscover')scan({discover:true});if(e.target.id==='scanDiscoverStop')controller?.abort()});
  $('scanner').addEventListener('input',()=>{page=0;dirty=JSON.stringify(filters())!==lastFilters;render()});$('scanner').addEventListener('change',()=>{page=0;dirty=JSON.stringify(filters())!==lastFilters;render()});
  window.addEventListener('asaf:language',()=>{render();if(inspectedSymbol&&records.has(inspectedSymbol))details(records.get(inspectedSymbol));});
- $('scanClear').onclick=()=>{controller?.abort();records.clear();coverage=null;discoverySymbols=[];page=0;sharedScan=false;dirty=true;inspectedSymbol=null;$('scanResearchDetails').hidden=true;render()};
- window.addEventListener('asaf:logout',()=>{revision++;controller?.abort();busy=false;records.clear();coverage=null;discoverySymbols=[];page=0;sharedScan=false;dirty=true;inspectedSymbol=null;$('scanResearchDetails').hidden=true;render();update.disabled=false;$('scanProvider').disabled=false;if($('scanDiscover'))$('scanDiscover').disabled=false;if($('scanDiscoverStop'))$('scanDiscoverStop').hidden=true});
+ $('scanClear').onclick=()=>{controller?.abort();records.clear();coverage=null;discoverySymbols=[];page=0;sharedScan=false;dirty=true;hasScanned=false;inspectedSymbol=null;$('scanResearchDetails').hidden=true;render()};
+ window.addEventListener('asaf:logout',()=>{revision++;controller?.abort();busy=false;records.clear();coverage=null;discoverySymbols=[];page=0;sharedScan=false;dirty=true;hasScanned=false;inspectedSymbol=null;$('scanResearchDetails').hidden=true;render();update.disabled=false;$('scanProvider').disabled=false;if($('scanDiscover'))$('scanDiscover').disabled=false;if($('scanDiscoverStop'))$('scanDiscoverStop').hidden=true});
  $('scanProviderAuto').disabled=true;$('scanProviderAuto').closest('label').hidden=true;
  render();
 }

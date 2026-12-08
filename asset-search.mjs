@@ -41,3 +41,6 @@ export function resolveAssetQuery(query,type='all'){
  if(matches.length>1||searchAssets(q).length)return null;
  return manualSymbol(q);
 }
+
+export function assetCompanyName(symbol){return byTicker.get(String(symbol||'').toUpperCase().split(':').at(-1))?.name||'';}
+export function watchRecordMatches(record,query){const q=String(query||'').trim().toLowerCase();return !q||(String(record.symbol||'')+' '+assetCompanyName(record.symbol)+' '+String(record.note||'')).toLowerCase().includes(q);}

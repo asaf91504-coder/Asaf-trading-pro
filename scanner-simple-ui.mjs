@@ -1,5 +1,6 @@
 // Preserve every scanner field and its handlers; change only the presentation.
 import {asafScannerPreset} from './scanner-presets.mjs';
+import {helpCopy} from './beginner-help-copy.mjs';
 const $=id=>document.getElementById(id),scanner=$('scanner');
 const heading=scanner.querySelector('.section-heading');
 heading.querySelector('h2').textContent='מצא מניות למחקר';
@@ -42,3 +43,7 @@ $('scanAsafRules').onclick=()=>{
  applyCoreRules();
  $('scanDiscoverStatus').textContent='הוחלו כללי הסריקה ללונג ולשורט. מועמדות למעקב אינן התאמות מלאות.';
 };
+
+const noviceNotes=[['scanMinMarketCap','capHelp'],['scanAbove20','maHelp'],['scanMinVolume','volumeFilterHelp']].map(([id,key])=>{const field=$(id),note=document.createElement('small');note.id=id+'NoviceHelp';note.translate=false;field.closest('label').append(note);field.setAttribute('aria-describedby',[field.getAttribute('aria-describedby'),note.id].filter(Boolean).join(' '));return {note,key}});
+function paintBeginnerScanner(){const language=document.documentElement.lang||'he';const button=$('scanDiscover');button.translate=false;button.textContent=helpCopy('scanStart',language);intro.translate=false;intro.textContent=helpCopy('scanIdle',language);const basicHelp=basic.querySelector('p');basicHelp.translate=false;basicHelp.textContent=helpCopy('scanBasicHelp',language);for(const {note,key} of noviceNotes)note.textContent=helpCopy(key,language)}
+window.addEventListener('asaf:language',paintBeginnerScanner);paintBeginnerScanner();

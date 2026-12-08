@@ -36,7 +36,7 @@
 <label for="entry">מחיר כניסה למניה ($)<input id="entry" type="number" inputmode="decimal" min="0.00000001" step="any" value="50"><small>המחיר שבו מתכננים לפתוח את העסקה.</small></label>
 <label for="stop">מחיר סטופ למניה ($)<input id="stop" type="number" inputmode="decimal" min="0.00000001" step="any" value="48" aria-describedby="stopHelp"><small id="stopHelp">מחיר היציאה אם העסקה הולכת נגדך.</small></label></div></fieldset>
 <details class="risk-options" id="riskOptions"><summary>אפשרויות נוספות — יעד ומגבלת סכום</summary><div class="risk-fields">
-<label for="target">יעד רווח למניה ($)<input id="target" type="number" inputmode="decimal" min="0.00000001" step="any" placeholder="לא חובה"><small>להצגת רווח אפשרי ויחס סיכוי/סיכון.</small></label>
+<label for="target">מחיר יעד ליציאה למניה ($)<input id="target" type="number" inputmode="decimal" min="0.00000001" step="any" placeholder="לא חובה"><small>לדוגמה: כניסה 50 ויציאה מתוכננת 55 פירושן רווח מתוכנן של 5 למניה.</small></label>
 <label for="positionBudget">סכום מרבי להקצאה ($)<input id="positionBudget" type="number" inputmode="decimal" min="0.01" step="any" placeholder="ברירת מחדל: גודל התיק"><small>אם רוצים להגביל כמה כסף ייכנס לעסקה.</small></label></div></details>
 <button id="calc" type="button" class="primary">חשב כמות מניות</button><p class="risk-example">הערכים הראשוניים הם דוגמה בלבד — החלף אותם בתוכנית שלך.</p><p id="riskError" role="alert" aria-atomic="true"></p></div>
 <div id="publicRiskResult" tabindex="-1" class="risk-result-card" aria-label="תוצאת תכנון העסקה"><span class="risk-eyebrow">התוכנית במספרים</span><div class="risk-share-result"><strong id="shares" dir="ltr">—</strong><span>מניות שלמות</span></div><p id="riskSummary" role="status" aria-live="polite"></p>
