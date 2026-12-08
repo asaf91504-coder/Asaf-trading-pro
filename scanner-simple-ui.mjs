@@ -17,7 +17,7 @@ const simple=new Set(['scanMinMarketCap','scanMinPrice','scanMinVolume','scanAbo
 for(const label of [...filterRow.querySelectorAll('label')]){const field=label.querySelector('input,select');(simple.has(field?.id)?basic:advanced).querySelector('.scanner-fields').append(label);if(field?.type==='checkbox')label.classList.add('scanner-check')}
 filterRow.remove();
 function rename(id,text,help){const input=$(id),label=input.closest('label');for(const node of [...label.childNodes])if(node.nodeType===3)node.remove();const title=document.createElement('span');title.textContent=text;label.prepend(title);if(help){const note=document.createElement('small');note.textContent=help;label.append(note)}}
-rename('scanMinPrice','מחיר מניה מינימלי ($)');rename('scanMinVolume','מחזור ביחס לממוצע','1 = המחזור הממוצע; 1.5 = פי אחד וחצי.');rename('scanAbove20','מעל MA20 ללונג, מתחת MA20 לשורט');rename('scanRisingVolume','תנועה בכיוון התרחיש עם מחזור גבוה');
+rename('scanMinPrice','מחיר מניה מינימלי ($)');rename('scanMinVolume','מחזור ביחס לממוצע');rename('scanAbove20','מעל MA20 ללונג, מתחת MA20 לשורט');rename('scanRisingVolume','תנועה בכיוון התרחיש עם מחזור גבוה');
 const count=document.createElement('p');count.className='scanner-active-filters';count.setAttribute('role','status');basic.append(count);
 function updateCount(){const checked=advanced.querySelectorAll('input[type=checkbox]:checked').length;count.textContent=checked?'בנוסף: '+checked+' מסנני סימון מתקדמים פעילים. פתח את המסננים המתקדמים לבדיקת כל הערכים.':'אפשרויות נוספות נמצאות במסננים המתקדמים.'}
 scanner.addEventListener('input',updateCount);scanner.addEventListener('change',updateCount);updateCount();
@@ -45,5 +45,5 @@ $('scanAsafRules').onclick=()=>{
 };
 
 const noviceNotes=[['scanMinMarketCap','capHelp'],['scanAbove20','maHelp'],['scanMinVolume','volumeFilterHelp']].map(([id,key])=>{const field=$(id),note=document.createElement('small');note.id=id+'NoviceHelp';note.translate=false;field.closest('label').append(note);field.setAttribute('aria-describedby',[field.getAttribute('aria-describedby'),note.id].filter(Boolean).join(' '));return {note,key}});
-function paintBeginnerScanner(){const language=document.documentElement.lang||'he';const button=$('scanDiscover');button.translate=false;button.textContent=helpCopy('scanStart',language);intro.translate=false;intro.textContent=helpCopy('scanIdle',language);const basicHelp=basic.querySelector('p');basicHelp.translate=false;basicHelp.textContent=helpCopy('scanBasicHelp',language);for(const {note,key} of noviceNotes)note.textContent=helpCopy(key,language)}
+function paintBeginnerScanner(){const language=document.documentElement.lang||'he';const button=$('scanDiscover');button.translate=false;button.textContent=helpCopy('scanStart',language);intro.translate=false;intro.textContent=helpCopy('scanIntro',language);const basicHelp=basic.querySelector('p');basicHelp.translate=false;basicHelp.textContent=helpCopy('scanBasicHelp',language);for(const {note,key} of noviceNotes)note.textContent=helpCopy(key,language)}
 window.addEventListener('asaf:language',paintBeginnerScanner);paintBeginnerScanner();
