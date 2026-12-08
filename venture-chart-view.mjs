@@ -15,7 +15,7 @@ export function createVentureChartView(local){
  const panel=document.getElementById('localChartPanel'),empty=document.getElementById('chartEmpty');
  const host=document.createElement('section');host.className='panel venture-chart';host.hidden=true;
  const title=document.createElement('h3'),note=document.createElement('p'),image=document.createElement('img'),legend=document.createElement('ul'),missing=document.createElement('p');
- const reading=document.createElement('section'),largeReading=document.createElement('section');reading.id='ventureChartReading';largeReading.id='ventureChartLargeReading';reading.className=largeReading.className='chart-reading-summary';reading.translate=largeReading.translate=false;
+ const reading=document.createElement('section'),largeReading=document.createElement('details');reading.id='ventureChartReading';largeReading.id='ventureChartLargeReading';reading.className=largeReading.className='chart-reading-summary';reading.translate=largeReading.translate=false;
  const levels=document.createElement('dl'),largeLevels=document.createElement('dl');levels.id='ventureChartLevels';largeLevels.id='ventureChartLargeLevels';image.setAttribute('aria-describedby',reading.id+' '+levels.id);
  const toolbar=document.createElement('div'),expand=document.createElement('button');toolbar.className='venture-chart-toolbar';expand.type='button';toolbar.append(title,expand);
  image.style.cssText='display:block;width:100%;height:auto;border-radius:12px';legend.className='venture-chart-legend';missing.className='muted';
@@ -29,10 +29,10 @@ export function createVentureChartView(local){
   if(!snapshot)return;
   const heading=snapshot.symbol+' · '+snapshot.interval+' · '+snapshot.latestBarTime;title.textContent=largeTitle.textContent=heading;
   image.alt=largeImage.alt=heading+(snapshot.scannerContext?' · '+translate('גרף מסומן מהסורק'):'');
-  const language=document.documentElement.lang||'he',facts=chartReadingLines(snapshot.readingSummary,language);
+  const language=document.documentElement?.lang||'he',facts=chartReadingLines(snapshot.readingSummary,language);
   for(const section of [reading,largeReading]){
    section.replaceChildren();section.hidden=!facts.length;
-   if(facts.length){const h=document.createElement('h4'),date=document.createElement('p'),dl=document.createElement('dl');h.textContent=helpCopy('summaryTitle',language);date.textContent=snapshot.latestBarTime+' · '+helpCopy('notLive',language);for(const [label,text] of facts){const term=document.createElement('dt'),value=document.createElement('dd');term.textContent=label;value.textContent=text;dl.append(term,value)}section.append(h,date,dl)}
+   if(facts.length){const h=document.createElement(section===largeReading?'summary':'h4'),date=document.createElement('p'),dl=document.createElement('dl');h.textContent=helpCopy('summaryTitle',language);date.textContent=snapshot.latestBarTime+' · '+helpCopy('notLive',language);for(const [label,text] of facts){const term=document.createElement('dt'),value=document.createElement('dd');term.textContent=label;value.textContent=text;dl.append(term,value)}section.append(h,date,dl)}
   }
   for(const list of [levels,largeLevels]){
    list.replaceChildren();

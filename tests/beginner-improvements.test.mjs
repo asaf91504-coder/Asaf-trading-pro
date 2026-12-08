@@ -19,7 +19,7 @@ test('accessible descriptions derive direction and averages without returning so
  const result=chartReadingSummary(snapshot);
  assert.equal(result.candleDirection,'up');assert.equal(result.ma20,'above');assert.equal(result.ma150,'above');assert.equal(result.volumeTrend,'higher');
  assert.ok(result.changePercent>0);
- assert.deepEqual(Object.keys(result).sort(),['candleDirection','changePercent','ma20','ma150','volumeTrend']);
+ assert.deepEqual(Object.keys(result).sort(),['candleDirection','changePercent','ma20','ma150','volumeTrend'].sort());
  assert.equal(chartReadingSummary({...snapshot,bars:[]}),null);
  assert.equal(chartReadingSummary({...snapshot,latestBarTime:'2000-01-01'}),null);
 });
