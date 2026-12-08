@@ -1,6 +1,8 @@
 // Preserve every scanner field and its handlers; change only the presentation.
 import {asafScannerPreset} from './scanner-presets.mjs';
 import {helpCopy} from './beginner-help-copy.mjs';
+import {flowCopy} from './novice-flow-copy.mjs';
+import {activeAdvancedCriteria} from './scanner-active-criteria.mjs';
 const $=id=>document.getElementById(id),scanner=$('scanner');
 const heading=scanner.querySelector('.section-heading');
 heading.querySelector('h2').textContent='מצא מניות למחקר';
@@ -13,13 +15,23 @@ const discover=document.createElement('section');discover.className='scanner-dis
 const basic=document.createElement('section');basic.className='scanner-basic';basic.setAttribute('aria-labelledby','scannerBasicTitle');basic.innerHTML='<h3 id="scannerBasicTitle">2 · תנאים עיקריים</h3><p>אפשר להתחיל עם ההגדרות הקיימות. לאחר שינוי תנאי לחץ על ״עדכן תוצאות לפי המסננים״. החישוב מתבצע בשרת.</p><div class="scanner-fields"></div>';
 const advanced=document.createElement('details');advanced.className='scanner-advanced';advanced.innerHTML='<summary>מסננים מתקדמים</summary><p>תנופה, תנודתיות ותבניות טכניות. תנאים שסומנו ממשיכים לפעול גם כשהאזור סגור.</p><div class="scanner-fields"></div>';
 const filterRow=$('scanMinPrice').closest('.row');filterRow.before(basic,advanced);
-const simple=new Set(['scanMinMarketCap','scanMinPrice','scanMinVolume','scanAbove20','scanRisingVolume','scanScenarioSide']);
+const simple=new Set(['scanMinMarketCap','scanMinPrice','scanMinVolume','scanAbove20','scanRisingVolume','scanScenarioSide','scanMinMeasuredMove']);
 for(const label of [...filterRow.querySelectorAll('label')]){const field=label.querySelector('input,select');(simple.has(field?.id)?basic:advanced).querySelector('.scanner-fields').append(label);if(field?.type==='checkbox')label.classList.add('scanner-check')}
 filterRow.remove();
 function rename(id,text,help){const input=$(id),label=input.closest('label');for(const node of [...label.childNodes])if(node.nodeType===3)node.remove();const title=document.createElement('span');title.textContent=text;label.prepend(title);if(help){const note=document.createElement('small');note.textContent=help;label.append(note)}}
 rename('scanMinPrice','מחיר מניה מינימלי ($)');rename('scanMinVolume','מחזור ביחס לממוצע');rename('scanAbove20','מעל MA20 ללונג, מתחת MA20 לשורט');rename('scanRisingVolume','תנועה בכיוון התרחיש עם מחזור גבוה');
 const count=document.createElement('p');count.className='scanner-active-filters';count.setAttribute('role','status');basic.append(count);
-function updateCount(){const checked=advanced.querySelectorAll('input[type=checkbox]:checked').length;count.textContent=checked?'בנוסף: '+checked+' מסנני סימון מתקדמים פעילים. פתח את המסננים המתקדמים לבדיקת כל הערכים.':'אפשרויות נוספות נמצאות במסננים המתקדמים.'}
+count.translate=false;
+function updateCount(){
+ const language=document.documentElement.lang||'he',settings={};
+ for(const field of advanced.querySelectorAll('input,select'))settings[field.id]=field.type==='checkbox'?field.checked:field.value;
+ const active=activeAdvancedCriteria(settings),items=active.map(({id,value,option})=>{
+  const field=$(id),label=field.closest('label');
+  const title=[...label.childNodes].filter(node=>node.nodeType===3||node.nodeType===1&&node.tagName==='SPAN').map(node=>node.textContent.trim()).filter(Boolean).join(' ');
+  return title+(option?' · '+field.selectedOptions[0].textContent:value?' · '+value:'');
+ });
+ count.textContent=active.length?flowCopy('advancedTitle',language)+' '+items.join('; ')+'. '+flowCopy('advancedOpen',language):flowCopy('advancedNone',language);
+}
 scanner.addEventListener('input',updateCount);scanner.addEventListener('change',updateCount);updateCount();
 const methodology=$('scanStatus').nextElementSibling;if(methodology?.tagName==='P'){const details=document.createElement('details');details.className='scanner-methodology';const summary=document.createElement('summary');summary.textContent='איך מחושבים הנתונים?';methodology.before(details);details.append(summary,methodology)}
 const resultTitle=document.createElement('h3');resultTitle.textContent='3 · תוצאות הסריקה';$('scanStatus').before(resultTitle);
@@ -45,5 +57,5 @@ $('scanAsafRules').onclick=()=>{
 };
 
 const noviceNotes=[['scanMinMarketCap','capHelp'],['scanAbove20','maHelp'],['scanMinVolume','volumeFilterHelp']].map(([id,key])=>{const field=$(id),note=document.createElement('small');note.id=id+'NoviceHelp';note.translate=false;field.closest('label').append(note);field.setAttribute('aria-describedby',[field.getAttribute('aria-describedby'),note.id].filter(Boolean).join(' '));return {note,key}});
-function paintBeginnerScanner(){const language=document.documentElement.lang||'he';const button=$('scanDiscover');button.translate=false;button.textContent=helpCopy('scanStart',language);intro.translate=false;intro.textContent=helpCopy('scanIntro',language);const basicHelp=basic.querySelector('p');basicHelp.translate=false;basicHelp.textContent=helpCopy('scanBasicHelp',language);for(const {note,key} of noviceNotes)note.textContent=helpCopy(key,language)}
+function paintBeginnerScanner(){const language=document.documentElement.lang||'he';const button=$('scanDiscover');button.translate=false;button.textContent=helpCopy('scanStart',language);intro.translate=false;intro.textContent=helpCopy('scanIntro',language);const basicHelp=basic.querySelector('p');basicHelp.translate=false;basicHelp.textContent=helpCopy('scanBasicHelp',language);for(const {note,key} of noviceNotes)note.textContent=helpCopy(key,language);updateCount()}
 window.addEventListener('asaf:language',paintBeginnerScanner);paintBeginnerScanner();

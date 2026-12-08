@@ -88,7 +88,9 @@ function freshApproval(v,now){return v.status==='approved'&&now-Date.parse(v.ite
 export function visibleSetups(context,reviewer,now){
  const {scan,book,candidates}=context;
  const published=Object.values(book).filter(v=>freshApproval(v,now)).map(v=>publishedItem(v.item,v.at));
- return {reviewer,published,updatedAt:scan.updatedAt||scan.completedAt,completedAt:scan.completedAt,nextUpdateAt:scan.nextUpdateAt,stale:scan.stale,partial:scan.partial,...(scan.queueUnavailable?{queueUnavailable:true}:{}),...(reviewer?{queue:candidates.map(item=>{
+ const progress=scan.progress;
+ const safeProgress=progress&&typeof progress.complete==='boolean'&&Number.isSafeInteger(progress.processed)&&Number.isSafeInteger(progress.total)&&progress.processed>=0&&progress.total>=progress.processed?{processed:progress.processed,total:progress.total,complete:progress.complete}:null;
+ return {reviewer,published,updatedAt:scan.updatedAt||scan.completedAt,completedAt:scan.completedAt,nextUpdateAt:scan.nextUpdateAt,stale:scan.stale,partial:scan.partial,...(safeProgress?{progress:safeProgress}:{}),...(scan.queueUnavailable?{queueUnavailable:true}:{}),...(reviewer?{queue:candidates.map(item=>{
   const entry=book[item.id],draft=entry?.draft;
   if(entry?.status==='approved'&&entry.original)return {...publishedItem(entry.item,entry.at),status:'approved',originalScenario:item.scenario};
   return {...item,status:entry?.status||'pending',...(entry?.status!=='approved'&&draft?{draft:{revision:draft.revision,title:draft.title,analysis:draft.analysis,...Object.fromEntries(PRICE_FIELDS.map(k=>[k,draft[k]]))}}:{})};
