@@ -3,6 +3,10 @@ import {authState,refreshAuth} from './auth-ui.mjs';
 import {forgetGoogleAttempt,googleLoginAttemptMs,oauthGoogleOptions,usesIosGoogleRedirect} from './google-login-flow.mjs';
 import {welcomeMessage} from './welcome-message.mjs';
 const $=id=>document.getElementById(id),button=$('googlePrepare'),status=$('googleLoginStatus'),slot=$('googleLoginButton');
+const disclaimer=$('registrationDisclaimer');
+function renderDisclaimer(){$('registrationDisclaimerRow').hidden=authState.authenticated}
+renderDisclaimer();
+disclaimer.onchange=()=>{if(!disclaimer.checked)clearAttempt()};
 let scriptPromise=null,redirectEnabled=false,active=null;
 const authKey=()=>authState.authenticated?'member:'+(authState.memberId||''):'signed-out';
 const expired=attempt=>Date.now()-attempt.startedAt>=googleLoginAttemptMs;
@@ -28,11 +32,12 @@ async function post(body){const r=await fetch('/.netlify/functions/google-auth',
 async function setup(){try{const r=await fetch('/.netlify/functions/google-auth',{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error();const c=await r.json();redirectEnabled=c.redirectEnabled===true;button.disabled=!c.enabled;status.textContent=c.enabled?(c.signupEnabled?'אפשר להיכנס או לפתוח חשבון עם Google.':'אפשר להיכנס עם Google לחשבון מקושר. הרשמה חדשה טרם נפתחה.'):'כניסה עם Google בהכנה — מחכים להשלמת הגדרת החיבור.'}catch{button.disabled=false;status.textContent='לא ניתן לבדוק את חיבור Google כרגע.'}}
 button.onclick=async()=>{
  clearAttempt();
+ if(!authState.authenticated&&!disclaimer.checked){status.textContent='לפני ההרשמה יש לאשר שהתוכן באתר אינו מהווה ייעוץ פיננסי או ייעוץ השקעות.';disclaimer.reportValidity();return}
  const attempt={auth:authKey(),startedAt:Date.now(),nonce:null,timer:null};
  active=attempt;
  button.disabled=true;slot.replaceChildren();status.classList.remove('welcome-message');status.removeAttribute('dir');
  try{
-  const linking=authState.authenticated,begin=await post({action:'begin'});
+  const linking=authState.authenticated,begin=await post({action:'begin',financialDisclaimerAccepted:disclaimer.checked===true});
   if(active!==attempt)return;
   attempt.nonce=begin.nonce;await loadGoogle();
   if(active!==attempt)return;
@@ -60,6 +65,7 @@ $('accountLogoutAll').onclick=async()=>{if(!window.confirm('לנתק את כל �
 $('accountDelete').onclick=async()=>{if(!window.confirm('למחוק את כל העותקים שבחשבון — מעקב, יומן, מחקר, העדפות, קווים, שיחות שמורות והתראות — ולסגור את החשבון? לא ניתן לבטל פעולה זו. הנתונים המקומיים במכשיר יישארו.'))return;try{await accountRequest({action:'delete',confirmation:'DELETE'});await refreshAuth({fresh:true});$('accountActionStatus').textContent='החשבון נסגר והעותקים האישיים שבשרת נמחקו. העותק המקומי לא שונה.'}catch(e){$('accountActionStatus').textContent=e.message}};
 $('adminForm').onsubmit=async e=>{e.preventDefault();const action=$('adminAction').value;if(action!=='status'&&!window.confirm('לעדכן את הגישה למשתמש שבחרת? הכניסות הקיימות שלו יבוטלו.'))return;try{const d=await accountRequest({action:'admin-'+action,email:$('adminEmail').value});$('adminStatus').textContent=d.exists?'חשבון '+d.memberId+' · '+(d.enabled?'פעיל':'חסום'):'לא נמצא חשבון.'}catch(err){$('adminStatus').textContent=err.message}};
 window.addEventListener('asaf:auth',()=>{
+ renderDisclaimer();
  if(active&&(active.auth!==authKey()||(authState.checkAvailable===true&&!authState.enabled))){
   clearAttempt();status.textContent='מצב הכניסה השתנה. אפשר להתחיל שוב.';
  }else if(active&&expired(active))expireAttempt(active);
