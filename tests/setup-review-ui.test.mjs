@@ -1,5 +1,6 @@
 import {archiveCopy} from '../setup-archive-copy.mjs';
 import {withinSetupWeek,SETUP_WEEK_MS} from '../setup-lifetime.mjs';
+import {setupClock} from '../setup-clock.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -18,15 +19,15 @@ const source=read('setups-ui.mjs').replace(/^import .*\n/gm,'');
 const candidate={id:'a'.repeat(64),symbol:'AAPL',status:'pending',pattern:'Generated',scenario:{side:'long',entry:110,stop:100,target:130}};
 const rev='12345678-1234-1234-1234-123456789abc';
 const next={...candidate,draft:{revision:rev,title:'Review <script>',analysis:'Author',entry:111,stop:100,target:130}};
-function harness(lang='he',href='https://asafpro.com/setups'){
- const elements=new Map(),events={},post=[],queue=[];
+function harness(lang='he',href='https://asafpro.com/setups',deviceNow=Date.now()){
+ const elements=new Map(),events={},post=[],queue=[],timers=new Map();let elapsed=0,timerId=0;
  function node(tag){
   const attrs={},listeners={},children=[];
   return {tag,attrs,listeners,children,value:'',style:{},classList:{add(){},remove(){},contains(){return false}},
    setAttribute(k,v){attrs[k]=v},append(...n){children.push(...n)},replaceChildren(...n){children.splice(0,children.length,...n)},
    addEventListener(k,v){listeners[k]=v},focus(){this.focused=true}};
  }
- const document={documentElement:{lang},createElement:node,getElementById:id=>{
+ const document={documentElement:{lang},createElement:node,addEventListener:(e,fn)=>events[e]=fn,getElementById:id=>{
   if(!elements.has(id)){const n=node('element');if(id==='filter')n.value='pending';if(id==='manualForm'){
    const entries=['symbol','side','atr14','entry','stop','target','title','analysis','ownAnalysis'].map(name=>Object.assign(node('input'),{name}));
    entries.namedItem=name=>entries.find(n=>n.name===name);
@@ -36,15 +37,18 @@ function harness(lang='he',href='https://asafpro.com/setups'){
  },querySelector:()=>null};
  const fetch=async(_path,opts)=>{
   if(opts?.body)post.push(JSON.parse(opts.body));const body=queue.shift();assert.ok(body,'Unexpected network request');if(body instanceof Error)throw body;
-  return {ok:true,json:async()=>body};
+  return {ok:true,json:async()=>!opts?.body?{serverNow:Date.now(),...body}:body};
  };
- const context=vm.createContext({document,window:{location:{href},addEventListener:(e,fn)=>events[e]=fn},fetch,AbortSignal,setupDraftPrefill,archiveCopy,withinSetupWeek,languageCode,requestSetups,setupLoadingMessage,setupQuality,setupApprovalNotice,setupScanStatus,setupVisualModel,scannerVisualModel,visualCopy,Date,Number,Promise});
+ const clock=stamp=>setupClock(stamp,()=>elapsed);
+ const context=vm.createContext({document,window:{location:{href},addEventListener:(e,fn)=>events[e]=fn},fetch,AbortSignal,setupDraftPrefill,archiveCopy,withinSetupWeek,setupClock:clock,
+  setTimeout:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,at:elapsed+delay});return id},clearTimeout:id=>timers.delete(id),
+  languageCode,requestSetups,setupLoadingMessage,setupQuality,setupApprovalNotice,setupScanStatus,setupVisualModel,scannerVisualModel,visualCopy,Date:class extends Date{static now(){return deviceNow}},Number,Promise});
  const visuals=read('research-visuals-ui.mjs').replace(/^import .*\n/gm,'').replace(/^export /gm,'');
  context.setupBreakdown=vm.runInContext('(function(){'+visuals+';return setupBreakdown})()',context);
  vm.runInContext(source,context);
- return {get:document.getElementById,events,post,queue,all:function all(node){return [node,...node.children.flatMap(all)]}};
+ return {get:document.getElementById,document,events,post,queue,advance(ms){elapsed+=ms;for(const [id,timer] of [...timers])if(timer.at<=elapsed){timers.delete(id);timer.fn()}},all:function all(node){return [node,...node.children.flatMap(all)]}};
 }
-const state=(queue,published=[])=>({reviewer:true,published,queue,completedAt:'2026-11-20T12:00:00Z'});
+const state=(queue,published=[])=>({reviewer:true,published:published.map(item=>({approvedAt:new Date().toISOString(),...item})),queue,completedAt:'2026-11-20T12:00:00Z'});
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 test('empty publication area explains owner approval without posting a review decision',async()=>{
  const h=harness();h.queue.push(state([candidate]));await h.events.pageshow();
@@ -76,7 +80,7 @@ test('owner UI keeps Save draft separate from Approve, preserves typed text as t
  assert.deepEqual(h.post[1],{id:candidate.id,decision:'approved',revision:rev});
 });
 test('regular viewers cannot see the owner editor; labels and narrow mobile styling exist',async()=>{
- const h=harness();h.queue.push({reviewer:false,published:[candidate]});await h.events.pageshow();
+ const h=harness();h.queue.push({...state([],[candidate]),reviewer:false});await h.events.pageshow();
  assert.equal(h.get('review').hidden,true);
  assert.equal(h.all(h.get('published')).some(node=>node.tag==='button'||node.tag==='form'),false);
  for(const locale of Object.keys(languageNames).filter(code=>code!=='he')){
@@ -184,4 +188,50 @@ test('archive is hidden for other accounts and shows only the selected outcome t
  cards=h.all(h.get('setupArchiveCards'));assert.ok(cards.some(n=>n.textContent==='MSFT'));assert.ok(!cards.some(n=>n.textContent==='AAPL'));
  h.queue.push(new TypeError('offline'));await h.get('refresh').onclick();
  assert.ok(!h.all(h.get('setupArchiveCards')).some(n=>n.textContent==='MSFT'));
+});
+
+test('an open public tab removes approvals at the server deadline despite a wrong device clock',async()=>{
+ const at=Date.parse('2026-12-01T12:00:00Z'),boundary=at+SETUP_WEEK_MS;
+ for(const skew of [-400,400]){
+  const h=harness('he','https://asafpro.com/setups',boundary+skew*86400000);
+  h.queue.push({reviewer:false,serverNow:boundary-50,published:[{...candidate,approvedAt:new Date(at).toISOString()}]});
+  await h.events.pageshow();
+  const visible=()=>h.all(h.get('published')).some(n=>n.textContent==='AAPL');
+  assert.equal(visible(),true);
+  h.advance(49);assert.equal(visible(),true);
+  h.advance(1);assert.equal(visible(),false);
+  assert.equal(h.post.length,0);
+ }
+});
+
+test('owner expiry removes the public card and reloads the private archive without setting a result',async()=>{
+ const at=Date.parse('2026-12-01T12:00:00Z'),boundary=at+SETUP_WEEK_MS;
+ const h=harness(),item={...candidate,approvedAt:new Date(at).toISOString()};
+ h.queue.push({reviewer:true,canAuthor:true,serverNow:boundary-1,published:[item],archive:[]});
+ await h.events.pageshow();
+ h.queue.push({reviewer:true,canAuthor:true,serverNow:boundary,published:[],archive:[{...item,outcome:{status:'open',reason:'unverified'}}]});
+ h.advance(1);await tick();
+ assert.equal(h.all(h.get('published')).some(n=>n.textContent==='AAPL'),false);
+ assert.equal(h.all(h.get('setupArchiveCards')).some(n=>n.textContent==='AAPL'),true);
+ assert.equal(h.all(h.get('setupArchiveCards')).some(n=>n.textContent==='אין נתונים מאומתים מספיק לקביעה.'),true);
+ assert.equal(h.post.length,0);
+});
+
+test('failed refresh uses elapsed server time and waking a visible tab rechecks the server',async()=>{
+ const boundary=Date.parse('2026-12-08T12:00:00Z'),at=boundary-SETUP_WEEK_MS;
+ const h=harness('he','https://asafpro.com/setups',0),item={...candidate,approvedAt:new Date(at).toISOString()};
+ h.queue.push({reviewer:false,serverNow:boundary-100,published:[item]});await h.events.pageshow();
+ h.advance(99);h.queue.push(new TypeError('offline'));await h.get('refresh').onclick();
+ assert.equal(h.all(h.get('published')).some(n=>n.textContent==='AAPL'),true);
+ h.advance(1);
+ assert.equal(h.all(h.get('published')).some(n=>n.textContent==='AAPL'),false);
+ h.queue.push({reviewer:false,serverNow:boundary,published:[]});h.document.visibilityState='visible';
+ h.events.visibilitychange();await tick();assert.equal(h.queue.length,0);
+ assert.equal(h.post.length,0);
+});
+
+test('a response without a valid server timestamp cannot extend publication using the phone clock',async()=>{
+ const h=harness();h.queue.push({reviewer:false,serverNow:null,published:[{...candidate,approvedAt:new Date().toISOString()}]});
+ await h.events.pageshow();
+ assert.equal(h.all(h.get('published')).some(n=>n.textContent==='AAPL'),false);
 });

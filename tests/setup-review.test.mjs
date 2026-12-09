@@ -164,3 +164,15 @@ test('approved scanner setups survive a missing scanner through day seven then b
  const attempt=await make(SETUP_WEEK_MS)(request('setups',{action:'set-archive-outcome',id,status:'success'},x.other.cookie));
  assert.equal(attempt.status,403);
 });
+
+test('a read crossing the seven-day boundary filters again and supplies the final server clock',async()=>{
+ const x=setup(),id=(await get(x)).queue[0].id;
+ await x.handler(request('setups',{id,decision:'approved'},x.owner.cookie));
+ let calls=0;
+ const boundary=x.now+SETUP_WEEK_MS;
+ const handler=createSetupsHandler({env:x.env,run:x.run,now:()=>++calls<3?boundary-1:boundary});
+ const response=await handler(request('setups',null,x.other.cookie)),body=await response.json();
+ assert.equal(response.status,200);assert.equal(body.serverNow,boundary);
+ assert.deepEqual(body.published,[]);assert.equal(body.archive,undefined);
+ assert.match(response.headers.get('Cache-Control'),/no-store/);
+});
