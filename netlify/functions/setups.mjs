@@ -1,4 +1,5 @@
 import {privateSetupOutcomes,recordPrivateSetupOutcome,editableOutcomes} from '../../server/setup-outcomes.mjs';
+import {withinSetupWeek} from '../../setup-lifetime.mjs';
 import {currentUser,cookieToken,digest} from '../../server/auth-core.mjs';
 import {subscriptionGuard} from '../../server/billing.mjs';
 import {command,storageKey} from '../../server/storage.mjs';
@@ -67,6 +68,10 @@ export function createSetupsHandler({env=process.env,run=command,now=()=>Date.no
     const history=[...manual.manualArchive,...archivedScannerSetups(context?.book||{},when)].sort((a,b)=>b.approvedAt.localeCompare(a.approvedAt));
     Object.assign(body,{canAuthor:true,manualQueue:manual.manualQueue,archive:await privateSetupOutcomes(history,{user,env,run,now:when})});
    }
+   // A slow queue/history read may cross an approval's expiry. Recheck at the
+   // response boundary and provide a clock for tabs that remain open.
+   body.serverNow=now();
+   body.published=body.published.filter(item=>withinSetupWeek(item.approvedAt,body.serverNow));
    return reply(body);
   }
  }catch(e){return reply({error:e instanceof MarketError?e.message:'הסטאפים אינם זמינים כרגע. נסה שוב מאוחר יותר.'},e instanceof MarketError?e.status:503)}

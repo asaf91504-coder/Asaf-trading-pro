@@ -1,5 +1,6 @@
 import {archiveCopy} from './setup-archive-copy.mjs';
 import {withinSetupWeek} from './setup-lifetime.mjs';
+import {setupClock} from './setup-clock.mjs';
 import {setupDraftPrefill} from './setup-draft-link.mjs';
 import {languageCode} from './interface-language.mjs';
 import {requestSetups,setupLoadingMessage} from './setup-loading.mjs';
@@ -11,6 +12,7 @@ const $=id=>document.getElementById(id);
 const locale=()=>languageCode(document.documentElement.lang);
 const names={entry:'כניסה',stop:'סטופ',target:'יעד יציאה'};
 let data=null,busy=false,editing=null,usedDraftLink=false,archiveLimit=24,archiveFilter="all";
+let setupTime=setupClock(NaN),expiryTimer;
 const el=(tag,text='',className)=>{const node=document.createElement(tag);node.textContent=text;if(className)node.className=className;return node};
 function date(value){if(value==null||value==='')return '—';const stamp=new Date(value);return Number.isFinite(stamp.getTime())?stamp.toLocaleString(locale()):'—'}
 function candleDate(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(value||''))return '—';const stamp=new Date(value+'T00:00:00Z');return Number.isFinite(stamp.getTime())?stamp.toLocaleDateString(locale(),{timeZone:'UTC'}):'—'}
@@ -130,7 +132,20 @@ function card(item,review){
  node.append(actions);return node;
 }
 const allQueue=()=>[...(data.manualQueue||[]),...(data.queue||[])];
+function scheduleExpiry(){
+ clearTimeout(expiryTimer);
+ const remaining=setupTime.remaining(data.published);
+ if(remaining!==null)expiryTimer=setTimeout(()=>{
+  if(!data)return;
+  render();
+  // Load the private archive after removing the expired public card, even if
+  // the network is unavailable. Reads never approve or change an outcome.
+  if(data.canAuthor===true&&!busy)void perform(load,{reload:true});
+ },remaining);
+}
 function render(){
+ data.published=data.published.filter(item=>withinSetupWeek(item.approvedAt,setupTime.now()));
+ scheduleExpiry();
  const queue=allQueue().filter(x=>$('filter').value==='all'||x.status===$('filter').value);
  for(const [id,items,review] of [['published',data.published.map(x=>x.manual&&data.canAuthor?(data.manualQueue||[]).find(y=>y.id===x.id)||{...x,status:'approved'}:{...x,status:'approved'}),data.reviewer],['queue',queue,true]]){
   const host=$(id);host.replaceChildren();
@@ -185,7 +200,7 @@ const jsonRequest=body=>requestSetups(fetch,{body,language:locale()});
 const post=body=>jsonRequest(body);
 async function load(){
  if(!data)$('status').textContent=setupLoadingMessage('loading',locale());
- const result=await jsonRequest();data=result;
+ const result=await jsonRequest();setupTime=setupClock(result.serverNow);data=result;
  if(editing){
   const item=data.reviewer&&allQueue().find(item=>item.id===editing.id&&item.status==='pending'&&(item.manual?data.canAuthor===true:!data.stale));
   if(!item||(item.draft?.revision??null)!==editing.revision)editing=null;
@@ -202,10 +217,10 @@ async function perform(work,{reload=false}={}){
  try{await work();$('status').classList.remove('error')}
  catch(e){
   if(!data||[401,403].includes(e.status)){
-   data=null;editing=null;$('status').textContent=e.message;$('status').classList.add('error');
+   clearTimeout(expiryTimer);data=null;editing=null;$('status').textContent=e.message;$('status').classList.add('error');
    $('published').replaceChildren();$('queue').replaceChildren();$('review').hidden=true;$('manualSetup').hidden=true;$('count').textContent='';$('setupArchive').hidden=true;$('setupArchiveCards').replaceChildren();
   }else if(reload){
-   const now=Date.now();
+   const now=setupTime.now();
    data={...data,stale:true,partial:true,queue:[],manualQueue:[],archive:[],published:data.published.filter(item=>withinSetupWeek(item.approvedAt,now))};editing=null;render();
    $('status').textContent=e.message+' '+setupLoadingMessage('previous',locale());$('status').classList.add('error');
   }else reportError(e.message);
@@ -247,4 +262,9 @@ manualForm.onsubmit=event=>{
 $('filter').onchange=()=>{if(data){editing=null;render()}};
 $('refresh').onclick=()=>perform(load,{reload:true});
 window.addEventListener('pageshow',()=>perform(load,{reload:true}));
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState!=='visible')return;
+ if(data)render();
+ void perform(load,{reload:true});
+});
 window.addEventListener('asaf:language',()=>{if(data&&!busy&&!$('status').classList.contains('error')){render();renderStatus()}});
