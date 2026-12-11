@@ -137,16 +137,35 @@ test('manual authoring is owner-only and submits just a new private draft even w
  assert.equal(h.get('manualSetup').hidden,false);
  const form=h.get('manualForm');
  const field=name=>form.elements.namedItem(name);
- for(const [key,value] of Object.entries({symbol:'MSFT',side:'long',atr14:'3.5',entry:'100',target:'120',title:'Title',analysis:'A thesis'}))field(key).value=value;
- field('ownAnalysis').checked=true;form.listeners.input();
- assert.equal(field('stop').value,'93');
+ for(const [key,value] of Object.entries({symbol:'MSFT',side:'long',atr14:'120',entry:'126',stop:'123.456789',target:'140',title:'Title',analysis:'A thesis'}))field(key).value=value;
+ field('ownAnalysis').checked=true;form.listeners.input?.();form.listeners.change?.();
+ assert.equal(field('stop').value,'123.456789');
  h.queue.push({status:'pending',revision:rev},{reviewer:true,canAuthor:true,published:[],queue:[],manualQueue:[manual],stale:true});
  form.onsubmit({preventDefault(){}});await tick();
- assert.deepEqual(h.post[0],{action:'create-manual-draft',idea:{symbol:'MSFT',side:'long',atr14:3.5,entry:100,target:120,title:'Title',analysis:'A thesis',ownAnalysis:true}});
+ assert.deepEqual(h.post[0],{action:'create-manual-draft',idea:{symbol:'MSFT',side:'long',atr14:120,entry:126,stop:123.456789,target:140,title:'Title',analysis:'A thesis',ownAnalysis:true}});
  const buttons=h.all(h.get('queue'));
  assert.equal(buttons.find(n=>n.textContent==='אשר לפרסום').disabled,false);
  assert.equal(buttons.find(n=>n.textContent==='הרמות המקוריות מהסורק'),undefined);
  for(const locale of Object.keys(languageNames).filter(code=>code!=='he'))assert.ok(launchTranslations[locale]['הוספת סטאפ ידני']);
+});
+
+test('manual draft editor allows all fields and keeps the typed stop independent of entry and ATR',async()=>{
+ const manual={...candidate,manual:true,atr14:3.5,draft:{revision:rev,analysis:'A thesis'}};
+ const h=harness(),state={reviewer:true,canAuthor:true,published:[],queue:[],manualQueue:[manual],stale:true};
+ h.queue.push(state);await h.events.pageshow();
+ h.all(h.get('queue')).find(n=>n.textContent==='ערוך טיוטה').onclick();
+ const form=h.all(h.get('queue')).find(n=>n.tag==='form'),fields=h.all(form);
+ const field=name=>fields.find(n=>n.name===name);
+ assert.equal(field('atr14').value,'3.5');assert.equal(field('symbol').value,'AAPL');assert.equal(field('side').value,'long');
+ assert.notEqual(field('stop').readOnly,true);
+ for(const [key,value] of Object.entries({stop:'۱۳۰٫۱۲۳۴۵۶',symbol:'NVDA',side:'short',atr14:'120',entry:'126',target:'110',title:'Manual title',analysis:'Manual analysis'})){
+  field(key).value=value;field(key).listeners.input();
+ }
+ assert.equal(field('stop').value,'۱۳۰٫۱۲۳۴۵۶');
+ h.queue.push({status:'pending',revision:rev},state);form.onsubmit({preventDefault(){}});await tick();
+ assert.deepEqual(h.post[0],{action:'edit-manual-draft',id:manual.id,revision:rev,edits:{symbol:'NVDA',side:'short',atr14:120,entry:126,stop:130.123456,target:110,title:'Manual title',analysis:'Manual analysis'}});
+ const html=read('setups.html'),stopTag=html.match(/<input name="stop"[^>]*>/)[0];
+ assert.doesNotMatch(stopTag,/readonly/);assert.match(stopTag,/inputmode="decimal"/);assert.match(stopTag,/required/);
 });
 
 

@@ -4,11 +4,10 @@ import {MarketError} from './market-feed.mjs';
 import {storageKey} from './storage.mjs';
 import {isChatOwner} from './owner-chat.mjs';
 import {canReviewSetups,draftText,setupMutationActor} from './setup-review.mjs';
-import {exactTwoAtrStop} from './setup-atr.mjs';
 
 const LIMIT=60;
 const SYMBOL=/^(?:[A-Z0-9]{2,12}:)?[A-Z0-9][A-Z0-9.-]{0,19}$/;
-const fields=['entry','target','title','analysis'];
+const fields=['symbol','side','atr14','entry','stop','target','title','analysis'];
 const invalid=()=>new MarketError('שדות הסטאפ הידני אינם תקינים.',400);
 const conflict=()=>new MarketError('טיוטת הסטאפ השתנתה. רענן את העמוד ונסה שוב.',409);
 export const canAuthorSetup=(user,env)=>isChatOwner(user,env)&&canReviewSetups(user,env);
@@ -38,14 +37,16 @@ export function manualSetupView(book,owner,now){
    ({...r.item,manual:true,pattern:'רעיון ידני של אסף',status:r.status,...(r.status==='approved'?{approvedAt:r.at}:{}),draft:{revision:r.revision,
     title:r.item.title,analysis:r.item.analysis,entry:r.item.scenario.entry,stop:r.item.scenario.stop,target:r.item.scenario.target}}))}:{})};
 }
-function values(data,keys,side,atr14){
+function values(data,keys){
  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==keys.length||!keys.every(k=>Object.hasOwn(data,k)))throw invalid();
- if(!['long','short'].includes(side)||![data.entry,data.target,atr14].every(n=>Number.isFinite(n)&&n>0&&n<=1e12))throw invalid();
- const scenario=exactTwoAtrStop({side,entry:data.entry,target:data.target},atr14);
- if(!scenario||(side==='long'?!(scenario.stop<scenario.entry&&scenario.entry<scenario.target):!(scenario.target<scenario.entry&&scenario.entry<scenario.stop))||scenario.stop>1e12)throw invalid();
+ if(typeof data.symbol!=='string'||!SYMBOL.test(data.symbol.trim().toUpperCase()))throw invalid();
+ const {side,atr14,entry,stop,target}=data;
+ if(!['long','short'].includes(side)||![entry,stop,target,atr14].every(n=>Number.isFinite(n)&&n>0&&n<=1e12))throw invalid();
+ const scenario={side,entry,stop,target};
+ if(side==='long'?!(stop<entry&&entry<target):!(target<entry&&entry<stop))throw invalid();
  const title=draftText(data.title,80,false),analysis=draftText(data.analysis,400,true);
  if(!analysis)throw invalid();
- return {scenario,title,analysis};
+ return {symbol:data.symbol.trim().toUpperCase(),atr14,scenario,title,analysis};
 }
 export async function writeManualSetup(body,{user,env,run,now}){
  if(!canAuthorSetup(user,env))throw new MarketError('רק בעל החשבון יכול ליצור ולשנות סטאפים ידניים.',403);
@@ -63,14 +64,14 @@ export async function writeManualSetup(body,{user,env,run,now}){
  let record;
  if(creating){
   const idea=body.idea;
-  if(!idea||typeof idea.symbol!=='string'||!SYMBOL.test(idea.symbol.trim().toUpperCase())||idea.ownAnalysis!==true)throw invalid();
-  const details=values(idea,[...fields,'symbol','side','atr14','ownAnalysis'],idea.side,idea.atr14);
-  record={status:'pending',at,revision,item:{id,symbol:idea.symbol.trim().toUpperCase(),atr14:idea.atr14,createdAt:at,...details}};
+  if(!idea||idea.ownAnalysis!==true)throw invalid();
+  const details=values(idea,[...fields,'ownAnalysis']);
+  record={status:'pending',at,revision,item:{id,createdAt:at,...details}};
  }else{
   if(!existing||existing.revision!==body.revision)throw conflict();
   if(editing){
    if(existing.status!=='pending')throw conflict();
-   const details=values(body.edits,fields,existing.item.scenario.side,existing.item.atr14);
+   const details=values(body.edits,fields);
    record={status:'pending',at,revision,item:{...existing.item,...details}};
   }else{
    if((body.decision==='approved'&&existing.status!=='pending')||
