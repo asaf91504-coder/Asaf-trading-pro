@@ -46,6 +46,8 @@ class Elem extends EventTarget {
  before(node){this.previous=node;}
  after(node){this.next=node;}
  setAttribute(key,value){this[key]=value;}
+ focus(options){this.focusOptions=options;this.focusCount=(this.focusCount||0)+1;}
+ scrollIntoView(options){(this.scrollCalls??=[]).push(options);}
  click(){return this.onclick?.();}
 }
 const json=(data,ok=true)=>({ok,json:async()=>data});
@@ -89,6 +91,20 @@ ui('zero full matches still shows labelled long and short watch candidates',asyn
 });
 ui('relative-volume sort ranks results rather than arrival order',async()=>json({records:[derived('LOW',true,{relativeVolume:1}),derived('HIGH',true,{relativeVolume:8})]}),async f=>{f.$('scanSort').value='volume';await f.scan();assert.match(f.rows()[0].children[0].textContent,/^HIGH /);});
 ui('selected scanner result opens its exact symbol in chart',undefined,async f=>{await f.scan();f.rows()[0].children.at(-1).children[0].click();assert.deepEqual(f.open,['chart','QA']);});
+for(const origin of ['table','card'])ui('research details from '+origin+' reveal the selected stock and close back to its button without a request',async()=>json({records:[{...derived(),opportunities:[{side:'long',status:'match',eligible:true,rank:90,reasons:[]}]}]}),async f=>{
+ await f.scan();
+ const trigger=origin==='table'?f.rows()[0].children.at(-1).children[1]:f.$('scanShortlist').children.find(n=>n.tagName==='article').children.find(n=>n.textContent==='פרטי מחקר');
+ assert.equal(trigger['aria-controls'],'scanResearchDetails');
+ const before=f.calls.length;trigger.click();
+ const panel=f.$('scanResearchDetails');
+ assert.equal(panel.hidden,false);assert.equal(panel.tabIndex,-1);assert.match(panel.children[0].textContent,/^QA /);
+ assert.deepEqual(panel.focusOptions,{preventScroll:true});assert.deepEqual(panel.scrollCalls,[{block:'start'}]);
+ f.setLanguage('en',text=>text);
+ assert.equal(panel.focusCount,1);assert.equal(panel.scrollCalls.length,1,'language refresh must not move the viewport');
+ panel.children.at(-1).click();
+ assert.equal(panel.hidden,true);assert.deepEqual(f.$(trigger.id).focusOptions,{preventScroll:true});assert.deepEqual(f.$(trigger.id).scrollCalls,[{block:'center'}]);
+ assert.equal(f.calls.length,before);
+});
 ui('heatmap opens the same dated scanner chart and clears account results on logout',async()=>json({records:[{...derived('HEAT',true,{dailyChangePercent:-2.25}),previousAsOf:'2026-11-17'},derived('MISSING')]}),async f=>{
  await f.scan();
  const root=f.$('scanSummary').next;
