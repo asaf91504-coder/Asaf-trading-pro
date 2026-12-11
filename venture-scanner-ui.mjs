@@ -29,7 +29,7 @@ export async function scannerJson(fetcher,url,options,signal,timeoutMs){
  }
 }
 export function mountVentureScanner({filters,openCharts}){
- const records=new Map();let busy=false,controller=null,revision=0,lastFilters='',dirty=true,hasScanned=false,inspectedSymbol=null,page=0,sharedScan=false,discoverySymbols=[];
+ const records=new Map();let busy=false,controller=null,revision=0,lastFilters='',dirty=true,hasScanned=false,inspectedSymbol=null,inspectedTriggerId=null,page=0,sharedScan=false,discoverySymbols=[];
  const pageSize=100;
  let coverage=null;
  const coverageLabel=document.createElement('p');coverageLabel.id='scanCoverageSummary';coverageLabel.setAttribute('role','status');$('scanSummary').after(coverageLabel);
@@ -57,7 +57,7 @@ export function mountVentureScanner({filters,openCharts}){
    const formatted=(value,suffix='')=>Number.isFinite(value)?pretty(value)+suffix:'חסר';
    const values=[r.symbol+' · '+r.asOf,dirty?'נדרש עדכון':r.screen.matches?'עומדת במסננים':r.screen.reasons.some(reason=>reason===volumeUnavailableReason||reason===partialVolumeReason)?'לא ניתן לאמת':'נפסלה',[yes(m.aboveMA20),' / ',yes(m.aboveMA150)],formatted(m.atrPercent,'%'),[m.volumeComparison==='unverifiable'?'מחזור לא מאומת':formatted(m.relativeVolume,'×'),...(m.volumeCoverage==='partial'?[' · ','מחזור חלקי']:[])],[enumLabel(m.supertrendDirection||'חסר')],formatted(m.rsi14),formatted(m.adx14),patterns.length?join(patterns.map(p=>p.label),' | '):'לא נמצאה',patterns.length?join(patterns.map(p=>formatted(p.movePercent)),' / '):'—',patterns.length?join(patterns.map(p=>formatted(p.riskReward)),' / '):'—',patterns.length?join(patterns.map(p=>enumLabel(p.side||'—')),' / '):'—',capValue(r)||'חסר',dirty?'המסננים השתנו. לחץ עדכן תוצאות.':r.screen.reasons.length?join(r.screen.reasons,' · '):'Twelve Data · נרות יומיים קודמים'];
    const row=document.createElement('tr');for(const value of values){const td=document.createElement('td');if(Array.isArray(value))localized(td,value);else td.textContent=value;row.append(td)}
-   const actions=document.createElement('td'),button=document.createElement('button'),inspect=document.createElement('button');button.type=inspect.type='button';button.textContent='פתח גרף מסומן';button.onclick=()=>open(r);inspect.textContent='פרטי מחקר';inspect.onclick=()=>details(r);actions.append(button,inspect);row.append(actions);host.append(row);
+   const actions=document.createElement('td'),button=document.createElement('button'),inspect=document.createElement('button');button.type=inspect.type='button';button.textContent='פתח גרף מסומן';button.onclick=()=>open(r);inspect.textContent='פרטי מחקר';inspect.id='research-table-'+r.symbol;inspect.setAttribute('aria-controls','scanResearchDetails');inspect.onclick=()=>details(r,inspect.id);actions.append(button,inspect);row.append(actions);host.append(row);
 
   }
   // Watch candidates remain visible even when no stock passes every gate.
@@ -79,7 +79,7 @@ export function mountVentureScanner({filters,openCharts}){
     else card.append(title,company,text);
     const stage=document.createElement('p');localized(stage,[scannerStageText(r.scenarioStage!==undefined?r.scenarioStage:r.methodology?.stage)]);card.append(stage);
     card.append(scannerBreakdown(r));
-    const inspect=document.createElement('button');inspect.type='button';localized(inspect,['פרטי מחקר']);inspect.onclick=()=>details(r);card.append(inspect);
+    const inspect=document.createElement('button');inspect.type='button';localized(inspect,['פרטי מחקר']);inspect.id='research-card-'+r.symbol;inspect.setAttribute('aria-controls','scanResearchDetails');inspect.onclick=()=>details(r,inspect.id);card.append(inspect);
     go.type='button';localized(go,['פתח גרף מסומן']);go.onclick=()=>open(r,o.side);card.append(go);shortlist.append(card);
    }
   }
@@ -88,7 +88,7 @@ export function mountVentureScanner({filters,openCharts}){
   if(!dirty&&watchCount){const note=document.createElement('p');localized(note,['מועמדות למעקב אינן התאמות מלאות. התנאים החסרים מוצגים בכל מניה.']);shortlist.append(note);}
   $('scanStatus').textContent=dirty&&records.size?'המסננים השתנו. לחץ ״עדכן תוצאות״ לחישוב בשרת.':'תוצאות נגזרות בלבד · Data provided by Twelve Data · ללא מחירי מקור או נתוני נרות להורדה.';
  }
- function details(r){const host=$('scanResearchDetails');host.replaceChildren();host.hidden=false;inspectedSymbol=r.symbol;
+ function details(r,triggerId){const host=$('scanResearchDetails');host.replaceChildren();host.hidden=false;inspectedSymbol=r.symbol;if(triggerId)inspectedTriggerId=triggerId;
   const h=document.createElement('h3'),p=document.createElement('p');h.textContent=r.symbol+' · מחקר נגזר';
   // The translator deliberately treats template placeholders as data. Translate known coverage
   // sentences before placing them in the template, without translating tickers or dates.
@@ -96,7 +96,14 @@ export function mountVentureScanner({filters,openCharts}){
   localized(p,['Twelve Data · יום בסיס '+r.asOf+' · '+coverage+' הרמות והגרף מחושבים בשרת. יעד מדוד אינו תחזית.']);
   const company=document.createElement('p');localized(company,['שווי שוק ($)',': ',capValue(r)||'חסר',...(r.company?.receivedAt?[' · ','התקבל: ',new Date(r.company.receivedAt).toLocaleString(document.documentElement.lang||'he')]:[])]);
   host.append(h,p,company);if(r.screen.reasons.length){const missing=document.createElement('p');localized(missing,['חסר לאישור: ',...r.screen.reasons.flatMap((item,i)=>i?[' · ',item]:[item])]);host.append(missing);}if(r.methodology){const method=document.createElement('p');localized(method,[r.methodology.eligible?scannerStageText(r.scenarioStage!==undefined?r.scenarioStage:r.methodology.stage):r.methodology.label,' · ',enumLabel(r.methodology.side||'long'),' · ','סטופ 2×ATR']);host.append(method);for(const check of r.methodology.checks){const item=document.createElement('p');localized(item,[check.passed?'✓ ':'✗ ',check.passed?({closedDaily:'נרות יומיים שהושלמו ו־ATR תקין',marketCap:'שווי שוק מאומת מעל הסף',price:'מחיר מעל $5',ma20:r.methodology.side==='short'?'מחיר מתחת MA20':'מחיר מעל MA20',risingClose:r.methodology.side==='short'?'סגירה יורדת':'סגירה עולה',volume:'מחזור מאומת מעל הממוצע',pattern:r.methodology.side==='short'?'תבנית שורט עם פוטנציאל מדוד של 15% לפחות':'תבנית לונג עם פוטנציאל מדוד של 15% לפחות'}[check.key]||check.key):check.reason]);host.append(item)}for(const warning of r.methodology.warnings){const item=document.createElement('p');localized(item,[warning]);host.append(item)}}for(const c of r.patterns){const item=document.createElement('p');item.textContent=c.label+' · '+enumLabel(c.stage)+' · יעד מדוד '+(Number.isFinite(c.movePercent)?pretty(c.movePercent):'—')+'% · יחס '+(Number.isFinite(c.riskReward)?pretty(c.riskReward):'—');host.append(item)}
-  const close=document.createElement('button');close.type='button';close.textContent='סגור פרטי מחקר';close.onclick=()=>{inspectedSymbol=null;host.hidden=true};host.append(close);
+  const close=document.createElement('button');close.type='button';close.textContent='סגור פרטי מחקר';close.onclick=()=>{
+   inspectedSymbol=null;host.hidden=true;
+   const opener=inspectedTriggerId?$(inspectedTriggerId):null;inspectedTriggerId=null;
+   opener?.focus?.({preventScroll:true});opener?.scrollIntoView?.({block:'center'});
+  };host.append(close);
+  // The panel follows the full results list. Reveal it at once on an explicit
+  // click, while a language-only refresh must not move the reader's viewport.
+  if(triggerId){host.tabIndex=-1;host.focus?.({preventScroll:true});host.scrollIntoView?.({block:'start'});}
  }
  async function scan({discover=false,cachedOnly=false}={}){
   if(busy)return;busy=true;const current=++revision;controller=new AbortController();const signal=controller.signal,selected=filters(),signature=JSON.stringify(selected),status=$('scanDiscoverStatus')||$('scanProviderStatus');
