@@ -7,7 +7,7 @@ import {decideSetup} from '../server/setup-review.mjs';
 import {digest} from '../server/auth-core.mjs';
 import {fixture,seed,env as authEnv,prefix,request} from './identity-fixture.mjs';
 
-const idea={symbol:'AAPL',side:'long',atr14:3,entry:100,target:118,title:'Owner idea',analysis:'Owner analysis',ownAnalysis:true};
+const idea={symbol:'AAPL',side:'long',atr14:3,entry:100,stop:97,target:118,title:'Owner idea',analysis:'Owner analysis',ownAnalysis:true};
 function setup(){
  const f=fixture(),owner=seed(f),now=Date.now();
  const env={...authEnv,ASAF_ADMIN_MEMBER_IDS:owner.record.id,ASAF_CHAT_OWNER_MEMBER_ID:owner.record.id,ASAF_SETUPS_REVIEWER_MEMBER_ID:owner.record.id,ASAF_HOURLY_SCANNER_ENABLED:'true',ASAF_MARKET_ENABLED:'true',ASAF_MARKET_DISPLAY_LICENSE_CONFIRMED:'true',ASAF_MARKET_PUBLIC_LICENSE_CONFIRMED:'true',ASAF_MARKET_DELAY_MINUTES:'0',ASAF_MARKET_ALLOWED_SYMBOLS:'AAPL',TWELVE_DATA_API_KEY:'mock'};
@@ -47,7 +47,7 @@ for(const operation of ['manual create','manual edit','manual approve','manual r
    else if(operation.startsWith('manual')){
     const created=await t.handler(request('setups',{action:'create-manual-draft',idea},t.owner.cookie));assert.equal(created.status,200);
     const {id,revision}=await created.json();
-    body=operation==='manual edit'?{action:'edit-manual-draft',id,revision,edits:{entry:101,target:118,title:'Edited',analysis:'Edited analysis'}}:{action:'decide-manual',id,revision,decision:operation.endsWith('approve')?'approved':'rejected'};
+    body=operation==='manual edit'?{action:'edit-manual-draft',id,revision,edits:{symbol:'AAPL',side:'long',atr14:4,entry:101,stop:98,target:118,title:'Edited',analysis:'Edited analysis'}}:{action:'decide-manual',id,revision,decision:operation.endsWith('approve')?'approved':'rejected'};
    }else{
     const response=await t.handler(request('setups',null,t.owner.cookie));assert.equal(response.status,200);
     const [candidate]=(await response.json()).queue;

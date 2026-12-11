@@ -36,6 +36,7 @@ function action(label,onClick,options={}){
 }
 function openEditor(item){
  editing={id:item.id,revision:item.draft?.revision??null,title:item.draft?.title||'',analysis:item.draft?.analysis||'',
+  symbol:item.symbol,side:item.scenario.side,atr14:String(item.atr14??''),
   ...Object.fromEntries(Object.keys(names).map(key=>[key,String(item.draft?.[key]??item.scenario[key])]))};
  render();
  document.querySelector('.setup-editor input')?.focus();
@@ -51,7 +52,9 @@ function parseLevel(text){
 }
 function formField(form,key,label,options={}){
  const wrapper=el('label',label);
- const input=el(options.multiline?'textarea':'input');input.name=key;input.value=editing[key];input.disabled=busy;
+ const input=el(options.choices?'select':options.multiline?'textarea':'input');input.name=key;input.disabled=busy;
+ for(const [value,text] of options.choices||[]){const option=el('option',text);option.value=value;input.append(option)}
+ input.value=editing[key];
  authored(input);
  if(options.limit)input.maxLength=options.limit;
  if(options.price){input.dir='ltr';input.inputMode='decimal';input.required=true;}
@@ -63,8 +66,13 @@ function editor(item){
  const fields=el('div','','setup-editor-levels');
  formField(form,'title','כותרת (לא חובה)',{limit:80});
  formField(form,'analysis','ניתוח (לא חובה)',{multiline:true,limit:400});
+ if(item.manual){
+  formField(fields,'symbol','סימול',{limit:33});
+  formField(fields,'side','כיוון',{choices:[['long','לונג'],['short','שורט']]});
+  formField(fields,'atr14','ATR יומי (14)',{price:true,limit:32});
+ }
  let stopInput;
- const auto=Number.isFinite(item.atr14)&&item.atr14>0;
+ const auto=!item.manual&&Number.isFinite(item.atr14)&&item.atr14>0;
  const recalc=()=>{
   const entry=parseLevel(editing.entry);
   const stop=entry===null?null:entry+(item.scenario.side==='long'?-2:2)*item.atr14;
@@ -83,10 +91,15 @@ function editor(item){
   event.preventDefault();if(busy||editing?.id!==item.id)return;
   const {id,revision,title,analysis}=editing;
   const edits={title,analysis};
+  if(item.manual){
+   const atr14=parseLevel(editing.atr14);
+   if(atr14===null){reportError('הזן רמות חיוביות תקינות.');return}
+   Object.assign(edits,{symbol:editing.symbol,side:editing.side,atr14});
+  }
   for(const key of Object.keys(names)){
    const value=parseLevel(editing[key]);
    if(value===null){reportError('הזן רמות חיוביות תקינות.');return}
-   if(!item.manual||key!=='stop')edits[key]=value;
+   edits[key]=value;
   }
   void perform(async()=>{await post({action:item.manual?'edit-manual-draft':'save-draft',id,revision,edits});editing=null;await load();$('reviewFeedback').textContent='הטיוטה נשמרה. היא לא תפורסם עד שתאשר.';document.getElementById('edit-'+id)?.focus()});
  };
@@ -241,21 +254,14 @@ function applyDraftLink(){
  field.value=symbol;
  $('manualSetup').scrollIntoView?.({block:'start'});
 }
-function refreshManualStop(){
- const entry=parseLevel(manualField('entry').value),atr=parseLevel(manualField('atr14').value);
- const stop=entry===null||atr===null?null:entry+(manualField('side').value==='long'?-2:2)*atr;
- manualField('stop').value=stop!==null&&Number.isFinite(stop)&&stop>0&&stop!==entry?String(stop):'';
-}
-manualForm.addEventListener('input',refreshManualStop);
-manualForm.addEventListener('change',refreshManualStop);
 manualForm.onsubmit=event=>{
  event.preventDefault();if(busy||data?.canAuthor!==true)return;
  const idea={symbol:manualField('symbol').value,side:manualField('side').value,atr14:parseLevel(manualField('atr14').value),
-  entry:parseLevel(manualField('entry').value),target:parseLevel(manualField('target').value),title:manualField('title').value,
+  entry:parseLevel(manualField('entry').value),stop:parseLevel(manualField('stop').value),target:parseLevel(manualField('target').value),title:manualField('title').value,
   analysis:manualField('analysis').value,ownAnalysis:manualField('ownAnalysis').checked};
- if(!idea.atr14||!idea.entry||!idea.target||!manualField('stop').value){reportError('הזן רמות חיוביות תקינות.');return;}
+ if(!idea.atr14||!idea.entry||!idea.stop||!idea.target){reportError('הזן רמות חיוביות תקינות.');return;}
  void perform(async()=>{
-  await post({action:'create-manual-draft',idea});manualForm.reset();refreshManualStop();$('filter').value='pending';
+  await post({action:'create-manual-draft',idea});manualForm.reset();$('filter').value='pending';
   await load();$('reviewFeedback').textContent='הטיוטה נשמרה. היא לא תפורסם עד שתאשר.';
  });
 };
