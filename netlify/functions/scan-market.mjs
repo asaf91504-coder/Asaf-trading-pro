@@ -19,7 +19,7 @@ export function createScanMarketHandler({env=process.env,run=command,fetcher=fet
  const access=marketAccessAllowed(viewer?.id,env,now()),trial=privateMarketTrial(env);
  if(!['GET','POST'].includes(request.method))return reply({error:'Method not allowed'},405);
  if(access&&!trial){
-  const blocked=await paidSubscriptionGuard(viewer,{env,run,now:now()});
+  const blocked=await paidSubscriptionGuard(viewer,{env,run,now:now(),allowTrial:true});
   if(blocked)return blocked;
  }
  let plan={maxSymbols:0,batchDelayMs:61000};

@@ -22,7 +22,7 @@ export async function scannerJson(fetcher,url,options,signal,timeoutMs){
   const data=await response.json();
   // Navigate only on an explicit billing denial, never on network/license errors.
   // Keep the destination local; a response URL must not control checkout navigation.
-  if(response.status===402&&['subscription_required','paid_subscription_required'].includes(data?.code))globalThis.location?.assign('/subscription.html');
+  if(response.status===402&&['subscription_required','paid_subscription_required'].includes(data?.code))globalThis.location?.assign('/subscription.html?returnTo=scanner#billingAccount');
   return {response,data};
  } finally {
   clearTimeout(timer);signal.removeEventListener('abort',relay);

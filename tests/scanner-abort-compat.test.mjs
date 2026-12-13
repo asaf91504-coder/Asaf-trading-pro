@@ -31,7 +31,7 @@ test('explicit expired-trial and paid-scanner denials navigate to local plan sel
  try{
   for(const method of ['GET','POST'])for(const code of ['subscription_required','paid_subscription_required']){
    const result=await scannerJson(async()=>Response.json({code,subscriptionUrl:'https://foreign.invalid/checkout'},{status:402}),endpoint,{method},new AbortController().signal,500);
-   assert.equal(result.response.status,402);assert.equal(destinations.at(-1),'/subscription.html');
+   assert.equal(result.response.status,402);assert.equal(destinations.at(-1),'/subscription.html?returnTo=scanner#billingAccount');
   }
   assert.equal(destinations.length,4);
   for(const [status,code] of [[200,'subscription_required'],[401,'authentication_required'],[403,'license_required'],[402,'credits_exhausted'],[429,'rate_limited'],[503,'billing_unavailable']]){

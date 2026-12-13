@@ -9,16 +9,44 @@ const source=readFileSync(new URL('../subscription-ui.mjs',import.meta.url),'utf
 const expired={enabled:true,ready:true,pricingVersion:2,checkoutPriceVersion:2,checkoutAllowed:true,authenticated:true,access:false,status:'expired',canCancel:false,subscriptionStatus:'APPROVAL_PENDING'};
 const paid={...expired,access:true,status:'paid',subscriptionStatus:'ACTIVE',canCancel:true,paidUntil:Date.now()+86400000};
 async function page(responses,search=''){
- const elements=new Map(),calls=[],navigation=[];
- const get=id=>{if(!elements.has(id))elements.set(id,{hidden:true,disabled:false,checked:false,textContent:'',setAttribute(){},value:id==='billingPlan'?'starter':''});return elements.get(id);};
- const context={ownerCreditCopy,subscriptionCopy,PLANS,consentFor,CHECKOUT_PRICE_VERSION,usdPriceText,URL,URLSearchParams,Intl,Date,AbortSignal,document:{getElementById:get,querySelector:()=>get("price"),documentElement:{lang:'he'}},window:{confirm:()=>true,addEventListener(){}},history:{replaceState(){}},location:{search,assign:url=>navigation.push(url)},fetch:async(_url,options)=>{
+ const elements=new Map(),calls=[],navigation=[],events=[];
+ const get=id=>{if(!elements.has(id))elements.set(id,{hidden:true,disabled:false,checked:false,textContent:'',setAttribute(){},dispatchEvent(event){events.push([id,event.type]);this.onchange?.(event)},scrollIntoView(){events.push('scroll:'+id)},focus(){events.push('focus:'+id)},value:id==='billingPlan'?'starter':''});return elements.get(id);};
+ const links=Object.keys(PLANS).map(id=>({href:'https://example.test/subscription.html?plan='+id+'#billingAccount'}));
+ const context={ownerCreditCopy,subscriptionCopy,PLANS,consentFor,CHECKOUT_PRICE_VERSION,usdPriceText,URL,URLSearchParams,Intl,Date,AbortSignal,Event,document:{getElementById:get,querySelector:()=>get("price"),querySelectorAll:()=>links,documentElement:{lang:'he'}},window:{confirm:()=>true,addEventListener(){}},history:{replaceState(){}},location:{search,href:'https://example.test/subscription.html'+search,assign:url=>navigation.push(url)},fetch:async(_url,options)=>{
   calls.push(options.body?JSON.parse(options.body).action:'GET');
   const next=responses.shift();assert.ok(next,'Unexpected request');if(next instanceof Error)throw next;
   return {ok:!next.httpError,status:next.httpError||200,json:async()=>next.httpError?{error:'יש להיכנס לחשבון.'}:next};
  }};
  await vm.runInNewContext('(async()=>{'+source+'})()',context);
- return {get,calls,navigation};
+ return {get,calls,navigation,links,events};
 }
+test('choosing a plan reveals checkout without reloading or charging and clears previous consent',async()=>{
+ const p=await page([{...expired,subscriptionStatus:null}]);
+ p.get('billingConsent').checked=true;let prevented=false;
+ p.links[2].onclick({preventDefault(){prevented=true}});
+ assert.equal(prevented,true);assert.equal(p.get('billingPlan').value,'pro');assert.equal(p.get('price').textContent,'$46');assert.equal(p.get('billingConsent').checked,false);assert.equal(p.get('billingSubscribe').disabled,true);
+ assert.deepEqual(p.calls,['GET']);assert.deepEqual(p.navigation,[]);assert.deepEqual(p.events,[['billingPlan','change'],'scroll:billingAccount','focus:billingAccount']);
+});
+test('an active trial returns to the scanner from its billing denial and never creates a checkout',async()=>{
+ const p=await page([{...expired,subscriptionStatus:null,access:true,status:'trial',trialEndsAt:Date.now()+86400000,checkoutAllowed:false}],'?returnTo=scanner');
+ assert.equal(p.get('billingContinue').hidden,false);assert.equal(p.get('billingContinue').href,'/?tab=scanner');assert.equal(p.get('billingCheckout').hidden,true);assert.deepEqual(p.calls,['GET']);
+});
+test('selecting a plan while checkout is unavailable reveals account status without a PayPal request',async()=>{
+ const p=await page([{...expired,checkoutAllowed:false,paymentPilot:true}]);
+ p.links[0].onclick({preventDefault(){}});assert.equal(p.get('billingCheckout').hidden,true);assert.equal(p.get('billingAvailability').hidden,false);assert.ok(p.events.includes('scroll:billingAccount'));assert.deepEqual(p.calls,['GET']);
+});
+test('an explicit checkout opens a verified PayPal URL only after consent',async()=>{
+ const url='https://www.paypal.com/webapps/billing/subscriptions?ba_token=test';
+ const p=await page([{...expired,subscriptionStatus:null},{approvalUrl:url}]);
+ p.get('billingSubscribe').onclick();assert.deepEqual(p.calls,['GET']);
+ p.get('billingConsent').checked=true;p.get('billingConsent').onchange();p.get('billingSubscribe').onclick();
+ await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(p.calls,['GET','subscribe']);assert.deepEqual(p.navigation,[url]);
+});
+test('a foreign checkout response never controls payment navigation',async()=>{
+ const p=await page([{...expired,subscriptionStatus:null},{approvalUrl:'https://foreign.invalid/payment'}]);
+ p.get('billingConsent').checked=true;p.get('billingConsent').onchange();p.get('billingSubscribe').onclick();
+ await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(p.navigation,[]);assert.equal(p.get('billingRetry').hidden,false);
+});
 test('failed PayPal return verification retries provider sync, not a cached GET',async()=>{
  const p=await page([expired,Error('network failure'),paid],'?paypal=return&subscription_id=untrusted');
  assert.deepEqual(p.calls,['GET','sync']);assert.equal(p.get('billingRetry').hidden,false);

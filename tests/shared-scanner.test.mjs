@@ -31,11 +31,11 @@ test('missing and broken cache do not trigger on-demand provider requests',async
  const f=setup(),u=seed(f);await seedBilling(f,u,{paidUntil:now+DAY});let calls=0;const h=createScanMarketHandler({env,run:f.run,now:()=>now,fetcher:async()=>{calls++;throw Error('unexpected')}});
  for(const raw of [null,'bad json']){if(raw)f.db.set(sharedScannerKey(env)+':snapshot',raw);assert.equal((await h(request('scan-market',{symbols:['AAPL']},u.cookie))).status,503)}assert.equal(calls,0);
 });
-test('commercial scanner rejects anonymous, missing, free, complimentary, expired and uncheckable access without creating trials',async()=>{
+test('commercial scanner rejects anonymous, expired and uncheckable access without resetting trials',async()=>{
  for(const [record,expected,overrides] of [
-  [undefined,402,{}],
-  [{trialStartedAt:now,trialEndsAt:now+7*DAY},402,{}],
-  [{trialStartedAt:now-DAY,trialEndsAt:now+6*DAY,complimentaryUntil:now+20*DAY},402,{}],
+  [undefined,503,{}],
+  [{trialStartedAt:now-8*DAY,trialEndsAt:now-DAY},402,{}],
+  [{trialStartedAt:now+DAY,trialEndsAt:now+8*DAY},402,{}],
   [{paidUntil:now},402,{}],
   ['bad json',503,{}],
   [{paidUntil:now+DAY},503,{ASAF_BILLING_ENABLED:'false'}],
@@ -52,6 +52,37 @@ test('commercial scanner rejects anonymous, missing, free, complimentary, expire
  }
  const f=setup(),h=createScanMarketHandler({env,run:f.run,now:()=>now});
  for(const body of [undefined,{symbols:['AAPL']}])assert.equal((await h(request('scan-market',body))).status,401);
+});
+test('active trial and complimentary access can discover, scan and filter without a payment or a new trial',async()=>{
+ for(const record of [
+  {trialStartedAt:now-DAY,trialEndsAt:now+6*DAY,trialTotalCredits:50},
+  {trialStartedAt:now-8*DAY,trialEndsAt:now-DAY,complimentaryUntil:now+DAY,trialTotalCredits:50},
+ ]){
+  const f=setup(),u=seed(f),key=await seedBilling(f,u,record);
+  await refreshSharedScan({env,run:f.run,now,readBars:sample});
+  await refreshSharedScan({env,run:f.run,now:now+60000,readBars:sample});
+  const before=f.db.get(key),commands=[];
+  const h=createScanMarketHandler({env,run:async a=>{commands.push(a);return f.run(a)},now:()=>now+120000,fetcher:async()=>assert.fail('a customer must not trigger a provider request')});
+  const config=await h(request('scan-market',undefined,u.cookie));assert.equal(config.status,200);assert.equal((await config.json()).enabled,true);
+  for(const cachedOnly of [false,true]){
+   const response=await h(request('scan-market',{symbols:['AAPL'],cachedOnly},u.cookie));
+   assert.equal(response.status,200);assert.equal((await response.json()).records.length,1);
+  }
+  assert.equal(f.db.get(key),before);assert.ok(commands.filter(a=>a[1]===key).every(a=>a[0]==='GET'));
+  const ended=createScanMarketHandler({env,run:f.run,now:()=>record.complimentaryUntil||record.trialEndsAt});
+  const denied=await ended(request('scan-market',undefined,u.cookie));assert.equal(denied.status,402);assert.equal((await denied.json()).code,'subscription_required');
+ }
+});
+test('first scanner use starts one seven-day trial per new account, independent of another account',async()=>{
+ const f=setup(),a=seed(f),b=seed(f,'new@example.test','87654321-4321-4321-4321-cba987654321','e'.repeat(64));
+ const configured={...env,PAYPAL_ENVIRONMENT:'sandbox',PAYPAL_CLIENT_ID:'mock',PAYPAL_CLIENT_SECRET:'mock',PAYPAL_PLAN_ID:'P-MOCK',PAYPAL_WEBHOOK_ID:'mock'};
+ const h=createScanMarketHandler({env:configured,run:f.run,now:()=>now});
+ const keyA=await seedBilling(f,a,{trialStartedAt:now-8*DAY,trialEndsAt:now-DAY});
+ assert.equal((await h(request('scan-market',undefined,a.cookie))).status,402);
+ assert.equal((await h(request('scan-market',undefined,b.cookie))).status,200);
+ const keyB=await seedBilling(f,b),record=JSON.parse(f.db.get(keyB));assert.equal(record.trialEndsAt,now+7*DAY);assert.equal(record.trialTotalCredits,50);
+ assert.equal((await h(request('scan-market',undefined,b.cookie))).status,200);assert.deepEqual(JSON.parse(f.db.get(keyB)),record);
+ assert.equal(JSON.parse(f.db.get(keyA)).trialEndsAt,now-DAY);
 });
 test('commercial scanner configuration is available to paid accounts and never writes to billing',async()=>{
  const f=setup(),u=seed(f);await seedBilling(f,u,{paidUntil:now+1});

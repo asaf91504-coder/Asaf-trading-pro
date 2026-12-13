@@ -70,6 +70,17 @@ async function perform(action){
 }
 const params=new URLSearchParams(location.search),returned=params.get('paypal')==='return';
 if(Object.hasOwn(PLANS,params.get('plan')))$('billingPlan').value=params.get('plan');
+if(params.get('returnTo')==='scanner')$('billingContinue').href='/?tab=scanner';
+// A plan choice stays on this page and reveals the actual account/checkout
+// controls. Reloading the price list used to lose the customer's place.
+for(const link of document.querySelectorAll('.plan-grid a.subscription-primary'))link.onclick=event=>{
+ if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button>0)return;
+ const plan=new URL(link.href,location.href).searchParams.get('plan');
+ if(!Object.hasOwn(PLANS,plan))return;
+ event.preventDefault();if(busy)return;
+ $('billingPlan').value=plan;$('billingPlan').dispatchEvent(new Event('change'));
+ $('billingAccount').scrollIntoView({block:'start'});$('billingAccount').focus({preventScroll:true});
+};
 // PayPal callback parameters are never proof of payment. The server looks up
 // only the authenticated account's own saved subscription.
 if(params.has('testPayment')||params.has('paypal')||params.has('subscription_id')||params.has('ba_token')||params.has('token'))history.replaceState(null,'','/subscription.html');
