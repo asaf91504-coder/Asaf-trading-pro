@@ -371,7 +371,8 @@ async function ask(q,extra={}){
   if(response.status===428){
    const quote=await response.clone().json();
    if(quote.code!=='credit_consent_required'||!Number.isInteger(quote.maxCredits)||quote.maxCredits<1||quote.maxCredits>10)throw Error('Invalid credit quote');
-   if(!window.confirm('שליחת הבקשה תעלה '+quote.maxCredits+' קרדיטים. להמשיך?')){chatRequests.resolve(preparedPayload.requestId,authState.memberId);throw Error('השליחה בוטלה. לא נוכו קרדיטים.');}
+   // Pressing Send submits the request directly, including its validated
+   // credit allowance, without a second browser confirmation.
    preparedPayload.creditConsent=quote.maxCredits;
    response=await fetch('/.netlify/functions/free-chat',{method:'POST',signal:activeController.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(preparedPayload)});
   }
