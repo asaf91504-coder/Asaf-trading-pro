@@ -769,15 +769,25 @@ test('Spanish and Arabic partial chart completion and missing delivery use the s
   assert.ok(s.ctx.chatRequests.find(s.ctx.authState.memberId,'תנתח את הגרף הנוכחי והצג נקודת כניסה וסטופ־לוס'));
  }
 });
-test('credit confirmation and its accepted POST share one ID and retain consent for recovery',async()=>{
+test('Send accepts the validated credit quote without a popup and preserves one request ID for recovery',async()=>{
  const s=setup();s.ctx.authState.memberId='member-one';const payloads=[];
+ s.ctx.window.confirm=()=>assert.fail('Sending a chat request must not open a confirmation popup');
  s.ctx.fetch=async(_url,options)=>{
   payloads.push(JSON.parse(options.body));
   if(payloads.length===1)return Response.json({code:'credit_consent_required',maxCredits:4},{status:428});
-  throw Error('response lost after confirmation');
+  throw Error('response lost after sending');
  };
  await s.ctx.ask('Explain moving averages');
  assert.equal(payloads.length,2);assert.equal(payloads[0].requestId,payloads[1].requestId);assert.equal(payloads[1].creditConsent,4);assert.ok(s.ctx.chatRequests.find('member-one','Explain moving averages'));
+});
+test('a quoted customer request reaches its answer directly without a confirmation dialog',async()=>{
+ const s=setup();const payloads=[];s.ctx.window.confirm=()=>assert.fail('Unexpected credit popup');
+ s.ctx.fetch=async(_url,options)=>{
+  payloads.push(JSON.parse(options.body));
+  return payloads.length===1?Response.json({code:'credit_consent_required',maxCredits:4},{status:428}):Response.json({answer:'Market research answer.',credits:{charged:4,remaining:46}});
+ };
+ await s.ctx.ask('What affects the stock market?');
+ assert.equal(payloads.length,2);assert.equal(payloads[1].creditConsent,4);assert.equal(payloads[0].requestId,payloads[1].requestId);assert.match(s.bubbles.at(-1).textContent,/Market research answer/);
 });
 test('reload recovery retains only account-scoped metadata and retrieves the answer without a POST',async()=>{
  const values=new Map(),storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
