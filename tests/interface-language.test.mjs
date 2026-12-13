@@ -11,6 +11,14 @@ test('preference survives reload and inaccessible storage does not block UI',()=
  const blocked={getItem(){throw Error('denied')},setItem(){throw Error('full')}};
  assert.equal(savedLanguage(blocked),'he');assert.doesNotThrow(()=>saveLanguage(blocked,'es'));
 });
+test('Hebrew is the default for new browsers and legacy English preferences',()=>{
+ const memory=new Map(),storage={getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)};
+ assert.equal(savedLanguage(storage),'he');
+ memory.set('asaf_interface_language_v1','en');assert.equal(savedLanguage(storage),'he');
+ saveLanguage(storage,savedLanguage(storage));assert.equal(memory.get('asaf_interface_language_v1'),'he');
+ saveLanguage(storage,'en');assert.equal(savedLanguage(storage),'en');
+ saveLanguage(storage,'he');assert.equal(savedLanguage(storage),'he');
+});
 test('exact and interpolated interface strings preserve tickers, prices and punctuation',()=>{
  const tr=createTranslator({'בחר שיחה':'Choose conversation','נבחרה המניה ':'Selected stock ','מחיר (USD): ':'Price (USD): ','נתח':'Analyze','נתח גרף':'Analyze chart'});
  assert.equal(tr('נבחרה המניה NASDAQ:NVDA.'),'Selected stock NASDAQ:NVDA.');

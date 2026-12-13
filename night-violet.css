@@ -66,6 +66,8 @@ body.nv-app{--bg:#0b1220;--surface:#141e30;--border:#2d3a54;--muted:#acb8ce;--ac
 .nv-app>header>.environment-badge{margin-inline-end:auto;margin-inline-start:0;font-size:12px;color:#aeb8d1;border-color:#3f3b5b;white-space:normal}
 .nv-app>header :where(.terminal-account-button,.nv-header-account){background:#1a233a;border-color:#4c3b6d;border-radius:11px;padding:10px 17px;font-size:14px;min-height:44px;margin:0}
 .nv-app>header .terminal-account-button.signed-in{border-color:#7052a0;color:#e0d0ff}
+.nv-app>header>.interface-language-picker{display:flex;align-items:center;gap:8px;max-width:100%;margin-inline-start:0;padding:8px 10px;background:#151d32;border-color:#7052a0}
+.nv-app>header>.interface-language-picker select{min-height:44px;min-width:110px;max-width:160px;font-size:16px}
 .nv-app>main,.nv-app[data-view=charts]>main{padding:0 36px 24px!important;margin:0 auto;max-width:1800px}
 .nv-app>.subscription-banner{margin:0 36px 16px;border:1px solid #3d3556;background:#161c31;color:#b9c7dc;border-radius:11px;padding:10px 15px;font-size:13px;min-height:42px}
 .nv-app>.subscription-banner a{color:#cbb6ff}
@@ -218,7 +220,9 @@ body.nv-app{--bg:#0b1220;--surface:#141e30;--border:#2d3a54;--muted:#acb8ce;--ac
 }
 @media(max-width:900px){
  body.nv-app{padding-inline-start:0;padding-bottom:calc(90px + env(safe-area-inset-bottom,0px));background:radial-gradient(ellipse at 15% 0,#37215c66,transparent 36%),#0b1220;font-size:16px}
- .nv-app>header{display:flex;flex-wrap:nowrap;justify-content:space-between;align-items:center;gap:9px;min-height:76px;padding:14px 16px!important;background:#0c1324b8;border-bottom:1px solid #2b2e4a}
+ .nv-app>header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:9px;min-height:76px;padding:14px 16px!important;background:#0c1324b8;border-bottom:1px solid #2b2e4a}
+ .nv-app>header>.interface-language-picker{order:10;flex:1 0 100%;width:100%;min-width:0;margin:0;justify-content:space-between}
+ .nv-app>header>.interface-language-picker select{flex:1;max-width:60%;min-width:0}
  .nv-app>header>.brand{display:flex;font-size:18px!important;max-width:none;gap:7px;min-width:0;flex-shrink:1;letter-spacing:0}
  .nv-app>header .brand svg{width:30px;height:30px}
  .nv-app>header>.environment-badge{display:none}
