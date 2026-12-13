@@ -3,8 +3,11 @@ export const responseLanguages={he:'Hebrew',en:'English',es:'Spanish',ar:'Arabic
 export function languageCode(value){const code=String(value||'he').toLowerCase().split(/[-_]/)[0];return Object.hasOwn(languageNames,code)?code:'he'}
 export function languageDirection(value){return ['he','ar'].includes(languageCode(value))?'rtl':'ltr'}
 export function responseLanguageInstruction(value){return '\nResponse language: '+responseLanguages[languageCode(value)]+'. Use this interface language for the conversational answer, including headings, analysis, explanations and chart-action labels. Use the selected language even when the question, source data or earlier conversation uses another language. A user request to answer in a different language does not change the interface language. Never copy the language of an earlier assistant answer. Before returning, check that all conversational prose uses the required language. Keep ticker symbols, numbers, source names, tool action keys and JSON schema unchanged. This language setting overrides earlier instructions to answer in Hebrew; all other safety, evidence and licensing requirements still apply.'}
-export function savedLanguage(storage){try{return languageCode(storage?.getItem('asaf_interface_language_v1'))}catch{return 'he'}}
-export function saveLanguage(storage,code){try{storage?.setItem('asaf_interface_language_v1',languageCode(code))}catch{}}
+// Start existing browsers in Hebrew once, including ones with an old English
+// value. Choices made after this default change still survive reloads.
+const preferenceKey='asaf_interface_language_v2';
+export function savedLanguage(storage){try{return languageCode(storage?.getItem(preferenceKey))}catch{return 'he'}}
+export function saveLanguage(storage,code){try{const language=languageCode(code);storage?.setItem(preferenceKey,language);storage?.setItem('asaf_interface_language_v1',language)}catch{}}
 export function createTranslator(catalog={}){
  const entries=Object.entries(catalog).filter(([key,value])=>typeof value==='string'&&key!==value&&key.length>=3).sort((a,b)=>b[0].length-a[0].length);
  const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');

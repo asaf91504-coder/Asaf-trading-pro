@@ -65,7 +65,8 @@ const setupLink=document.querySelector('.workspace-setups-link');setupLink.query
 const sidebarFoot=document.createElement('div');sidebarFoot.className='nv-sidebar-foot';sidebar.append(sidebarFoot);
 // Service diagnostics belong in help instead of preceding every customer task.
 document.querySelector('.terminal-global-tools').append(document.querySelector('.connection-strip'));
-for(const selector of ['.display-settings','.interface-language-picker','.terminal-global-tools','#beginnerGuide']){
+// Keep the single language control visible in the header at every screen size.
+for(const selector of ['.display-settings','.terminal-global-tools','#beginnerGuide']){
  const control=document.querySelector(selector);if(control)sidebarFoot.append(control);
 }
 const subscription=document.createElement('a');subscription.href='/subscription.html';subscription.className='nv-subscription';subscription.textContent='ניהול המנוי';sidebarFoot.append(subscription);
