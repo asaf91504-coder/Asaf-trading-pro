@@ -470,8 +470,7 @@ for(const locale of replyLocales)for(const [name,response,code] of rateLimitResp
  assert.doesNotMatch(actual,/LEGACY|GATEWAY/);if(locale!=='he')assert.doesNotMatch(actual,/[\u0590-\u05ff]/u);
 });
 
-test('broad market request neither carries chart data into the chat nor warns about a chart change',async()=>{
- const question='מה אתה חושב על השוק היום';
+for(const question of ['מה אתה חושב על השוק היום','מה אתה חושב על השוק'])test('broad market request isolates the selected chart: '+question,async()=>{
  const s=setup({draft:question});
  s.ctx.loaded={symbol:'AAPL',source:'Intrinio',bars:[{close:123.45}],context:{close:123.45}};
  s.ctx.currentContext=()=>s.ctx.loaded.context;

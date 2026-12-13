@@ -197,6 +197,38 @@ test('automatic public research applies to unknown market facts, not well-known 
  }finally{process.env=oldEnv;globalThis.fetch=oldFetch;}
 });
 
+test('the reported market-opinion question researches the web first for the owner and a trial customer',async()=>{
+ const oldEnv=process.env,oldFetch=globalThis.fetch,state=fixture(),searches=[];
+ const owner=seed(state,'owner@example.test',id,'d'.repeat(64));
+ const customer=seed(state,'trial@example.test','fedcbafe-fedc-fedc-fedc-fedcbafedcba','e'.repeat(64));
+ const now=Date.now();seedPaid(state,customer,now+86400000);
+ const billingKey=[...state.db.keys()].find(key=>key.startsWith(prefix+'billing:account:'));
+ state.db.set(billingKey,JSON.stringify({trialStartedAt:now-1000,trialEndsAt:now-1000+7*86400000,trialTotalCredits:50}));
+ process.env={...identityEnv,...env,ASAF_WEEKLY_CREDITS_ENABLED:'true',ASAF_MEMBER_OPENAI_WEB_APPROVED:'true',ASAF_MEMBER_OPENAI_WEB_MONTHLY_LIMIT:'5'};
+ let credits=0;
+ globalThis.fetch=async(url,options)=>{
+  const body=JSON.parse(options.body);
+  if(url==='https://fixture.upstash.io'){
+   if(body[0]==='EVAL'&&['owner-chat-burst','owner-web-pilot','member-public-web'].some(marker=>body[1].includes(marker)))return Response.json({result:1});
+   if(body[0]==='EVAL'&&body[1].includes('weekly-credit-reserve')){credits++;return Response.json({result:Number(body[5])});}
+   return Response.json({result:await state.run(body)});
+  }
+  assert.equal(url,'https://api.openai.com/v1/responses');assert.ok(body.tools,'Current market opinions must search before generating an answer');
+  searches.push(body);assert.match(body.instructions,/U\.S\. stock market/);assert.match(body.instructions,/latest completed session/);
+  return Response.json(response());
+ };
+ try{
+  const payload={requestId:'aabbccdd-1234-4234-9234-112233445566',message:'מה אתה חושב על השוק',language:'he',symbol:'AAPL',source:'Intrinio',image:'PRIVATE_IMAGE',history:[{role:'user',content:'PRIVATE_HISTORY'}]};
+  const ownerResponse=await chat(request('free-chat',payload,owner.cookie));assert.equal(ownerResponse.status,200);assert.equal((await ownerResponse.json()).webSearch.kind,'owner-hosted-search');
+  const quote=await chat(request('free-chat',payload,customer.cookie));assert.equal(quote.status,428);assert.equal(searches.length,1);
+  const {maxCredits}=await quote.json();
+  const result=await chat(request('free-chat',{...payload,creditConsent:maxCredits},customer.cookie));assert.equal(result.status,200);
+  const answer=await result.json();assert.equal(answer.webSearch.kind,'market-hosted-search');assert.equal(answer.credits.charged,maxCredits);assert.equal(answer.analysisContext,null);
+  assert.equal(searches.length,2);assert.equal(credits,1);assert.ok(searches.every(body=>body.input===payload.message));
+  assert.doesNotMatch(JSON.stringify(searches),/AAPL|Intrinio|PRIVATE_IMAGE|PRIVATE_HISTORY/);
+ }finally{process.env=oldEnv;globalThis.fetch=oldFetch;}
+});
+
 test('a stalled public research answer switches to one search within its time budget, not after user cancellation',async t=>{
  const oldEnv=process.env,oldFetch=globalThis.fetch,state=fixture(),calls=[];
  const owner=seed(state,'owner@example.test',id,'f'.repeat(64));
