@@ -11,7 +11,7 @@ const ai=document.createElement('aside');ai.className='terminal-ai';ai.dir='rtl'
 for(const section of [...main.querySelectorAll(':scope > section')]){section.dataset.workspacePanel='';(section.id==='chat'?ai:center).append(section)}
 stage.append(rail,center,ai);main.insertBefore(stage,main.querySelector('footer'));
 const command=$('charts').querySelector(':scope > .row');command.classList.add('terminal-command');$('charts').prepend(command);command.setAttribute('aria-label','חיפוש והחלפת מניה בגרף');$('symbol').placeholder='סימול, למשל CRWV';$('symbol').setAttribute('aria-label','סימול מניה לגרף');$('symbol').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();$('loadChart').click()}});
-$('loadChart').textContent='פתח';$('chartChat').textContent='נתח גרף';
+$('loadChart').textContent='פתח';$('chartChat').textContent='ניתוח גרף · קרדיט אחד';
 const dataButton=document.createElement('button');dataButton.type='button';dataButton.className='terminal-data-button';dataButton.textContent='נתוני שוק';header.append(dataButton);
 const accountButton=document.createElement('button');accountButton.type='button';accountButton.className='terminal-account-button';accountButton.textContent='התחברות';header.append(accountButton);
 const globalTools=document.createElement('details');globalTools.className='terminal-global-tools';const globalSummary=document.createElement('summary');globalSummary.textContent='עזרה ומצב שירותים';main.querySelector('.tabs').before(globalTools);globalTools.append(globalSummary,$('keyboardHelp'),document.querySelector('.server-tools'));
