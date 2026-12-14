@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {questionAsset,sameChatAsset,stockDiscoveryIntent,stockOpinionIntent} from '../chat-asset-intent.mjs';
+import {questionAsset,sameChatAsset,stockDiscoveryIntent,stockOpinionIntent,stockResearchQuestion} from '../chat-asset-intent.mjs';
+test('stock research accepts company names and tickers beyond the local catalogue',()=>{
+ for(const [question,expected] of [['TSLA','TSLA'],['Tesla','TSLA'],['Apple','AAPL'],['Nvidia','NVDA'],['טסלה','TSLA'],['Micron Technology','MU'],['rklb','RKLB'],['$ZZZZ','ZZZZ'],['מה דעתך על ZZZZ','ZZZZ']])assert.equal(stockOpinionIntent(question)?.symbol?.split(':').at(-1),expected,question);
+ for(const question of ['Cloudflare','מה אתה חושב על Cloudflare','רוקט לאב','מה דעתך על רוקט לאב']){
+  const opinion=stockOpinionIntent(question);assert.equal(opinion.symbol,null);assert.ok(opinion.companyName);assert.match(stockResearchQuestion(opinion),/publicly listed stock/);
+ }
+ assert.equal(stockOpinionIntent('TASE:TEVA')?.symbol,'TASE:TEVA');
+ for(const question of ['Review this snapshot','Propose a chart action','ואיך זה קשור למניה הזו?','אל תנתח TSLA','hello','thank you','שלום','תודה אחי'])assert.equal(stockOpinionIntent(question),null,question);
+});
 test('written stock opinions select the named asset or an explicit current-stock reference',()=>{
  for(const question of ['Mu','mu','MU','$MU','מה אתה חושב עליה MU','מה אתה חושב על MU','מה דעתך על MU?','What do you think about MU?','מה דעתך על MU תנתח אותה'])assert.equal(stockOpinionIntent(question)?.symbol,'MU',question);
  for(const question of ['hello','AI','RSI','it','BTC','ETH'])assert.equal(stockOpinionIntent(question),null,question);

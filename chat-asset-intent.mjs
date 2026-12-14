@@ -21,28 +21,66 @@ export function questionAsset(value){
   const s=m[1],t=ticker(s);if(ignored.has(t))continue;
   if(s.includes(':')||m[0].startsWith('$')||known.has(t))add(s.includes(':')?s:known.get(t)||s);
  }
- for(const m of text.matchAll(/(?:על|עם|מניית|מנית|מניה|מנייה|סימול|\babout\b|\bstock\b)\s+\$?([a-z][a-z0-9.-]{1,13})(?![\p{L}\p{N}_:])/giu)){
+ for(const m of text.matchAll(/(?:על|עליה|עליו|עם|מניית|מנית|מניה|מנייה|סימול|\babout\b|\bstock\b)\s+\$?([a-z][a-z0-9.-]{1,13})(?![\p{L}\p{N}_:])/giu)){
   const s=m[1].toUpperCase();if(!ignored.has(s)&&(known.has(s)||m[1]===s))add(known.get(s)||s);
  }
  return found.size===1?[...found.values()][0]:null;
 }
 // Asking for an opinion requests a written assessment. Rendering or changing a
 // chart needs its own explicit request, even when the question says "analyze".
-export function stockOpinionIntent(value,{currentSymbol=''}={}){
- const text=String(value||'');
- // A known ticker sent by itself is shorthand for a written assessment. Use
- // case-insensitive catalogue identity, not stale data from the visible chart.
- const bare=text.trim().replace(/^\$/u,'').replace(/[?!]+$/u,'').toUpperCase(),bareTicker=ticker(bare);
- if(/^(?:(?:NASDAQ|NYSE|NYSEARCA|AMEX|ARCA|BATS|OTC):)?[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/u.test(bare)&&!ignored.has(bareTicker)&&known.has(bareTicker)){
-  const symbol=bare.includes(':')?bare:known.get(bareTicker);
-  return symbol.startsWith('COINLORE:')?null:{symbol};
- }
- if(isLearningQuestion(text)||!/(?:מה\s+(?:אתה\s+חושב|דעתך)|\b(?:what do you think|your opinion|your take)\b)/iu.test(text))return null;
+export function stockOpinionIntent(value,{currentSymbol='',currentCompanyName=''}={}){
+ const text=String(value||'').normalize('NFKC').trim().replace(/[?!]+$/u,'');
+ if(!text||text.length>500||isLearningQuestion(text))return null;
  if(/(?<![\p{L}\p{N}_])(?:ו?ת?(?:פתח|טען|סמן|צייר|שרטט)|הוסף|תוסיף|הפעל|תפעיל|הסר|תסיר)(?![\p{L}\p{N}_])|\b(?:open|load|draw|mark|plot|add|enable|remove)\b/iu.test(text))return null;
+ const bare=text.replace(/^\$/u,''),upper=bare.toUpperCase(),bareTicker=ticker(upper);
+ const ordinary=new Set(['HELLO','HI','HEY','THANK','THANKS','PLEASE','OK','OKAY','YES','NO','WHY','HOW','WHAT','WHEN','WHERE','WHO','NEWS','TODAY','DATA','PRICE','STOCK','THINK','HELP','SHOW','GIVE','TELL','CHECK','FIND','LIST','SCAN','MORE','RISK','ERROR']);
+ const explicitTicker=bare.includes(':')||text.startsWith('$');
+ const technicalToken=/^(?:AI|ATR|RSI|MACD|ADX|OBV|VWAP|MA\d+)$/u.test(upper);
+ if(/^(?:[A-Z][A-Z0-9]{1,11}:)?[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/u.test(upper)&&(explicitTicker||!ignored.has(bareTicker)&&!ordinary.has(upper)||bare===upper&&known.has(bareTicker)&&!technicalToken)){
+  const knownSymbol=known.get(bareTicker);
+  // Recognize unlisted tickers too; only catalogue entries can authorize
+  // market-feed access. Unknown names/tickers go to isolated public research.
+  if(knownSymbol||bare.includes(':')||text.startsWith('$')){
+   const symbol=bare.includes(':')?upper:knownSymbol||upper;
+   return symbol.startsWith('COINLORE:')||cryptoAliases.has(upper)?null:{symbol};
+  }
+ }
+ // Exact or uniquely matching company names use the same navigation catalogue.
+ const resolved=resolveAssetQuery(text,'stock');
+ if(resolved&&known.has(ticker(resolved))&&!ignored.has(upper)&&!ordinary.has(upper))return {symbol:known.get(ticker(resolved))};
+ if(/^[A-Z][A-Z0-9]{1,4}(?:[.-][A-Z0-9]{1,4})?$/u.test(upper)&&!ignored.has(upper)&&!ordinary.has(upper)&&!cryptoAliases.has(upper))return {symbol:upper};
+ const opinion=/(?:מה\s+(?:אתה\s+חושב|דעתך)|\b(?:what do you think|your opinion|your take|tell me about)\b|(?:ספר|תספר)\s+לי\s+על|(?:תן|תתן|הצג|תציג)\s+(?:לי\s+)?(?:נתונים|מידע)\s+על)/iu.test(text);
+ const explicitTickers=[...text.matchAll(/(?<![\p{L}\p{N}_])\$?((?:NASDAQ:|NYSE:|NYSEARCA:)?[A-Z][A-Z0-9]{1,9}(?:[.-][A-Z0-9]{1,4})?)(?![\p{L}\p{N}_])/gu)].map(m=>m[1]).filter(s=>known.has(ticker(s))&&!ignored.has(ticker(s)));
+ const parsedIdentity=parseChartCommand('נתח '+text);
+ if(new Set(explicitTickers.map(ticker)).size>1||parsedIdentity.unresolvedSymbol&&/כמה מניות/u.test(parsedIdentity.message||''))return null;
+ if(!opinion){
+  // A company name can be absent from the local navigation catalogue. Resolve
+  // it through public evidence; never manufacture a ticker from that name.
+  const greeting=/^(?:hello|hi|hey|thanks?(?: you)?|thank you|please|okay?|yes|no|שלום|היי|תודה(?: רבה| אחי)?|כן|לא|בסדר|בבקשה)$/iu;
+  const question=/^(?:what|why|how|when|where|who|explain|analy[sz]e|review|propose|question|help|show|give|tell|ו?(?:מה|למה|איך|כיצד|מדוע|האם|תסביר|הסבר|נתח|תנתח|תן|תכתוב|שאלה|ספר|תספר)|אל|לא)(?:\s|$)/iu;
+  const chartTopic=/(?:\b(?:chart|snapshot|candles?|trend|this stock|current stock|stocks?|candidates?|setups?|long|short|investing)\b|גרף|המניה הזו|המניה הזאת|מניות|מועמדות|סטאפים|לונג|שורט|להשקעה)/iu;
+  if(!greeting.test(text)&&!question.test(text)&&!chartTopic.test(text)&&!parseChartCommand(text).recognized&&!ignored.has(upper)&&!ordinary.has(upper)&&!questionAsset(text)?.startsWith('COINLORE:')&&/^[\p{L}][\p{L}\p{N} .&'’״׳-]{1,99}$/u.test(text)&&text.split(/\s+/u).length<=5)return {symbol:null,companyName:text};
+  return null;
+ }
  const named=questionAsset(text);
  const refersToCurrent=/(?:עליה|עליו|המנ(?:י|יי)ה|מניה\s+(?:הזו|הזאת|הנוכחית)|\b(?:this stock|that stock|current stock|it)\b)/iu.test(text);
- const symbol=named||(!/[A-Z]{2,}/u.test(text)&&refersToCurrent?currentSymbol:null);
- return symbol&&!symbol.startsWith('COINLORE:')?{symbol}:null;
+ if(named)return named.startsWith('COINLORE:')?null:{symbol:named};
+ const target=text.replace(/^(?:ו?מה\s+(?:אתה\s+חושב|דעתך)\s+(?:על\s+)?|(?:ספר|תספר)\s+לי\s+על\s+|(?:תן|תתן|הצג|תציג)\s+(?:לי\s+)?(?:נתונים|מידע)\s+על\s+|(?:what do you think (?:about|of)|(?:what is )?your (?:opinion|take) (?:on|of|about)|tell me about)\s+)/iu,'').replace(/^(?:מניית|מנית|מנ(?:י|יי)ה|חברת|החברה|(?:the )?(?:stock|shares?|company)(?: of)?)\s+/iu,'').trim();
+ const company=resolveAssetQuery(target,'stock');
+ if(company&&known.has(ticker(company)))return {symbol:known.get(ticker(company))};
+ if(target!==text&&/^[\p{L}\p{N}][\p{L}\p{N} .&'’״׳-]{1,99}$/u.test(target)&&!/(?:\b(?:market|portfolio|account|password|secret|token|crypto|bitcoin|ethereum)\b|השוק|שוק ההון|התיק שלי|החשבון שלי|סיסמה|ביטקוין|אתריום|קריפטו)/iu.test(target)&&!refersToCurrent){
+  return /^[a-z][a-z0-9.-]{0,4}$/iu.test(target)?{symbol:target.toUpperCase()}:{symbol:null,companyName:target};
+ }
+ if(!/[A-Z]{2,}/u.test(text)&&refersToCurrent){
+  if(currentCompanyName)return {symbol:null,companyName:currentCompanyName};
+  if(currentSymbol&&!currentSymbol.startsWith('COINLORE:'))return {symbol:currentSymbol};
+ }
+ return null;
+}
+export function stockResearchQuestion(opinion){
+ const identity=opinion?.symbol||opinion?.companyName;
+ if(typeof identity!=='string'||identity.length>100||!/^[\p{L}\p{N}][\p{L}\p{N} .:&'’״׳-]{0,99}$/u.test(identity))return null;
+ return 'Research the publicly listed stock '+identity+'. Verify the company, ticker and exchange. Summarize its business, latest dated earnings and revenue, recent company news, strengths and risks. Give a balanced evidence-based assessment; clarify ambiguous identity.';
 }
 // Thresholds use the UI's Hebrew/English notation: comma/space grouping,
 // decimal point. Never accept a numeric prefix of a malformed larger amount.
@@ -88,6 +126,7 @@ function discoveryExclusions(text){
 }
 export function stockDiscoveryIntent(value){
  const text=String(value||'').normalize('NFKC');
+ if(/(?:נתונים|מידע|\b(?:data|information)\b)/iu.test(text)&&stockOpinionIntent(text))return null;
  if(isLearningQuestion(text)||/^(?:הסבר|תסביר|איך|כיצד|מה ההבדל|explain|how to|what is)/iu.test(text))return null;
  if(/(?:^|\s)(?:תן|תתן|תיתן|תביא|תציג|הצג|ת?כתוב|ת?רשום|give|show|write|list)\s+(?:לי\s+|me\s+(?:an?\s+)?|an?\s+)?(?:צ[׳'’]?ק[־\s]*ליסט|checklist|מדריך|הסבר|מאמר|כתבה|סיכום|guide|article|explanation|summary)(?![\p{L}\p{N}_])/iu.test(text))return null;
  // This shared browser/server classifier must route natural requests to the

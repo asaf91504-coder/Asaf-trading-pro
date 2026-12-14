@@ -552,6 +552,14 @@ test('an opinion follow-up stays with the stock discussed in chat while the char
  s.ctx.runChatActions=()=>assert.fail('Must not change the chart');
  await s.ctx.ask('ומה דעתך עליה?');assert.equal(s.payloads[0].symbol,'MU');assert.equal(s.payloads[0].answerFormat,'text-opinion');
 });
+test('company-name research and company follow-ups use isolated text requests without touching a chart',async()=>{
+ const s=setup();s.ctx.chartSymbol.value='SPY';s.ctx.normSymbol=()=>s.ctx.chartSymbol.value;
+ s.ctx.runChatActions=()=>assert.fail('Company research must not draw a chart');s.ctx.loadMarketData=()=>assert.fail('Company research must not require provider-chart availability');
+ s.ctx.fetch=async(_url,options)=>{s.payloads.push(JSON.parse(options.body));return Response.json({answer:'A dated company assessment.',source:'none',answerFormat:'text-opinion'})};
+ await s.ctx.ask('Cloudflare');assert.equal(s.payloads[0].companyName,'Cloudflare');assert.equal(s.payloads[0].symbol,null);
+ await s.ctx.ask('ומה דעתך עליה?');assert.equal(s.payloads[1].companyName,'Cloudflare');assert.equal(s.payloads[1].symbol,null);
+ await s.ctx.ask('תן לי נתונים על מניית רוקט לאב');assert.equal(s.payloads[2].companyName,'רוקט לאב');assert.equal(s.payloads[2].answerFormat,'text-opinion');
+});
 
 test('a public correction keeps its original tracker key and exact payload through status checking and resend',async()=>{
  const s=setup();s.ctx.authState.memberId='correction-member';

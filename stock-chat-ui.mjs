@@ -244,8 +244,9 @@ async function ask(q,extra={}){
   const correctionHistory=correctionQuestion?[{role:'user',content:correctionQuestion.content}]:[];
   const ownerWeb=authState.ownerHostedSearch===true&&(preparedPayload?preparedPayload.webSearch===true:$("chatWebSearch")?.checked===true);
   discovery=!correctionResearch&&!extra.newsArticleId&&resolveDiscoveryContext(stockDiscoveryIntent(intentQuestion),conversation,intentQuestion);
-  broadMarket=correctionResearch||ownerWeb||!discovery&&(freshResearch||!extra.newsArticleId&&currentUSMarketIntent(question));
-  textOpinion=!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket?stockOpinionIntent(intentQuestion,{currentSymbol:conversation.at(-1)?.chartContext?.symbol||normSymbol()}):null;
+  const previousCompany=!conversation.at(-1)?.chartContext?.symbol?stockOpinionIntent(conversation.findLast(turn=>turn?.role==='user')?.content||'')?.companyName:null;
+  textOpinion=!extra.newsArticleId&&!extra.image&&!discovery&&!correctionResearch?stockOpinionIntent(intentQuestion,{currentSymbol:conversation.at(-1)?.chartContext?.symbol||normSymbol(),currentCompanyName:previousCompany}):null;
+  broadMarket=correctionResearch||!textOpinion&&(ownerWeb||!discovery&&(freshResearch||!extra.newsArticleId&&currentUSMarketIntent(question)));
   const stockOpinion=!!textOpinion;
   const currentStockReference=/(?:מניה (?:הזו|הזאת|הנוכחית)|\b(?:this stock|that stock|current stock)\b)/iu.test(intentQuestion);
   textResearch=!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&!stockOpinion&&!currentStockReference&&publicMarketResearchEligible(intentQuestion);
@@ -363,7 +364,7 @@ async function ask(q,extra={}){
    localReceipt='';
   }
   if(textOpinion&&!extra.retryPayload){
-   preparedPayload={requestId:extra.requestId,message:question,language:requestLanguage,answerFormat:'text-opinion',symbol:textOpinion.symbol,interval:'1day',history:selectConversationMessages(historyForModel(conversation,{allowIntrinio:allowIntrinioHistory}),question)};
+   preparedPayload={requestId:extra.requestId,message:question,language:requestLanguage,answerFormat:'text-opinion',symbol:textOpinion.symbol,...(textOpinion.companyName?{companyName:textOpinion.companyName}:{}),interval:'1day',history:selectConversationMessages(historyForModel(conversation,{allowIntrinio:allowIntrinioHistory}),question)};
    localReceipt='';
   }
   if(requestState)requestState.textContent=preparedPayload.webSearch?'מחפש מקורות באינטרנט ומכין תשובה…':'הנתונים נשלחו — ממתין לניתוח…';
