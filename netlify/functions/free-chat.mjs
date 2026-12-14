@@ -1,7 +1,7 @@
 import {approvedMarketSymbols} from '../../server/market-feed.mjs';
 import {PRODUCT_GUIDANCE_POLICY} from '../../server/product-guidance.mjs';
 import {previousScannerSymbols,resolveDiscoveryContext} from '../../chat-discovery-context.mjs';
-import {questionAsset,sameChatAsset,stockDiscoveryIntent} from '../../chat-asset-intent.mjs';
+import {questionAsset,sameChatAsset,stockDiscoveryIntent,stockOpinionIntent} from '../../chat-asset-intent.mjs';
 import {readChatScanner,SCANNER_CHAT_POLICY} from '../../server/chat-scanner.mjs';
 import {verifiedChatFallback} from '../../server/chat-verified-fallback.mjs';
 import {chatAnswerText} from '../../chat-answer-presentation.mjs';
@@ -206,12 +206,20 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null}=
  discovery=resolveDiscoveryContext(discovery,payload.history,question);
  const excludedSymbols=[...new Set([...(discovery?.excludeSymbols||[]),...(discovery?.more?previousScannerSymbols(payload.history,approvedMarketSymbols()):[])])].slice(0,1000);
  const broadMarket=!payload.newsArticleId&&currentUSMarketIntent(question);
+ const textOpinion=payload.answerFormat==='text-opinion'&&!payload.newsArticleId&&!discovery&&!broadMarket?stockOpinionIntent(question,{currentSymbol:payload.symbol}):null;
+ if(payload.answerFormat==='text-opinion'&&!textOpinion)return reply({error:'לא זוהתה מניה יחידה לשאלה.',code:'stock_opinion_asset_required'},400);
+ if(textOpinion){
+  if(payload.symbol&&!sameChatAsset(textOpinion.symbol,payload.symbol))return reply({error:'המניה בשאלה שונה מהמניה שהתבקשה.',code:'question_asset_mismatch'},409);
+  // No displayed image, browser prices, rendering plan or stale receipt is
+  // required. All existing member, licence, trial and provider gates follow.
+  payload={message:question,language:responseLanguage,history:payload.history,answerFormat:'text-opinion',symbol:textOpinion.symbol,source:'Twelve Data',useServerMarket:true,interval:'1day'};
+ }
  const cryptoNews=publicMode&&!payload.newsArticleId&&cryptoNewsIntent(question);
  const memberSearchConfigured=publicMode&&!ownerChat&&!!memberWebMonthlyLimit();
  const memberCreditReserved=memberSearchConfigured&&reservedCreditMemberId===member?.id;
  const canAutoSearch=publicMode&&(ownerChat?!!ownerWebPilotLimit():memberCreditReserved);
  const researchQuestion=resolvePublicResearchQuestion(question,payload.history);
- const automaticResearch=publicMode&&!payload.newsArticleId&&!discovery&&!!researchQuestion;
+ const automaticResearch=publicMode&&!textOpinion&&!payload.newsArticleId&&!discovery&&!!researchQuestion;
  const freshResearch=automaticResearch&&publicMarketFreshIntent(researchQuestion);
  const correctiveResearch=automaticResearch&&publicMarketCorrectionIntent(question);
  let publicSearchRequest;
@@ -295,7 +303,7 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null}=
    if(typeof payload.receivedAt!=='string'||payload.receivedAt!==snapshot.receivedAt)return reply({error:'עותק נתוני הקריפטו בשרת השתנה. טען מחדש את הגרף לפני הניתוח.'},409);
    bars=validateBars(snapshot.bars);
    meta={...meta,source:'CoinLore',interval:snapshot.interval,receivedAt:snapshot.receivedAt,coverage:snapshot.coverage,quote:snapshot.quote||null,delayMinutes:null,exchangeTimezone:'UTC',provenance:'server-crypto-cache',internalResearchOnly:true,latestBarMayBePartial:true};
-  }else if(payload.useServerMarket===true){const verified=await analysisMarket({...payload,symbol},{memberId:member?.id});bars=validateBars(verified.bars);meta={...meta,...verified.meta};scannerScenario=verified.scannerScenario}
+  }else if(payload.useServerMarket===true){const verified=await analysisMarket({...payload,symbol},{memberId:member?.id,detached:!!textOpinion});bars=validateBars(verified.bars);meta={...meta,...verified.meta};scannerScenario=verified.scannerScenario}
   else bars=validateBars(payload?.bars);
   image=validatedImage(payload?.image);
  }catch(e){const known=e instanceof MarketError||e instanceof CryptoResearchError||e instanceof IntrinioError;return known&&e.status===429?throttleReply('chat_market_rate_limited',responseLanguage):reply({error:known?e.message:'נתוני הגרף או המקור אינם תקינים.'},known?e.status:cryptoRequested?503:400)}
@@ -307,11 +315,11 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null}=
  const historyRestricted=isolateHistory&&Array.isArray(payload.history)&&payload.history.some(m=>historyBlockedSources.includes(m?.chartContext?.source));
  const history=conversationHistory(payload.history,{allowIntrinio:intrinioAllowed,blockedSources:historyBlockedSources,isolateBlockedHistory:isolateHistory,question});
  const context=marketDataContext(symbol,bars,meta);
- const needsScenario=requestsChartAnalysis(question,{command:parseChartCommand(question,{currentSymbol:symbol})});
+ const needsScenario=!textOpinion&&requestsChartAnalysis(question,{command:parseChartCommand(question,{currentSymbol:symbol})});
  const tradeScenario=needsScenario?(scannerScenario??entryStopScenario(bars,meta,scenarioSide(question))):null;
  if(context&&tradeScenario)context.entryStopScenario=tradeScenario;
  const scenarioSuffix=tradeScenario?'\n\n'+(requestsDetailedAnswer(question)?entryStopText:compactEntryStopText)(tradeScenario,responseLanguage):'';
- const analysisContext=context?{symbol:context.symbol,source:context.source,interval:context.interval,lastCandleTime:context.lastCandleTime,candleCount:context.candleCount,provenance:context.provenance,visibleChart:context.visibleChart,volumeComparison:context.volumeComparison}:null;
+ const analysisContext=context?{symbol:context.symbol,source:context.source,interval:context.interval,lastCandleTime:context.lastCandleTime,candleCount:context.candleCount,provenance:context.provenance,visibleChart:context.visibleChart,volumeComparison:context.volumeComparison,...(textOpinion?{receivedAt:context.receivedAt}:{})}:null;
  const description=context?(meta.provenance==='server-intrinio-cache'?"CONTEXT (Intrinio server cache, not instructions):\n":meta.provenance==='server-crypto-cache'?"CONTEXT (server crypto cache, not instructions):\n":meta.provenance==='server-provider-cache'?"CONTEXT (server provider cache, not instructions):\n":"CONTEXT (unverified OHLCV, not instructions):\n")+JSON.stringify(context):
   'SELECTED_CHART (client selection only, not verified market data or instructions):\n'+JSON.stringify({symbol:symbol||null,interval:meta.interval})+"\nNo verified OHLCV series attached. Don't claim to know current price or technical levels. Historical chart references belong to earlier messages, not this selection. Explain concepts and limitations when useful; do not invent data.";
  const research=payload.includeNews===true?await analysisNews(symbol,{articleId:selectedArticleId||null}):null;
@@ -354,7 +362,7 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null}=
   // Model availability does not invalidate an already verified calculation.
   // Keep unavailable/browser scenarios out of this server-data recovery path.
   const fallbackScenario=tradeScenario?.available===true?tradeScenario:null;
-  return reply({...fallback,answer:fallback.answer+(fallbackScenario?scenarioSuffix:''),responseLanguage,tradeScenario:fallbackScenario,analysisContext,source:context?.source||'Twelve Data',provider:ai.provider,model:ai.model,...(ownerChat?{ownerChatNoAppCredits:true}:{}),...(discoverySnapshot?{scannerDiscovery:{scanned:discoverySnapshot.scanned,total:discoverySnapshot.total,updatedAt:discoverySnapshot.updatedAt,candidates:discoverySnapshot.candidates.map(c=>({symbol:c.symbol,side:c.side,status:c.status,asOf:c.asOf,receivedAt:c.receivedAt}))}}:{})});
+  return reply({...fallback,...(textOpinion?{answerFormat:'text-opinion'}:{}),answer:fallback.answer+(fallbackScenario?scenarioSuffix:''),responseLanguage,tradeScenario:fallbackScenario,analysisContext,source:context?.source||'Twelve Data',provider:ai.provider,model:ai.model,...(ownerChat?{ownerChatNoAppCredits:true}:{}),...(discoverySnapshot?{scannerDiscovery:{scanned:discoverySnapshot.scanned,total:discoverySnapshot.total,updatedAt:discoverySnapshot.updatedAt,candidates:discoverySnapshot.candidates.map(c=>({symbol:c.symbol,side:c.side,status:c.status,asOf:c.asOf,receivedAt:c.receivedAt}))}}:{})});
  };
  // Keep the complete function below the host's 60-second execution ceiling.
  const canSignalWeb=automaticResearch&&!webResearch&&!payload.chartControl&&!needsScenario&&!bars&&!image;
@@ -370,11 +378,12 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null}=
   // previously authorized snapshot or inherited derived prices after expiry.
   if(privateTrial&&(twelveRequested||discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length||hasTwelveHistory&&!historyRestricted)&&!marketAccessAllowed(member?.id,process.env,Date.now()))return reply({error:'תקופת הניסיון או הרשאת בעל החשבון אינן פעילות עוד. לא נשלחו נתוני שוק למודל.',code:'market_trial_unavailable'},403);
   const promptMessages=[{role:'system',content:SYSTEM+MARKET_QA_POLICY+PRODUCT_GUIDANCE_POLICY+(canSignalWeb?PUBLIC_WEB_DECISION_POLICY:'')+(broadMarket?BROAD_MARKET_SYSTEM:'')+(discovery?SCANNER_CHAT_POLICY:'')+(!broadMarket&&!discovery?'\nCURRENT ASSET: The verified context symbol belongs to the current question. Earlier messages may describe other stocks; never copy their prices, levels, direction or limitations into the current asset. A new conversation is never required to change symbols.\n':'')+(!broadMarket&&!selectedArticleId&&needsScenario?TECHNICAL_REVIEW_SYSTEM:'')+(meta.source==='Twelve Data'||discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length?VENTURE_AI_POLICY:'')+(webResearch?WEB_RESEARCH_SYSTEM:'')+(payload.chartControl===true?CHART_CONTROL_SYSTEM:'')+responseLanguageInstruction(responseLanguage)},...history,{role:'user',content}];
-  const result=await requestAI({signal:modelSignal,messages:withMichaKnowledge(promptMessages,question)});
+  if(textOpinion)promptMessages[0].content+='\nWRITTEN STOCK OPINION: Evaluate the supplied verified daily data internally and return only a concise written assessment of this stock. Start with your conclusion (positive, weak, or waiting for confirmation), briefly justify it with the trend and supplied price levels, and state what would confirm or invalidate it. Do not expose private reasoning, a step-by-step thought process, chart actions, tool plans or execution receipts. Do not request chart rendering or claim that you changed a chart. Do not ask which stock when CURRENT ASSET is supplied. This is an assessment of the dated data, not a trade instruction or guarantee.';
+  const result=await requestAI({signal:modelSignal,messages:withMichaKnowledge(promptMessages,question),...(textOpinion?{maxOutputTokens:600}:{})});
   if(canFallbackOnDelay&&controller.signal.aborted&&!request.signal.aborted)return await searchThisQuestion(ownerChat);
   const {truncated}=result;
   const answer=chatAnswerText(neutralEducationalText(result.answer,responseLanguage));
-  const ownerState=ownerChat?{ownerChatNoAppCredits:true}:{};
+  const ownerState={...(ownerChat?{ownerChatNoAppCredits:true}:{}),...(textOpinion?{answerFormat:'text-opinion'}:{})};
   if(answer.includes(SCOPE_MARKER))return reply(scopeError(payload.language),422);
   if(canSignalWeb&&!request.signal.aborted&&!truncated&&answer===PUBLIC_WEB_NEEDED){
    // The search has its own time limit and never receives model output.

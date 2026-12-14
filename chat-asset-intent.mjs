@@ -26,6 +26,17 @@ export function questionAsset(value){
  }
  return found.size===1?[...found.values()][0]:null;
 }
+// Asking for an opinion requests a written assessment. Rendering or changing a
+// chart needs its own explicit request, even when the question says "analyze".
+export function stockOpinionIntent(value,{currentSymbol=''}={}){
+ const text=String(value||'');
+ if(isLearningQuestion(text)||!/(?:מה\s+(?:אתה\s+חושב|דעתך)|\b(?:what do you think|your opinion|your take)\b)/iu.test(text))return null;
+ if(/(?<![\p{L}\p{N}_])(?:ו?ת?(?:פתח|טען|סמן|צייר|שרטט)|הוסף|תוסיף|הפעל|תפעיל|הסר|תסיר)(?![\p{L}\p{N}_])|\b(?:open|load|draw|mark|plot|add|enable|remove)\b/iu.test(text))return null;
+ const named=questionAsset(text);
+ const refersToCurrent=/(?:עליה|עליו|המנ(?:י|יי)ה|מניה\s+(?:הזו|הזאת|הנוכחית)|\b(?:this stock|that stock|current stock|it)\b)/iu.test(text);
+ const symbol=named||(!/[A-Z]{2,}/u.test(text)&&refersToCurrent?currentSymbol:null);
+ return symbol&&!symbol.startsWith('COINLORE:')?{symbol}:null;
+}
 // Thresholds use the UI's Hebrew/English notation: comma/space grouping,
 // decimal point. Never accept a numeric prefix of a malformed larger amount.
 function thresholdNumber(raw){

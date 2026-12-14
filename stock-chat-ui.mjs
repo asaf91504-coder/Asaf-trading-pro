@@ -2,7 +2,7 @@ import {subscriptionAccessError} from './subscription-access.mjs';
 import {resumeWorkspaceChart} from './workspace-chart-resume.mjs';
 import {createChatRequestTracker} from './chat-request-client.mjs';
 import {chatRequestCopy} from './chat-request-copy.mjs';
-import {questionAsset,sameChatAsset,stockDiscoveryIntent} from './chat-asset-intent.mjs';
+import {questionAsset,sameChatAsset,stockDiscoveryIntent,stockOpinionIntent} from './chat-asset-intent.mjs';
 import {resolveDiscoveryContext} from './chat-discovery-context.mjs';
 import {chatAnswerText} from './chat-answer-presentation.mjs';
 import {chatPresentationCopy} from './chat-presentation-copy.mjs';
@@ -231,7 +231,7 @@ async function ask(q,extra={}){
   if(activeController.signal.aborted)throw new DOMException('Cancelled','AbortError');
   if(authState.checkAvailable===false)throw Error("לא ניתן לבדוק את החיבור לחשבון כרגע. השאלה נשמרה; נסה שוב כשהחיבור חוזר.");
   const recovery=extra.resendRequest?null:extra.checkRequest||chatRequests.find(authState.memberId,question);
-  let code='',image=null,discovery=null,broadMarket=false,freshResearch=!extra.newsArticleId&&publicMarketFreshIntent(question),textResearch=false;
+  let code='',image=null,discovery=null,broadMarket=false,freshResearch=!extra.newsArticleId&&publicMarketFreshIntent(question),textResearch=false,textOpinion=null;
   if(recovery){
    preparedPayload=preparedPayload||{requestId:recovery.id,message:question,language:recovery.language,chartRevision:-1,requestStatusOnly:true};
    if(requestState)requestState.textContent=chatRequestCopy('check',requestLanguage);
@@ -245,7 +245,8 @@ async function ask(q,extra={}){
   const ownerWeb=authState.ownerHostedSearch===true&&(preparedPayload?preparedPayload.webSearch===true:$("chatWebSearch")?.checked===true);
   discovery=!correctionResearch&&!extra.newsArticleId&&resolveDiscoveryContext(stockDiscoveryIntent(intentQuestion),conversation,intentQuestion);
   broadMarket=correctionResearch||ownerWeb||!discovery&&(freshResearch||!extra.newsArticleId&&currentUSMarketIntent(question));
-  const stockOpinion=!!questionAsset(intentQuestion)&&/(?:מה דעתך|מה אתה חושב|\b(?:what do you think|your opinion|your take)\b)/iu.test(intentQuestion);
+  textOpinion=!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket?stockOpinionIntent(intentQuestion,{currentSymbol:conversation.at(-1)?.chartContext?.symbol||normSymbol()}):null;
+  const stockOpinion=!!textOpinion;
   const currentStockReference=/(?:מניה (?:הזו|הזאת|הנוכחית)|\b(?:this stock|that stock|current stock)\b)/iu.test(intentQuestion);
   textResearch=!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&!stockOpinion&&!currentStockReference&&publicMarketResearchEligible(intentQuestion);
   if(!broadMarket&&!discovery&&!extra.retryPayload&&!extra.newsArticleId&&journalIntent(question)){
@@ -256,9 +257,9 @@ async function ask(q,extra={}){
    return;
   }
 
-  const command=!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId?parseChartCommand(intentQuestion,{currentSymbol:normSymbol()}):null;
+  const command=!textOpinion&&!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId?parseChartCommand(intentQuestion,{currentSymbol:normSymbol()}):null;
   if(command?.unresolvedSymbol||command?.recognized&&!command.actions.length&&/לא לבצע פעולה/.test(command.message||'')){waiting.textContent=command.message||'לא בוצע שינוי בגרף.';return;}
-  const requestedAsset=!broadMarket&&!textResearch&&!discovery&&!extra.newsArticleId&&!extra.retryPayload?questionAsset(intentQuestion):null;
+  const requestedAsset=!textOpinion&&!broadMarket&&!textResearch&&!discovery&&!extra.newsArticleId&&!extra.retryPayload?questionAsset(intentQuestion):null;
   const assetChanged=requestedAsset&&!sameChatAsset(requestedAsset,normSymbol());
   if(!command?.actions?.some(a=>a.type==='symbol')&&(assetChanged||requestedAsset&&!hasAnalysisCandles(loaded,normSymbol(),$('marketInterval').value))){
    waiting.textContent='טוען נתונים של '+requestedAsset+' לשאלה הנוכחית…';
@@ -290,7 +291,7 @@ async function ask(q,extra={}){
    waiting.textContent='מכין תשובה לשאלה שלך…';
   }
   if(authState.enabled&&!authState.authenticated)throw Object.assign(Error("יש להיכנס לחשבון כדי לקבל תשובת AI. השאלה שלך נשמרה."),{code:'sign_in_required'});
-  const analyzeChart=!textResearch&&!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId&&requestsChartAnalysis(intentQuestion,{command});
+  const analyzeChart=!textOpinion&&!textResearch&&!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId&&requestsChartAnalysis(intentQuestion,{command});
   if(analyzeChart){
    if(!hasAnalysisCandles(loaded,normSymbol(),$('marketInterval').value)){
     if(commandLoadAttempted)throw Error('אין עדיין נרות תואמים לניתוח. טעינת הנתונים לא הצליחה; לא נשלחה בקשה למודל.');
@@ -303,7 +304,7 @@ async function ask(q,extra={}){
    localReceipt=[localReceipt,'הגרף של '+loaded.symbol+' מוכן: '+(loaded.context.bars||loaded.bars?.length)+' נרות בשרת · '+loaded.source+' · '+loaded.interval+' · נר אחרון: '+loaded.context.date+'.'].filter(Boolean).join('\n');
   }
   const learningQuestion=isLearningQuestion(intentQuestion);
-  const context=broadMarket||textResearch||discovery||learningQuestion?null:currentContext();
+  const context=textOpinion||broadMarket||textResearch||discovery||learningQuestion?null:currentContext();
   const activeData=context&&loaded?.symbol===normSymbol()?loaded:null;
   let allowIntrinioHistory=false;
   // The server independently enforces this gate. Check before screenshots or
@@ -327,7 +328,7 @@ async function ask(q,extra={}){
    if(!code)throw Error("כדי לקבל תשובות AI אמיתיות, יש להפעיל חיבור OpenRouter החינמי ב-Netlify ולהכניס קוד גישה.");
   }
   if(!authState.enabled&&code.length<24)throw Error("קוד הגישה הפרטי ל-AI חייב לכלול לפחות 24 תווים");
-  const candidate=textResearch||broadMarket||discovery?null:chartAttachment({manual:extra.image||null,auto:$('chatAutoChart')?.checked===true&&/(?:תמונה|צילום|מה רואים|\b(?:image|screenshot|visual)\b)/iu.test(question),hasMatchingData:!!activeData,snapshot:()=>{if(activeData?.presentation==='server-raster')return localChart.snapshot();if($('localChartCanvas').getBoundingClientRect().width<1)return lastVisibleChart?.symbol===activeData.symbol&&lastVisibleChart?.bars===activeData.bars?lastVisibleChart.image:null;return localChart.snapshot()}});
+  const candidate=textOpinion||textResearch||broadMarket||discovery?null:chartAttachment({manual:extra.image||null,auto:$('chatAutoChart')?.checked===true&&/(?:תמונה|צילום|מה רואים|\b(?:image|screenshot|visual)\b)/iu.test(question),hasMatchingData:!!activeData,snapshot:()=>{if(activeData?.presentation==='server-raster')return localChart.snapshot();if($('localChartCanvas').getBoundingClientRect().width<1)return lastVisibleChart?.symbol===activeData.symbol&&lastVisibleChart?.bars===activeData.bars?lastVisibleChart.image:null;return localChart.snapshot()}});
   if(candidate)image=await shrinkImage(candidate);
   if(epoch!==conversationEpoch)return;
   if(activeController.signal.aborted)throw new DOMException('Cancelled','AbortError');
@@ -359,6 +360,10 @@ async function ask(q,extra={}){
   requestTimeout=setTimeout(()=>{timedOut=true;activeController.abort()},65000);
   if((broadMarket||discovery)&&!extra.retryPayload){
    preparedPayload={requestId:extra.requestId,message:question,language:requestLanguage,webSearch:ownerWeb&&!freshResearch,...(correctionResearch?{history:correctionHistory}:discovery?.more?{history:selectConversationMessages(historyForModel(conversation),question)}:{})};
+   localReceipt='';
+  }
+  if(textOpinion&&!extra.retryPayload){
+   preparedPayload={requestId:extra.requestId,message:question,language:requestLanguage,answerFormat:'text-opinion',symbol:textOpinion.symbol,interval:'1day',history:selectConversationMessages(historyForModel(conversation,{allowIntrinio:allowIntrinioHistory}),question)};
    localReceipt='';
   }
   if(requestState)requestState.textContent=preparedPayload.webSearch?'מחפש מקורות באינטרנט ומכין תשובה…':'הנתונים נשלחו — ממתין לניתוח…';
@@ -402,11 +407,12 @@ async function ask(q,extra={}){
   if(!authState.enabled)sessionStorage.setItem(freeAiAccessKey,code);
   const followAnswer=isChatNearBottom(log);
   waiting.translate=false;waiting.dir='auto';
-  const chartChanged=!!recovery||data.request?.replayed===true||!freshResearch&&!textResearch&&!broadMarket&&!discovery&&(preparedPayload.symbol!==normSymbol()||preparedPayload.chartRevision!==chartRevision);
+  const textOnlyReply=preparedPayload.answerFormat==='text-opinion'||data.answerFormat==='text-opinion';
+  const chartChanged=!textOnlyReply&&(!!recovery||data.request?.replayed===true||!freshResearch&&!textResearch&&!broadMarket&&!discovery&&(preparedPayload.symbol!==normSymbol()||preparedPayload.chartRevision!==chartRevision));
   let suffix='';
   if(data.historyRestricted)suffix+='\n\nהשיחה הקודמת לא צורפה לתשובה זו כי היא כוללת נתוני ספק שטרם אושרו לשימוש ב-OpenAI. אפשר לפתוח שיחה חדשה.';
   if(chartChanged)suffix+='\n\nשים לב: זו תשובה על צילום הנתונים שנשלח. הגרף השתנה בזמן ההמתנה; הניתוח אינו מתייחס לתצוגה החדשה.';
-  if(Array.isArray(data.actions)&&data.actions.length){
+  if(!textOnlyReply&&Array.isArray(data.actions)&&data.actions.length){
    if(chartChanged)suffix+='\nלא בוצעו כלים: המניה או נתוני הגרף השתנו מאז שליחת הבקשה. שלח בקשה חדשה על הגרף הנוכחי.';
    else{try{const execution=await runChatActions(data.actions,{signal:activeController.signal,epoch});if(epoch!==conversationEpoch)return;chartActionsCompleted=chartActionsCompleted||execution.changed===true;localReceipt=[localReceipt,...execution.messages].filter(Boolean).join('\n');}catch(error){if(error.name==='AbortError'||error.subscriptionRequired)throw error;suffix+='\nלא ניתן לבצע את פעולות הגרף. נסה שוב.';}}
   }
@@ -420,7 +426,8 @@ async function ask(q,extra={}){
   renderChatReply(waiting,replyParts);
   if(data.tradeScenario)appendScenario(waiting,data.tradeScenario);
 
-  conversation.push({role:"user",content:question,chartContext:{symbol:preparedPayload.symbol,source:broadMarket||discovery?data.source:preparedPayload.source,interval:preparedPayload.interval,receivedAt:preparedPayload.receivedAt}},{role:"assistant",content:completedAnswer,responseLanguage:data.responseLanguage||preparedPayload.language,...(citationSources.length?{citationSources}:{}),...(localReceipt?{toolReceipt:localReceipt}:{}),...(data.tradeScenario?{tradeScenario:data.tradeScenario}:{}),chartContext:{symbol:preparedPayload.symbol,source:broadMarket||discovery?data.source:preparedPayload.source,interval:preparedPayload.interval,receivedAt:preparedPayload.receivedAt}});
+  const replyChartContext=textOnlyReply?{symbol:data.analysisContext?.symbol||preparedPayload.symbol,source:data.source,interval:data.analysisContext?.interval||preparedPayload.interval,receivedAt:data.analysisContext?.receivedAt||null}:{symbol:preparedPayload.symbol,source:broadMarket||discovery?data.source:preparedPayload.source,interval:preparedPayload.interval,receivedAt:preparedPayload.receivedAt};
+  conversation.push({role:"user",content:question,chartContext:replyChartContext},{role:"assistant",content:completedAnswer,responseLanguage:data.responseLanguage||preparedPayload.language,...(citationSources.length?{citationSources}:{}),...(localReceipt?{toolReceipt:localReceipt}:{}),...(data.tradeScenario?{tradeScenario:data.tradeScenario}:{}),chartContext:replyChartContext});
   chatHistory.complete(conversation);conversation=conversation.slice(-400);
   if(data.analysisContext){const sourceDetails=document.createElement('details'),sourceSummary=document.createElement('summary');sourceSummary.textContent=(chatPresentationCopy[languageCode(document.documentElement.lang)]||chatPresentationCopy.en).details;sourceDetails.append(sourceSummary);waiting.append(sourceDetails);const receipt=document.createElement('p');receipt.className='chat-analysis-receipt';receipt.dir='auto';const source=analysisReceipt(data.analysisContext);receipt.textContent=window.asafTranslate?.(source)||source;analysisReceipts.set(receipt,source);sourceDetails.append(receipt);
    const volume=data.analysisContext.volumeComparison;
