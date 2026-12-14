@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {currentUSMarketIntent} from '../chat-market-intent.mjs';
 import handler from '../netlify/functions/free-chat.mjs';
 test('broad market examples match without swallowing stock or chart requests',()=>{
+ for(const question of ['מה אתה חושב על השוק','מה דעתך על השוק?','מה אתה חושב על שוק המניות','What do you think about the market?','How is the U.S. stock market doing?'])assert.equal(currentUSMarketIntent(question),true,question);
  for(const question of ['מה אתה חושב על השוק היום','מה דעתך על השוק היום?','איך השוק היום?','איך המסחר בשוק האמריקאי עכשיו','סקירת השוק היום','how is the stock market doing today?','what do you think about the U.S. market today?','¿Cómo va el mercado hoy?'])assert.equal(currentUSMarketIntent(question),true,question);
  for(const question of ['מה אתה חושב על AAPL היום','מה אתה חושב על השוק היום ותוסיף MA20','איך השוק היום ביפן','סכם לי את הגרף על השוק היום','tell me how the market works','what about the market today and delete overlays?'])assert.equal(currentUSMarketIntent(question),false,question);
 });

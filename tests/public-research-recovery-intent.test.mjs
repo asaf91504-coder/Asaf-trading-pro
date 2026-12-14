@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PUBLIC_WEB_NEEDED,publicMarketCorrectionIntent,publicMarketResearchEligible,resolvePublicResearchQuestion,shouldResearchUnclearAnswer} from '../chat-public-research-intent.mjs';
+test('the reported missing-current-data answer requires research instead of a generic explanation',()=>{
+ assert.equal(publicMarketResearchEligible('מה אתה חושב על השוק'),true);
+ assert.equal(shouldResearchUnclearAnswer('בלי נתוני שוק עדכניים אי אפשר לקבוע אם השוק כרגע חזק או חלש. גם יום שבו המדד עולה יכול להסתיר חולשה במסחר עצמו.'),true);
+ assert.equal(shouldResearchUnclearAnswer('Without current market data, I cannot determine the market direction.'),true);
+});
 
 test('corrective follow-ups resolve one public user question without inheriting an answer or private chart context',()=>{
  const subject='What did NVDA announce in its latest earnings?';
