@@ -34,11 +34,12 @@ export function openaiRequestBody(messages){
  }
  return {model:OPENAI_MODEL,instructions:system.content,input:[...selected,current].map(convert),store:false,stream:false,service_tier:'default',reasoning:{effort:'low'},max_output_tokens:OPENAI_MAX_OUTPUT_TOKENS};
 }
-export async function requestAI({messages,signal,env=process.env,fetcher=fetch}){
+export async function requestAI({messages,signal,env=process.env,fetcher=fetch,maxOutputTokens=OPENAI_MAX_OUTPUT_TOKENS}){
  const config=aiProviderConfig(env);
  if(!config.enabled)throw new AIProviderError('חיבור ה-AI טרם הוגדר בשרת.','model_not_configured',503);
  const openai=config.provider==='openai';
  const body=openai?openaiRequestBody(messages):{model:config.model,messages,max_tokens:1800,temperature:0.35,provider:{sort:'latency',data_collection:'deny',zdr:true},stream:false};
+ if(Number.isInteger(maxOutputTokens)&&maxOutputTokens>=400&&maxOutputTokens<OPENAI_MAX_OUTPUT_TOKENS)body[openai?'max_output_tokens':'max_tokens']=maxOutputTokens;
  const response=await fetcher(openai?'https://api.openai.com/v1/responses':'https://openrouter.ai/api/v1/chat/completions',{
   method:'POST',signal,headers:{Authorization:'Bearer '+(openai?env.OPENAI_API_KEY:env.OPENROUTER_API_KEY),'Content-Type':'application/json',...(!openai?{'X-Title':'ASAF Trading Pro'}:{})},body:JSON.stringify(body)
  });

@@ -1,7 +1,7 @@
 import {subscriptionAccessError} from '../subscription-access.mjs';
 import {createChatRequestTracker} from '../chat-request-client.mjs';
 import {chatRequestCopy} from '../chat-request-copy.mjs';
-import {questionAsset,sameChatAsset,stockDiscoveryIntent} from '../chat-asset-intent.mjs';
+import {questionAsset,sameChatAsset,stockDiscoveryIntent,stockOpinionIntent} from '../chat-asset-intent.mjs';
 import {resolveDiscoveryContext} from '../chat-discovery-context.mjs';
 import {chatAnswerText} from '../chat-answer-presentation.mjs';
 import {chatPresentationCopy} from '../chat-presentation-copy.mjs';
@@ -34,6 +34,7 @@ function setup({draft='',unavailable=false,cancelDuringAuth=false}={}){
  ctx.chatRequests=createChatRequestTracker({storage:null});ctx.chatRequestCopy=chatRequestCopy;
  ctx.chatPresentationCopy=chatPresentationCopy;
  ctx.publicMarketCorrectionIntent=publicMarketCorrectionIntent;ctx.resolvePublicResearchQuestion=resolvePublicResearchQuestion;
+ ctx.stockOpinionIntent=stockOpinionIntent;
  ctx.resolveDiscoveryContext=resolveDiscoveryContext;ctx.questionAsset=questionAsset;ctx.sameChatAsset=sameChatAsset;ctx.stockDiscoveryIntent=stockDiscoveryIntent;ctx.chatAnswerText=chatAnswerText;ctx.isLearningQuestion=isLearningQuestion;ctx.currentUSMarketIntent=currentUSMarketIntent;ctx.publicMarketFreshIntent=publicMarketFreshIntent;ctx.publicMarketResearchEligible=publicMarketResearchEligible;ctx.languageCode=languageCode;ctx.entryStopText=entryStopText;ctx.compactEntryStopText=compactEntryStopText;ctx.withoutScenarioText=withoutScenarioText;ctx.analysisReceipts=new Map();ctx.appendScenario=()=>{};ctx.chatThrottleDisplay=chatThrottleDisplay;ctx.localizedChatReply=localizedChatReply;ctx.renderChatReply=(el,parts)=>{ctx.lastReplyParts=parts;ctx.renderChatText(el,localizedChatReply(parts,ctx.window.asafTranslate))};
  ctx.journalIntent=journalIntent;ctx.mountJournalDraft=()=>{};ctx.isChatNearBottom=isChatNearBottom;ctx.recentAIBars=recentAIBars;
  ctx.requestsChartAnalysis=requestsChartAnalysis;ctx.hasAnalysisCandles=hasAnalysisCandles;
@@ -529,18 +530,35 @@ test('public bond questions skip an unrelated restricted chart and remain eligib
  assert.equal(s.ctx.lastReplyParts.before,'');assert.equal(s.ctx.lastReplyParts.after,'');
 });
 
-test('a plain stock opinion still loads the named ticker and uses its verified chart data',async()=>{
- for(const question of ['מה דעתך על NVDA?','What do you think about NVDA?']){
+test('a plain stock opinion requests server analysis without loading or changing the displayed chart',async()=>{
+ for(const question of ['מה דעתך על NVDA?','What do you think about NVDA?','מה אתה חושב עליה MU','Mu','mu']){
   const s=setup();s.ctx.chartSymbol.value='SPY';s.ctx.normSymbol=()=>s.ctx.chartSymbol.value;
   s.ctx.loaded=analysisData('SPY');s.ctx.currentContext=()=>s.ctx.loaded.context;
   s.ctx.document.querySelector=()=>({click(){}});
-  let selected;
-  s.ctx.runChatActions=async actions=>{selected=actions[0].symbol;s.ctx.chartSymbol.value=selected;s.ctx.loaded=analysisData(selected);return {changed:true,messages:[]}};
-  let payload;s.ctx.fetch=async(_url,options)=>{payload=JSON.parse(options.body);return Response.json({answer:'The opinion uses the selected stock’s verified data.'})};
+  s.ctx.runChatActions=()=>assert.fail('An opinion must not execute chart actions');
+  s.ctx.loadMarketData=()=>assert.fail('An opinion must not render a provider chart');
+  s.ctx.chartAttachment=()=>assert.fail('An opinion must not capture a chart');
+  let payload;s.ctx.fetch=async(_url,options)=>{payload=JSON.parse(options.body);return Response.json({answer:'The opinion uses the requested stock’s verified data.',source:'Twelve Data',actions:[{type:'levels',kind:'both'}]})};
   await s.ctx.ask(question);
-  assert.ok(selected?.endsWith('NVDA'));assert.equal(payload.symbol,selected);assert.equal(payload.source,'Twelve Data');
-  assert.equal(payload.useServerMarket,true);assert.equal(payload.bars.length,30);
+  assert.ok(payload.symbol.endsWith(/mu/iu.test(question)?'MU':'NVDA'));assert.equal(payload.answerFormat,'text-opinion');assert.equal(payload.interval,'1day');
+  assert.equal(payload.bars,undefined);assert.equal(payload.image,undefined);assert.equal(payload.chartToolReceipt,undefined);assert.equal(payload.chartControl,undefined);
+  assert.equal(s.ctx.chartSymbol.value,'SPY');assert.equal(s.ctx.lastReplyParts.before,'');assert.equal(s.ctx.lastReplyParts.after,'');
+  assert.equal(s.ctx.conversation.at(-1).chartContext.source,'Twelve Data');
  }
+});
+test('an opinion follow-up stays with the stock discussed in chat while the chart remains on another stock',async()=>{
+ const s=setup();s.ctx.chartSymbol.value='SPY';s.ctx.normSymbol=()=>s.ctx.chartSymbol.value;
+ s.ctx.conversation=[{role:'user',content:'מה אתה חושב עליה MU',chartContext:{symbol:'MU',source:'Twelve Data'}},{role:'assistant',content:'ממתינים לאישור.',chartContext:{symbol:'MU',source:'Twelve Data'}}];
+ s.ctx.runChatActions=()=>assert.fail('Must not change the chart');
+ await s.ctx.ask('ומה דעתך עליה?');assert.equal(s.payloads[0].symbol,'MU');assert.equal(s.payloads[0].answerFormat,'text-opinion');
+});
+test('company-name research and company follow-ups use isolated text requests without touching a chart',async()=>{
+ const s=setup();s.ctx.chartSymbol.value='SPY';s.ctx.normSymbol=()=>s.ctx.chartSymbol.value;
+ s.ctx.runChatActions=()=>assert.fail('Company research must not draw a chart');s.ctx.loadMarketData=()=>assert.fail('Company research must not require provider-chart availability');
+ s.ctx.fetch=async(_url,options)=>{s.payloads.push(JSON.parse(options.body));return Response.json({answer:'A dated company assessment.',source:'none',answerFormat:'text-opinion'})};
+ await s.ctx.ask('Cloudflare');assert.equal(s.payloads[0].companyName,'Cloudflare');assert.equal(s.payloads[0].symbol,null);
+ await s.ctx.ask('ומה דעתך עליה?');assert.equal(s.payloads[1].companyName,'Cloudflare');assert.equal(s.payloads[1].symbol,null);
+ await s.ctx.ask('תן לי נתונים על מניית רוקט לאב');assert.equal(s.payloads[2].companyName,'רוקט לאב');assert.equal(s.payloads[2].answerFormat,'text-opinion');
 });
 
 test('a public correction keeps its original tracker key and exact payload through status checking and resend',async()=>{
@@ -612,16 +630,16 @@ test('the reported write-two-stocks request reaches discovery with or without an
   assert.equal(s.payloads[0].webSearch,false);assert.equal(s.payloads[0].message,'תרשום לי 2 מניות להשקיע לטווח של חודש מניות לונג');
  }
 });
-test('switching named stocks loads the new asset and preserves the same conversation',async()=>{
+test('switching opinions names the new asset and preserves the conversation without switching charts',async()=>{
  const s=setup();let stayedInChat=false;s.ctx.document.querySelector=selector=>{assert.equal(selector,'[data-tab="chat"]');return {click(){stayedInChat=true}}};s.ctx.chartSymbol=s.ctx.$('symbol');s.ctx.chartSymbol.value='ACMR';s.ctx.normSymbol=()=>s.ctx.chartSymbol.value;
  s.ctx.loaded=analysisData('ACMR');s.ctx.currentContext=()=>s.ctx.loaded.context;
  s.ctx.conversation=[{role:'user',content:'על ACMR',chartContext:{symbol:'ACMR',source:'Twelve Data'}}];
  await s.ctx.ask('מה דעתך על טסלה?');
- assert.equal(s.payloads.length,1);const p=s.payloads[0];assert.equal(p.symbol,'NASDAQ:TSLA');assert.equal(p.useServerMarket,true);assert.equal(s.ctx.loaded.symbol,'NASDAQ:TSLA');assert.equal(stayedInChat,true);assert.ok(p.history.some(m=>m.content==='על ACMR'));
+ assert.equal(s.payloads.length,1);const p=s.payloads[0];assert.equal(p.symbol,'NASDAQ:TSLA');assert.equal(p.answerFormat,'text-opinion');assert.equal(s.ctx.loaded.symbol,'ACMR');assert.equal(stayedInChat,false);assert.ok(p.history.some(m=>m.content==='על ACMR'));
 });
-test('failed stock switching never sends the previous asset to the model',async()=>{
+test('written opinions do not depend on a failing chart switch or send the previous stock',async()=>{
  const s=setup();s.ctx.chartSymbol=s.ctx.$('symbol');s.ctx.chartSymbol.value='ACMR';s.ctx.normSymbol=()=>s.ctx.chartSymbol.value;s.ctx.loaded=analysisData('ACMR');s.ctx.loadMarketData=async()=>{throw Error('new asset unavailable')};
- await s.ctx.ask('מה דעתך על TSLA');assert.equal(s.payloads.length,0);assert.match(s.bubbles[1].textContent,/new asset unavailable/);
+ await s.ctx.ask('מה דעתך על TSLA');assert.equal(s.payloads.length,1);assert.equal(s.payloads[0].symbol,'NASDAQ:TSLA');assert.equal(s.payloads[0].answerFormat,'text-opinion');assert.equal(s.ctx.loaded.symbol,'ACMR');
 });
 
 

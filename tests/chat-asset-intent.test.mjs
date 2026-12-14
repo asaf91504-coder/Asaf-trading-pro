@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {questionAsset,sameChatAsset,stockDiscoveryIntent} from '../chat-asset-intent.mjs';
+import {questionAsset,sameChatAsset,stockDiscoveryIntent,stockOpinionIntent,stockResearchQuestion} from '../chat-asset-intent.mjs';
+test('stock research accepts company names and tickers beyond the local catalogue',()=>{
+ for(const [question,expected] of [['TSLA','TSLA'],['Tesla','TSLA'],['Apple','AAPL'],['Nvidia','NVDA'],['טסלה','TSLA'],['Micron Technology','MU'],['rklb','RKLB'],['$ZZZZ','ZZZZ'],['מה דעתך על ZZZZ','ZZZZ']])assert.equal(stockOpinionIntent(question)?.symbol?.split(':').at(-1),expected,question);
+ for(const question of ['Cloudflare','מה אתה חושב על Cloudflare','רוקט לאב','מה דעתך על רוקט לאב']){
+  const opinion=stockOpinionIntent(question);assert.equal(opinion.symbol,null);assert.ok(opinion.companyName);assert.match(stockResearchQuestion(opinion),/publicly listed stock/);
+ }
+ assert.equal(stockOpinionIntent('TASE:TEVA')?.symbol,'TASE:TEVA');
+ for(const question of ['Review this snapshot','Propose a chart action','ואיך זה קשור למניה הזו?','אל תנתח TSLA','hello','thank you','שלום','תודה אחי'])assert.equal(stockOpinionIntent(question),null,question);
+});
+test('written stock opinions select the named asset or an explicit current-stock reference',()=>{
+ for(const question of ['Mu','mu','MU','$MU','מה אתה חושב עליה MU','מה אתה חושב על MU','מה דעתך על MU?','What do you think about MU?','מה דעתך על MU תנתח אותה'])assert.equal(stockOpinionIntent(question)?.symbol,'MU',question);
+ for(const question of ['hello','AI','RSI','it','BTC','ETH'])assert.equal(stockOpinionIntent(question),null,question);
+ assert.equal(stockOpinionIntent('מה אתה חושב עליה',{currentSymbol:'MU'})?.symbol,'MU');
+ for(const question of ['מה אתה חושב על השוק','מה דעתך על MU ו-NVDA','מה דעתך על MU ותסמן תמיכות','What do you think about MU? Open its chart.','נתח MU','מה דעתך על ביטקוין'])assert.equal(stockOpinionIntent(question,{currentSymbol:'AAPL'}),null,question);
+});
 test('current question selects explicit stock or crypto independently of chart/history',()=>{
  for(const [q,s] of [['מה דעתך על TSLA','TSLA'],['מה קורה עם מניית ACMR','ACMR'],['ומה עם IREN?','IREN'],['מה דעתך על טסלה','TSLA'],['תנתח את אנבידיה','NVDA'],['מה דעתך על ביטקוין','BTCUSD'],['ומה עם אתריום?','ETHUSD'],['what about $ZZZZ?','ZZZZ'],['מה דעתך על iren','IREN'],['מה דעתך על ZZZZ','ZZZZ']])assert.equal(questionAsset(q)?.split(':').at(-1),s,q);
  for(const q of ['מה זה ATR?','מה ההבדל בין RSI ל-MACD?','מה דעתך על TSLA ו-AMD','תרגיל היפותטי: נתח TSLA','מה קורה בשוק היום'])assert.equal(questionAsset(q),null,q);
