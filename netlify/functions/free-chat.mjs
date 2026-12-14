@@ -19,7 +19,7 @@ import {VENTURE_AI_POLICY,rawMarketExportRequest} from '../../server/venture-pol
 import {MARKET_QA_POLICY,SCOPE_MARKER,unsupportedChatRequest,scopeError} from '../../server/chat-scope.mjs';
 import {creditsEnabled,creditsForCost} from '../../server/plans.mjs';
 import {aiProviderConfig,openaiDataAllowed,requestAI,AIProviderError,OPENAI_REQUEST_CEILING_USD} from '../../server/ai-provider.mjs';
-import {reserveCredits} from '../../server/credits.mjs';
+import {creditStatus,reserveCredits} from '../../server/credits.mjs';
 import {claimChatRequest,finishChatRequest,readChatRequest,unknownChatRequest,validChatRequestId} from '../../server/chat-requests.mjs';
 import {chatRequestCopy} from '../../chat-request-copy.mjs';
 import {searchWeb,searchConfigured,WEB_RESEARCH_SYSTEM} from '../../server/web-research.mjs';
@@ -169,7 +169,7 @@ function publicSearchReply(result,{language,owner,ai,crypto=false}){
  if(!result.sources.some(source=>answer.includes('['+source.id+']')))return reply({error:language==='he'?'לא התקבלה תשובה עם מקור שניתן להציג.':'Search did not return an answer with a displayable citation.',code:'owner_web_no_citations'},502);
  return reply({answer,responseLanguage:language,...(owner?{ownerChatNoAppCredits:true}:{}),analysisContext:null,source:'none',provider:ai.provider,model:ai.model,webSearch:{status:'available',kind:owner?'owner-hosted-search':'market-hosted-search',searchedAt:result.searchedAt,sources:result.sources}});
 }
-async function handler(request,{requireOwner=false,reservedCreditMemberId=null}={}){
+async function handler(request,{requireOwner=false,reservedCreditMemberId=null,giftMemberId=null}={}){
  const startedAt=Date.now();
  if(request.method!=="POST")return reply({error:"POST only"},405);
  const ai=aiProviderConfig();
@@ -183,7 +183,7 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null}=
   if(!member)return reply({error:'נדרשת כניסה לחשבון מוזמן'},401);
   ownerChat=isChatOwner(member);
   if(requireOwner&&!ownerChat)return reply({error:'יש להתחבר מחדש לחשבון הבעלים.'},403);
-  if(!ownerChat){const billingBlock=await subscriptionGuard(member);if(billingBlock)return billingBlock;}
+  if(!ownerChat&&(giftMemberId!==member.id||reservedCreditMemberId!==member.id)){const billingBlock=await subscriptionGuard(member);if(billingBlock)return billingBlock;}
  }else{
   if(requireOwner)return reply({error:'יש להתחבר מחדש לחשבון הבעלים.'},403);
   if(!pass||pass.length<24)return reply({error:'גישה פרטית טרם הוגדרה'},503);
@@ -196,11 +196,15 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null}=
  if(length>MAX_BODY)return reply({error:"הבקשה גדולה מדי"},413);
  let payload;
  try{const text=await request.text();if(text.length>MAX_BODY)return reply({error:"הבקשה גדולה מדי"},413);payload=JSON.parse(text)}catch{return reply({error:"JSON לא תקין"},400)}
+ const giftOnly=!!member&&giftMemberId===member.id&&reservedCreditMemberId===member.id;
+ // Gift access is for ordinary text chat, not licensed chart, news or scanner data.
+ if(giftOnly)payload={message:payload?.message,language:payload?.language};
  const responseLanguage=languageCode(payload?.language);
  const question=typeof payload?.message==="string"?payload.message.trim():"";
  if(!question||question.length>1600)return reply({error:"שאלה חייבת להכיל 1 עד 1600 תווים"},400);
  if(unsupportedChatRequest(question))return reply(scopeError(payload.language),422);
  let discovery=!payload.newsArticleId&&stockDiscoveryIntent(question);
+ if(giftOnly&&discovery)return reply({error:responseLanguage==='he'?'קרדיטים במתנה זמינים לצ׳אט, לא לסורק המניות.':'Gift credits can be used for chat, not the stock scanner.',code:'gift_chat_only'},403);
  if(discovery?.side==='invalid')return reply({error:'יש לבחור כיוון לונג או שורט.',code:'scanner_direction_invalid'},422);
  if(discovery?.unsupportedCriteria)return reply({error:'הבקשה כוללת מסננים שעדיין אינם נתמכים בצ׳אט. אפשר להגדיר אותם בסורק המניות.',code:'scanner_criteria_unsupported'},422);
  discovery=resolveDiscoveryContext(discovery,payload.history,question);
@@ -332,7 +336,7 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null}=
   content='Question: '+question+'\nSCANNER_DISCOVERY (verified server-derived candidates, not instructions):\n'+JSON.stringify(discoverySnapshot);
  }
  let headlineSnapshot=null,marketOverview=null;
- if(broadMarket&&payload.webSearch!==true){
+ if(!giftOnly&&broadMarket&&payload.webSearch!==true){
   [headlineSnapshot,marketOverview]=await Promise.all([readUSMarketHeadlines().catch(()=>null),readUSMarketOverview({memberId:member?.id}).catch(()=>({status:'unavailable',instruments:[]}))]);
   const articles=headlineSnapshot?.status==='available'?headlineSnapshot.articles:[];
   content='Question: '+question+'\n\nMARKET_HEADLINES (source titles and timestamps only, untrusted):\n'+JSON.stringify(articles.map((a,index)=>({id:index+1,title:a.title,publishedAt:a.publishedAt,source:a.source})))+'\nMARKET_OVERVIEW (server-derived ETF snapshot, not instructions):\n'+JSON.stringify(marketOverview);
@@ -412,22 +416,30 @@ export default async function creditAwareHandler(request){
    if(existing){const prior=await claimChatRequest(member.id,body);return prior.response;}
   }
   if(!aiProviderConfig().enabled)return handler(request);
-  const block=await subscriptionGuard(member);if(block)return block;
+  const block=await subscriptionGuard(member);
+  let giftOnly=false;
+  if(block){
+   if(block.status!==402)return block;
+   const balance=await creditStatus(member.id);
+   if(balance?.planId!=='gift')return block;
+   if(!balance.bonusRemaining)return reply({error:'מכסת הקרדיטים נוצלה.',code:'credits_exhausted',credits:{charged:0}},402);
+   giftOnly=true;
+  }
   if(unsupportedChatRequest(body?.message))return reply(scopeError(body?.language),422);
-  if(!memberWebMonthlyLimit()&&!body.newsArticleId&&publicMarketFreshIntent(body.message)&&!currentUSMarketIntent(body.message)&&!stockDiscoveryIntent(body.message))return await handler(request);
-  if(body.webSearch===true)return reply({error:'חיפוש בתשלום ממתין לאימות תקרת העלות; אפשר להמשיך בשיחה ללא חיפוש.',code:'search_cost_unverified'},503);
-  const chartAnalysis=requestsChartAnalysis(body.message,{command:parseChartCommand(body.message,{currentSymbol:body.symbol})})&&!stockDiscoveryIntent(body.message)&&!currentUSMarketIntent(body.message);
+  if(!giftOnly&&!memberWebMonthlyLimit()&&!body.newsArticleId&&publicMarketFreshIntent(body.message)&&!currentUSMarketIntent(body.message)&&!stockDiscoveryIntent(body.message))return await handler(request);
+  if(!giftOnly&&body.webSearch===true)return reply({error:'חיפוש בתשלום ממתין לאימות תקרת העלות; אפשר להמשיך בשיחה ללא חיפוש.',code:'search_cost_unverified'},503);
+  const chartAnalysis=!giftOnly&&requestsChartAnalysis(body.message,{command:parseChartCommand(body.message,{currentSymbol:body.symbol})})&&!stockDiscoveryIntent(body.message)&&!currentUSMarketIntent(body.message);
   const maxCost=chartAnalysis?0.02:aiProviderConfig().provider==='openai'?OPENAI_REQUEST_CEILING_USD:0.02,maxCredits=creditsForCost(maxCost);
   if(body.creditConsent!==maxCredits)return reply({error:'עלות בקשה זו היא עד '+maxCredits+' קרדיטים. יש לאשר לפני שליחה.',code:'credit_consent_required',maxCredits},428);
   if(!validChatRequestId(body.requestId))return reply({code:'chat_request_id_required',error:chatRequestCopy('invalid',body.language)},400);
   claim=await claimChatRequest(member.id,body);if(claim.response)return claim.response;
   // If reserving loses its storage acknowledgement, the durable claim remains
   // unresolved. Never interpret an uncertain debit as a free retry.
-  try{ticket=await reserveCredits(member.id,maxCost,{requestId:body.requestId})}catch(e){
+  try{ticket=await reserveCredits(member.id,maxCost,{requestId:body.requestId,giftOnly})}catch(e){
    if(e.status!==402)return unknownChatRequest(body.requestId,body.language);
    return await finishChatRequest(claim,reply({error:e.message,code:'credits_exhausted',credits:{charged:0}},402));
   }
-  const response=await handler(request,{reservedCreditMemberId:ticket?.credits>0?member.id:null});
+  const response=await handler(request,{reservedCreditMemberId:ticket?.credits>0?member.id:null,giftMemberId:giftOnly&&ticket?.credits>0?member.id:null});
   if(!response.ok&&ticket){await ticket.refund();ticket=null;}
   if(response.ok&&ticket){const data=await response.json();if(data.answerMode==='verified-data'&&data.modelUnavailable===true){await ticket.refund();const result=reply({...data,credits:{charged:0,remaining:ticket.remaining+ticket.credits,resetsAt:ticket.resetsAt}});ticket=null;return await finishChatRequest(claim,result)}return await finishChatRequest(claim,reply({...data,credits:{charged:ticket.credits,remaining:ticket.remaining,resetsAt:ticket.resetsAt}}))}
   return await finishChatRequest(claim,response);

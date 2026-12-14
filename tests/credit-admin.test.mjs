@@ -87,3 +87,25 @@ test('inspecting the owner reports unlimited active access without requiring a t
  const x=setup(),data=await (await x.handler(request('credit-admin',{action:'inspect',email:'owner@example.test'},x.owner.cookie))).json();
  assert.equal(data.ownerUnlimited,true);assert.equal(data.access,true);assert.equal(data.status,'owner');assert.equal(data.credits.unlimited,true);
 });
+
+test('owner enables only the existing gift on an expired account, without change to trial or paid access',async()=>{
+ const x=setup(),options={env:x.env,run:x.run,now:time},id=await billingIdentity(x.friend.record.id,options);
+ const original={trialStartedAt:time-20*DAY,trialEndsAt:time-13*DAY,trialTotalCredits:50,paidUntil:0,bonusCredits:200};
+ await saveBilling(id,original,options);
+ const body={action:'enable-gift-chat',email};
+ assert.equal((await x.handler(request('credit-admin',body,x.admin.cookie))).status,403);
+ assert.equal(await creditStatus(x.friend.record.id,options),null);
+ const enabled=await x.handler(request('credit-admin',body,x.owner.cookie));
+ assert.equal(enabled.status,200);
+ const view=await enabled.json();assert.equal(view.access,false);assert.equal(view.credits.resetsAt,null);assert.equal(view.credits.baseRemaining,0);assert.equal(view.credits.remaining,200);
+ const saved=await readBilling(id,options);for(const key of Object.keys(original))assert.equal(saved[key],original[key]);
+ assert.equal((await x.handler(request('credit-admin',body,x.owner.cookie))).status,200);
+ assert.deepEqual(await readBilling(id,options),saved);
+ await assert.rejects(reserveCredits(x.friend.record.id,.02,options),/No credit entitlement/);
+ for(const allowTrial of [false,true])assert.equal((await paidSubscriptionGuard(x.friend.record,{...options,allowTrial})).status,402);
+ const future={...options,now:time+730*DAY,giftOnly:true};
+ const ticket=await reserveCredits(x.friend.record.id,.02,future);
+ assert.equal((await creditStatus(x.friend.record.id,future)).remaining,199);
+ await ticket.refund();await ticket.refund();
+ assert.equal((await creditStatus(x.friend.record.id,future)).remaining,200);
+});
