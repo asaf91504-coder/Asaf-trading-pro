@@ -216,7 +216,7 @@ test('a recovered chart scenario refunds the reserved application credits',async
   return Response.json({result:await f.run(b)});
  };
  try{
-  const response=await handler(request('free-chat',{message:'נתח את הגרף והצג כניסה וסטופ',language:'he',creditConsent:4,symbol:r.symbol,source:'Twelve Data',interval:'1day',useServerMarket:true,receivedAt:r.receivedAt},user.cookie)),data=await response.json();
+  const response=await handler(request('free-chat',{message:'נתח את הגרף והצג כניסה וסטופ',language:'he',creditConsent:1,symbol:r.symbol,source:'Twelve Data',interval:'1day',useServerMarket:true,receivedAt:r.receivedAt},user.cookie)),data=await response.json();
   assert.equal(response.status,200,JSON.stringify(data));assert.equal(data.answerMode,'verified-data');assert.equal(data.credits.charged,0);assert.equal(data.credits.remaining,50);assert.equal(refunds,1);assert.equal(f.db.get(usageKey),'0');assert.equal(data.tradeScenario.available,true);assert.ok(data.answer.endsWith(compactEntryStopText(data.tradeScenario,'he')));
  }finally{process.env=oldEnv;globalThis.fetch=oldFetch;Date.now=oldNow}
 });

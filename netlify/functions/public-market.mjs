@@ -1,3 +1,7 @@
+import {creditsEnabled} from '../../server/plans.mjs';
+import {isChatOwner} from '../../server/owner-chat.mjs';
+import {readChatRequest,validChatRequestId,chatRequestFingerprint} from '../../server/chat-requests.mjs';
+import {runCreditTool} from '../../server/tool-credits.mjs';
 import {ventureChart} from '../../server/venture-presentation.mjs';
 import {scannerChartContext} from '../../server/scanner-chart.mjs';
 import {validateChartActions} from '../../chat-chart-actions.mjs';
@@ -22,7 +26,13 @@ export function createPublicMarketHandler({env=process.env,run=command,fetcher=f
    if((body.interval||'1day')!=='1day')throw new MarketError('גרף הסריקה משתמש בנרות יומיים.',400);
    const chart=await scannerChartContext({selected:body.symbol,context:body.scannerContext,memberId:user.id,env,run,fetcher,now:now()});
    const selectedActions=body.scannerContext.autoAnnotate===false?actions:chart.actions;
-   return reply({...await ventureChart(chart.snapshot,selectedActions,{language:body.language,scanner:true,tradeScenario:chart.tradeScenario,visibleCandles:200}),scannerContext:chart.context,scenarioStage:chart.scenarioStage,researchActions:selectedActions});
+   if(body.scannerContext.autoAnnotate===false&&creditsEnabled(env)&&!isChatOwner(user,env)){
+    const saved=validChatRequestId(body.analysisRequestId)?await readChatRequest(user.id,body.analysisRequestId,{env,run,now:now()}):null;
+    const previous=saved?.ok?await saved.json():null;
+    if(previous?.presentation!=='server-raster'||previous.request?.state!=='completed'||previous.symbol!==chart.snapshot.symbol||previous.receivedAt!==chart.snapshot.receivedAt||chatRequestFingerprint(previous.scannerContext)!==chatRequestFingerprint(chart.context))return reply({code:'chart_credit_receipt_required',error:'יש לפתוח מחדש את הגרף המסומן לפני עדכון התצוגה.'},400);
+   }
+   const render=async()=>reply({analysisRequestId:body.scannerContext.autoAnnotate===false?body.analysisRequestId:body.requestId,...await ventureChart(chart.snapshot,selectedActions,{language:body.language,scanner:true,tradeScenario:chart.tradeScenario,visibleCandles:200}),scannerContext:chart.context,scenarioStage:chart.scenarioStage,researchActions:selectedActions});
+   return body.scannerContext.autoAnnotate===false?render():runCreditTool({kind:'chart',member:user,body,env,run,now:now()},render);
   }
   const snapshot=await readMarketSnapshot({selected:body?.symbol,interval:body?.interval||'1day',memberId:user.id,env,run,fetcher,now:now(),cachedOnly:body.cachedOnly===true,maxAgeMs:body.cachedOnly===true?15*60000:60000});
   return reply(await ventureChart(snapshot,actions,{language:body.language}));

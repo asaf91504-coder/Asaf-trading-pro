@@ -416,7 +416,8 @@ export default async function creditAwareHandler(request){
   if(unsupportedChatRequest(body?.message))return reply(scopeError(body?.language),422);
   if(!memberWebMonthlyLimit()&&!body.newsArticleId&&publicMarketFreshIntent(body.message)&&!currentUSMarketIntent(body.message)&&!stockDiscoveryIntent(body.message))return await handler(request);
   if(body.webSearch===true)return reply({error:'חיפוש בתשלום ממתין לאימות תקרת העלות; אפשר להמשיך בשיחה ללא חיפוש.',code:'search_cost_unverified'},503);
-  const maxCost=aiProviderConfig().provider==='openai'?OPENAI_REQUEST_CEILING_USD:0.02,maxCredits=creditsForCost(maxCost);
+  const chartAnalysis=requestsChartAnalysis(body.message,{command:parseChartCommand(body.message,{currentSymbol:body.symbol})})&&!stockDiscoveryIntent(body.message)&&!currentUSMarketIntent(body.message);
+  const maxCost=chartAnalysis?0.02:aiProviderConfig().provider==='openai'?OPENAI_REQUEST_CEILING_USD:0.02,maxCredits=creditsForCost(maxCost);
   if(body.creditConsent!==maxCredits)return reply({error:'עלות בקשה זו היא עד '+maxCredits+' קרדיטים. יש לאשר לפני שליחה.',code:'credit_consent_required',maxCredits},428);
   if(!validChatRequestId(body.requestId))return reply({code:'chat_request_id_required',error:chatRequestCopy('invalid',body.language)},400);
   claim=await claimChatRequest(member.id,body);if(claim.response)return claim.response;

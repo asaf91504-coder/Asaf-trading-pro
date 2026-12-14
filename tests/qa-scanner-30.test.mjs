@@ -71,7 +71,7 @@ function fixture(fetcher=async()=>json({records:[derived()]})){
 }
 function ui(name,setup,body){test('scanner UI: '+name,async()=>{const f=fixture(setup);try{await body(f);}finally{f.restore();}});}
 ui('initial empty state makes no provider request',undefined,async f=>{assert.match(f.rows()[0].children[0].textContent,/טרם הושלמה סריקה/);assert.equal(f.rows()[0].children[0].colSpan,15);assert.equal(f.calls.length,0);assert.equal(f.$('scanClear').previous.hidden,true);f.filters({minPrice:10});assert.equal(f.$('scanClear').previous.hidden,true);assert.doesNotMatch(f.$('scanSummary').textContent,/יש לעדכן מסננים/);});
-ui('manual scanner strips whitespace and posts only chosen symbols',undefined,async f=>{f.$('scanProviderSymbols').value=' QA,  , SECOND , ';await f.scan();assert.deepEqual(f.calls[0].body,{symbols:['QA','SECOND'],filters:{minPrice:5},cachedOnly:false});assert.equal(f.calls[0].options.credentials,'same-origin');});
+ui('manual scanner strips whitespace and posts only chosen symbols',undefined,async f=>{f.$('scanProviderSymbols').value=' QA,  , SECOND , ';await f.scan();const {scanId,requestId,...selection}=f.calls[0].body;assert.match(scanId,/^[a-f0-9-]{36}$/);assert.match(requestId,/^[a-f0-9-]{36}$/);assert.notEqual(scanId,requestId);assert.deepEqual(selection,{symbols:['QA','SECOND'],filters:{minPrice:5},cachedOnly:false});assert.equal(f.calls[0].options.credentials,'same-origin');});
 ui('over-limit manual selection rejects before network',undefined,async f=>{f.$('scanProviderSymbols').value=Array.from({length:11},(_,i)=>'QA'+i).join(',');await f.scan();assert.equal(f.calls.length,0);assert.match(f.status(),/1 עד 10/);assert.equal(f.$('scanProvider').disabled,false);});
 ui('ignores unexpected raw provider row rather than rendering it',async()=>json({records:[{...derived('RAW'),presentation:'raw'},derived('QA')]}),async f=>{await f.scan();assert.equal(f.rows().length,1);assert.match(f.rows()[0].children[0].textContent,/^QA /);});
 ui('match-only view hides rejected results and explains empty selection',async()=>json({records:[derived('QA',false)]}),async f=>{f.$('scanOnlyMatches').checked=true;await f.scan();assert.match(f.rows()[0].children[0].textContent,/אין התאמות/);assert.match(f.$('scanSummary').textContent,/0 התאמות/);});
@@ -192,4 +192,8 @@ ui('10,000-stock discovery stops at 50 distinct full matches and refilters the e
  assert.ok(f.rows().every(r=>/^STOCK7/.test(r.children[0].textContent)));
  const cards=f.$('scanShortlist').children.filter(n=>n.tagName==='article');assert.equal(cards.length,50);
  assert.equal(new Set(cards.map(card=>card.children[0].textContent.split(' · ')[0])).size,50);
+});
+ui('network retry reuses the scan and page identifiers, then a completed fresh scan gets new ones',async(q,n)=>{if(n===1)throw Error('network interrupted');return json({records:[derived()]})},async f=>{
+ await f.scan();const first=f.calls[0].body;await f.scan();assert.equal(f.calls[1].body.scanId,first.scanId);assert.equal(f.calls[1].body.requestId,first.requestId);
+ await f.scan();assert.notEqual(f.calls[2].body.scanId,first.scanId);assert.notEqual(f.calls[2].body.requestId,first.requestId);
 });

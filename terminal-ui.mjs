@@ -109,7 +109,7 @@ const chartPanel=$('localChartPanel'),chartNav=$('localChartRange').closest('.ro
 chartNav.classList.add('chart-navigation-strip');
 const chartTop=document.createElement('div');chartTop.className='chart-workbench-top';
 chartPanel.prepend(chartTop);chartTop.append($('localChartTitle'));
-const chartChatOnly=document.createElement('button');chartChatOnly.type='button';chartChatOnly.id='chartChatOnly';chartChatOnly.className='primary chart-chat-only';chartChatOnly.textContent='דבר עם הצ׳אט על הגרף';chartTop.append(chartChatOnly);
+const chartChatOnly=document.createElement('button');chartChatOnly.type='button';chartChatOnly.id='chartChatOnly';chartChatOnly.className='primary chart-chat-only';chartChatOnly.textContent='ניתוח גרף · קרדיט אחד';chartTop.append(chartChatOnly);
 const fullscreen=$('chartFullscreen');chartTop.append(fullscreen);
 $('localChartCanvas').after(chartNav);
 const notes=document.createElement('details');notes.className='chart-notes';

@@ -1,3 +1,4 @@
+import {runCreditTool} from '../../server/tool-credits.mjs';
 import {screenWithMethodology,selectMethodologyCandidate} from '../../server/asaf-methodology.mjs';
 import {sharedScannerEnabled,readSharedScan} from '../../server/shared-scanner.mjs';
 import {SHARED_SCANNER_PAGE_SIZE} from '../../server/scanner-universe.mjs';
@@ -38,6 +39,7 @@ export function createScanMarketHandler({env=process.env,run=command,fetcher=fet
   const filters=body.filters||{};
   const project=input=>{const {record,screen,methodology,opportunities}=screenWithMethodology(input,filters,{now:now()});const selection=selectMethodologyCandidate(record,{side:methodology.side,fullMatch:screen.matches,filters:Object.fromEntries(['pattern','crossedOnly','minMeasuredMove','minScenarioRR'].filter(k=>filters[k]!==undefined).map(k=>[k,filters[k]]))});return {...ventureScanRecord(record,screen,methodology,opportunities,now()),scenarioStage:selection.candidate?.stage||null}};
   if(!shared&&body.cachedOnly!==true&&symbols.length>plan.maxSymbols)return reply({error:`אפשר לסרוק עד ${plan.maxSymbols} מניות בקבוצה לפי מכסת הספק הנוכחית.`,code:'scan_batch_limit',maxSymbols:plan.maxSymbols},422);
+  return await runCreditTool({kind:'scanner',member:user,body:{...body,symbols},env,run,now:now()},async()=>{
   // Cache-only shared reads need up to 100 bounded pages for a 10,000-stock
   // search. This does not increase the separate atomic provider credit quota.
   const slot=Math.floor(now()/60000);const quota=await run(['EVAL',"local n=tonumber(redis.call('GET',KEYS[1]) or '0');if n>="+(shared?'120':body.cachedOnly===true?'12':'2')+" then return 0 end;redis.call('INCR',KEYS[1]);redis.call('EXPIRE',KEYS[1],120);return 1",'1',storageKey('market:scan:'+(body.cachedOnly===true?'filter:':'fetch:')+user.id+':'+slot,env)],{env});if(quota!==1)return reply({error:'מכסת הסריקות או שינויי המסננים בדקה נוצלה. המתן ונסה שוב.'},429);
@@ -52,6 +54,7 @@ export function createScanMarketHandler({env=process.env,run=command,fetcher=fet
    return {record:project(record)};
   }catch(e){return {symbol,error:e instanceof MarketError?e.message:'הנתונים אינם זמינים כרגע'}}}));
   return reply({records:results.filter(x=>x.record).map(x=>x.record),errors:results.filter(x=>x.error),scope:'מניות שנבחרו בלבד; נרות יומיים קודמים. שווי שוק חסר אינו עובר את מסנן שווי השוק. אין סריקה של כלל השוק.'});
+  });
  }catch(e){return reply({error:e instanceof MarketError?e.message:'הסריקה אינה זמינה כרגע.'},e instanceof MarketError?e.status:503)}
 }}
 export default request=>createScanMarketHandler()(request);

@@ -22,22 +22,24 @@ export async function scannerJson(fetcher,url,options,signal,timeoutMs){
   const data=await response.json();
   // Navigate only on an explicit billing denial, never on network/license errors.
   // Keep the destination local; a response URL must not control checkout navigation.
-  if(response.status===402&&['subscription_required','paid_subscription_required'].includes(data?.code))globalThis.location?.assign('/subscription.html?returnTo=scanner#billingAccount');
+  if(response.status===402&&['subscription_required','paid_subscription_required','credits_exhausted'].includes(data?.code))globalThis.location?.assign('/subscription.html?returnTo=scanner#billingAccount');
+  if(data.credits?.charged>0)globalThis.window?.dispatchEvent(new Event('asaf:credits'));
   return {response,data};
  } finally {
   clearTimeout(timer);signal.removeEventListener('abort',relay);
  }
 }
 export function mountVentureScanner({filters,openCharts}){
- const records=new Map();let busy=false,controller=null,revision=0,lastFilters='',dirty=true,hasScanned=false,inspectedSymbol=null,inspectedTriggerId=null,page=0,sharedScan=false,discoverySymbols=[];
+ const records=new Map();let busy=false,controller=null,revision=0,lastFilters='',dirty=true,hasScanned=false,inspectedSymbol=null,inspectedTriggerId=null,page=0,sharedScan=false,discoverySymbols=[],pendingScan=null;
  const pageSize=100;
+ const priceNote=document.createElement('p');priceNote.textContent='כל הפעלת סריקה עולה 2 קרדיטים בסך הכול. גרף מסומן או ניתוח גרף: קרדיט אחד. חשבון הבעלים ללא הגבלה.';priceNote.className='muted';$('scanSummary').before(priceNote);
  let coverage=null;
  const coverageLabel=document.createElement('p');coverageLabel.id='scanCoverageSummary';coverageLabel.setAttribute('role','status');$('scanSummary').after(coverageLabel);
  const translate=value=>window.asafTranslate?.(value)??value;
  const localized=(element,parts)=>{element.translate=false;element.textContent=parts.map(translate).join('');};
  const enumLabel=value=>document.documentElement?.lang&&document.documentElement.lang!=='he'?value:({up:'עולה',down:'יורד',long:'לונג',short:'שורט',crossed:'נחצה בנר האחרון',waiting:'ממתין לחצייה',above:'כבר מעל הרמה',below:'כבר מתחת לרמה',observed:'זוהה בנתונים'}[value]||value);
  [...$('scanRows').closest('table').querySelectorAll('thead th')].forEach((h,i)=>h.textContent=headers[i]);
- const update=document.createElement('button');update.type='button';update.textContent='עדכן תוצאות לפי המסננים';update.className='primary';$('scanClear').before(update);
+ const update=document.createElement('button');update.type='button';update.textContent='עדכן תוצאות לפי המסננים · 2 קרדיטים';update.className='primary';$('scanClear').before(update);
  const pager=document.createElement('div'),previous=document.createElement('button'),next=document.createElement('button'),pageLabel=document.createElement('span');
  pager.className='scanner-pagination';previous.type=next.type='button';previous.onclick=()=>{page=Math.max(0,page-1);render()};next.onclick=()=>{page++;render()};pager.append(previous,pageLabel,next);$('scanRows').closest('table').before(pager);
  const open=(record,side=record.methodology?.side)=>{openCharts();window.dispatchEvent(new CustomEvent('asaf:open-provider-chart',{detail:{symbol:record.symbol,scannerContext:{asOf:record.asOf,receivedAt:record.receivedAt,filters:scannerScenarioFilters(Object.fromEntries(['pattern','crossedOnly','minMeasuredMove','minScenarioRR'].map(key=>[key,filters()[key]]).filter(([,value])=>value!==undefined))),...(['long','short'].includes(side)?{side}:{})}}}))};
@@ -57,7 +59,7 @@ export function mountVentureScanner({filters,openCharts}){
    const formatted=(value,suffix='')=>Number.isFinite(value)?pretty(value)+suffix:'חסר';
    const values=[r.symbol+' · '+r.asOf,dirty?'נדרש עדכון':r.screen.matches?'עומדת במסננים':r.screen.reasons.some(reason=>reason===volumeUnavailableReason||reason===partialVolumeReason)?'לא ניתן לאמת':'נפסלה',[yes(m.aboveMA20),' / ',yes(m.aboveMA150)],formatted(m.atrPercent,'%'),[m.volumeComparison==='unverifiable'?'מחזור לא מאומת':formatted(m.relativeVolume,'×'),...(m.volumeCoverage==='partial'?[' · ','מחזור חלקי']:[])],[enumLabel(m.supertrendDirection||'חסר')],formatted(m.rsi14),formatted(m.adx14),patterns.length?join(patterns.map(p=>p.label),' | '):'לא נמצאה',patterns.length?join(patterns.map(p=>formatted(p.movePercent)),' / '):'—',patterns.length?join(patterns.map(p=>formatted(p.riskReward)),' / '):'—',patterns.length?join(patterns.map(p=>enumLabel(p.side||'—')),' / '):'—',capValue(r)||'חסר',dirty?'המסננים השתנו. לחץ עדכן תוצאות.':r.screen.reasons.length?join(r.screen.reasons,' · '):'Twelve Data · נרות יומיים קודמים'];
    const row=document.createElement('tr');for(const value of values){const td=document.createElement('td');if(Array.isArray(value))localized(td,value);else td.textContent=value;row.append(td)}
-   const actions=document.createElement('td'),button=document.createElement('button'),inspect=document.createElement('button');button.type=inspect.type='button';button.textContent='פתח גרף מסומן';button.onclick=()=>open(r);inspect.textContent='פרטי מחקר';inspect.id='research-table-'+r.symbol;inspect.setAttribute('aria-controls','scanResearchDetails');inspect.onclick=()=>details(r,inspect.id);actions.append(button,inspect);row.append(actions);host.append(row);
+   const actions=document.createElement('td'),button=document.createElement('button'),inspect=document.createElement('button');button.type=inspect.type='button';button.textContent='פתח גרף מסומן · קרדיט אחד';button.onclick=()=>open(r);inspect.textContent='פרטי מחקר';inspect.id='research-table-'+r.symbol;inspect.setAttribute('aria-controls','scanResearchDetails');inspect.onclick=()=>details(r,inspect.id);actions.append(button,inspect);row.append(actions);host.append(row);
 
   }
   // Watch candidates remain visible even when no stock passes every gate.
@@ -80,7 +82,7 @@ export function mountVentureScanner({filters,openCharts}){
     const stage=document.createElement('p');localized(stage,[scannerStageText(r.scenarioStage!==undefined?r.scenarioStage:r.methodology?.stage)]);card.append(stage);
     card.append(scannerBreakdown(r));
     const inspect=document.createElement('button');inspect.type='button';localized(inspect,['פרטי מחקר']);inspect.id='research-card-'+r.symbol;inspect.setAttribute('aria-controls','scanResearchDetails');inspect.onclick=()=>details(r,inspect.id);card.append(inspect);
-    go.type='button';localized(go,['פתח גרף מסומן']);go.onclick=()=>open(r,o.side);card.append(go);shortlist.append(card);
+    go.type='button';localized(go,['פתח גרף מסומן · קרדיט אחד']);go.onclick=()=>open(r,o.side);card.append(go);shortlist.append(card);
    }
   }
   if(!host.children.length){const row=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=15;cell.textContent=records.size?(watchCount?'אין התאמות מלאות; מועמדות למעקב מוצגות למעלה.':'אין התאמות במסננים האלה.'):helpCopy(busy?'scanBusy':hasScanned?'scanEmpty':'scanIdle',document.documentElement.lang||'he');row.append(cell);host.append(row)}
@@ -114,14 +116,18 @@ export function mountVentureScanner({filters,openCharts}){
    else if(discover){const {response,data:config}=await scannerJson(fetch,'/.netlify/functions/scan-market',{credentials:'same-origin'},signal,15000);if(!response.ok)throw Error(config.error||'יש להתחבר לחשבון עם גישה פעילה לסריקה.');if(!config.enabled||!config.symbols?.length)throw Error('יש להתחבר לחשבון עם גישה פעילה לסריקה.');shared=config.shared===true;symbols=[...new Set(config.symbols)].slice(0,SCANNER_SEARCH_POOL_LIMIT);discoverySymbols=symbols;batchSize=Math.min(shared?100:10,config.maxSymbols||10);sharedScan=shared;delay=Math.max(31000,config.batchDelayMs||0);}
    else {discoverySymbols=[];symbols=$('scanProviderSymbols').value.split(',').map(s=>s.trim()).filter(Boolean);}
    if(!symbols.length||(!discover&&!cachedOnly&&symbols.length>10))throw Error('בחר 1 עד 10 סימולים בכל סריקה ידנית.');
+   const operationKey=JSON.stringify({symbols,filters:selected,cachedOnly});
+   if(!pendingScan||pendingScan.key!==operationKey||Date.now()-pendingScan.startedAt>=3600000)pendingScan={key:operationKey,scanId:crypto.randomUUID(),startedAt:Date.now(),requests:{}};
+   const operation=pendingScan;
    // A failed cached filter update must remain retryable without refetching market data.
    const staged=cachedOnly?new Map():records,available=new Set(),missing=new Set(),rejected=new Set();
    if(!cachedOnly){records.clear();coverage=null;}page=0;dirty=true;render();
    for(let offset=0;offset<symbols.length;offset+=batchSize){
     if(offset&&!cachedOnly&&!shared){status.textContent='ממתין למכסת הקבוצה הבאה…';await new Promise((resolve,reject)=>{const abort=()=>{clearTimeout(timer);reject(new DOMException('Cancelled','AbortError'))},timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve()},delay);signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort()})}
     status.textContent=`בודק ${offset+1}–${Math.min(symbols.length,offset+batchSize)} מתוך ${symbols.length}…`;
-    const {response,data}=await scannerJson(fetch,'/.netlify/functions/scan-market',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbols:symbols.slice(offset,offset+batchSize),filters:selected,cachedOnly})},signal,35000);
-    if(!response.ok)throw Error(data.error||'הסריקה נכשלה.');if(current!==revision||signal.aborted)return;hasScanned=true;
+    const requestId=operation.requests[offset]||=crypto.randomUUID();
+    const {response,data}=await scannerJson(fetch,'/.netlify/functions/scan-market',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbols:symbols.slice(offset,offset+batchSize),filters:selected,cachedOnly,scanId:operation.scanId,requestId})},signal,35000);
+    if(!response.ok){if(data.request?.state==='failed')delete operation.requests[offset];throw Error(data.error||'הסריקה נכשלה.');}if(current!==revision||signal.aborted)return;hasScanned=true;
     if(data.shared){shared=sharedScan=true;sharedReceipt='סריקה משותפת · עדכון '+(data.updatedAt||data.completedAt)+' · עדכון הבא '+new Date(data.nextUpdateAt).toLocaleString(globalThis.document?.documentElement?.lang||'he-IL')+(data.stale?' · ממתין לרענון':'');if(data.progress&&!data.progress.complete)sharedReceipt+=' · '+translate('עדכון ברקע: {processed} מתוך {total} מניות').replace('{processed}',String(data.progress.processed)).replace('{total}',String(data.progress.total));}
     targetReached=collectScannerResults(staged,data.records)>=SCANNER_MATCH_LIMIT;
     const returned=new Map((data.records||[]).filter(r=>r.presentation==='derived-only').map(r=>[r.symbol,r]));
@@ -134,6 +140,7 @@ export function mountVentureScanner({filters,openCharts}){
     if(targetReached||JSON.stringify(filters())!==signature)break;
    }
    if(cachedOnly){records.clear();for(const [symbol,result] of staged)records.set(symbol,result);coverage={available:available.size,missing:missing.size,pending:Math.max(0,symbols.length-available.size-missing.size),rejected:rejected.size};dirty=JSON.stringify(filters())!==signature;lastFilters=signature;render();}
+   if(pendingScan===operation)pendingScan=null;
    const searchReceipt=discoverySymbols.length?translate('מאגר חיפוש: {total} מניות · עצירה אחרי 50 התאמות שונות.').replace('{total}',String(discoverySymbols.length))+' '+translate(dirty?'המסננים השתנו במהלך הסריקה. עדכן תוצאות.':targetReached?'הסריקה נעצרה לאחר 50 התאמות שונות.':'החיפוש בנתונים הזמינים הסתיים; נמצאו פחות מ־50 התאמות.')+' ':'';
    status.textContent=searchReceipt+(sharedReceipt||`הסריקה הסתיימה: התקבלו ${records.size} תוצאות נגזרות. `+(dirty?'המסננים השתנו במהלך הסריקה. עדכן תוצאות.':'החישוב בשרת; נפח יומי EOD, ללא מחירי מקור להורדה.'));
   }catch(e){status.textContent=e.name==='AbortError'?'הסריקה נעצרה.':e.message;}
@@ -143,8 +150,8 @@ export function mountVentureScanner({filters,openCharts}){
  document.addEventListener('click',e=>{if(e.target.id==='scanDiscover')scan({discover:true});if(e.target.id==='scanDiscoverStop')controller?.abort()});
  $('scanner').addEventListener('input',()=>{page=0;dirty=JSON.stringify(filters())!==lastFilters;render()});$('scanner').addEventListener('change',()=>{page=0;dirty=JSON.stringify(filters())!==lastFilters;render()});
  window.addEventListener('asaf:language',()=>{render();if(inspectedSymbol&&records.has(inspectedSymbol))details(records.get(inspectedSymbol));});
- $('scanClear').onclick=()=>{controller?.abort();records.clear();coverage=null;discoverySymbols=[];page=0;sharedScan=false;dirty=true;hasScanned=false;inspectedSymbol=null;$('scanResearchDetails').hidden=true;render()};
- window.addEventListener('asaf:logout',()=>{revision++;controller?.abort();busy=false;records.clear();coverage=null;discoverySymbols=[];page=0;sharedScan=false;dirty=true;hasScanned=false;inspectedSymbol=null;$('scanResearchDetails').hidden=true;render();update.disabled=false;$('scanProvider').disabled=false;if($('scanDiscover'))$('scanDiscover').disabled=false;if($('scanDiscoverStop'))$('scanDiscoverStop').hidden=true});
+ $('scanClear').onclick=()=>{pendingScan=null;controller?.abort();records.clear();coverage=null;discoverySymbols=[];page=0;sharedScan=false;dirty=true;hasScanned=false;inspectedSymbol=null;$('scanResearchDetails').hidden=true;render()};
+ window.addEventListener('asaf:logout',()=>{pendingScan=null;revision++;controller?.abort();busy=false;records.clear();coverage=null;discoverySymbols=[];page=0;sharedScan=false;dirty=true;hasScanned=false;inspectedSymbol=null;$('scanResearchDetails').hidden=true;render();update.disabled=false;$('scanProvider').disabled=false;if($('scanDiscover'))$('scanDiscover').disabled=false;if($('scanDiscoverStop'))$('scanDiscoverStop').hidden=true});
  $('scanProviderAuto').disabled=true;$('scanProviderAuto').closest('label').hidden=true;
  render();
 }
