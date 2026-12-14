@@ -162,7 +162,7 @@ function installVentureSnapshot(result,symbol){
  if(result.presentation!=='server-raster'||result.source!=='Twelve Data'||result.symbol!==symbol.split(':').at(-1)||result.interval!==$('marketInterval').value||!Number.isInteger(result.candleCount)||result.candleCount<21)throw Error('תמונת הגרף אינה תואמת לבחירה.');
  chartRevision++;lastVisibleChart=null;
  const meta={source:'Twelve Data',interval:result.interval,receivedAt:result.receivedAt,...marketSnapshotMetadata(result)};
- loaded={symbol,presentation:'server-raster',...meta,context:{symbol,date:result.latestBarTime,bars:result.candleCount,...meta},image:result.image,imageLanguage:result.imageLanguage,firstVisibleBarTime:result.firstVisibleBarTime,chartSettings:result.chartSettings,...(result.scannerContext?{scannerContext:result.scannerContext}:{}),researchLegend:result.researchLegend,readingSummary:result.readingSummary,accessibleLevels:result.accessibleLevels,indicatorLegend:result.indicatorLegend,annotationCount:result.annotationCount};
+ loaded={symbol,presentation:'server-raster',...meta,context:{symbol,date:result.latestBarTime,bars:result.candleCount,...meta},image:result.image,imageLanguage:result.imageLanguage,firstVisibleBarTime:result.firstVisibleBarTime,chartSettings:result.chartSettings,...(result.scannerContext?{scannerContext:result.scannerContext}:{}),analysisRequestId:result.analysisRequestId,researchLegend:result.researchLegend,readingSummary:result.readingSummary,accessibleLevels:result.accessibleLevels,indicatorLegend:result.indicatorLegend,annotationCount:result.annotationCount};
  localChart.setSnapshot({...result,symbol});sessionStorage.removeItem(key);renderStatus();datasetReady();
 }
 async function runVentureActions(actions,{signal,epoch,forceRender=false}={}){
@@ -178,7 +178,7 @@ async function runVentureActions(actions,{signal,epoch,forceRender=false}={}){
  const render=actions.filter(a=>a.type!=='symbol');
  if(!render.length&&!forceRender){window.dispatchEvent(new Event('asaf:chart-actions'));return {changed:true,dataLoadAttempted:true,messages:['נפתחה תמונת מחקר מהשרת עבור '+normSymbol()+'.']};}
  const next=mergeResearchActions(ventureActions,render),symbol=normSymbol(),interval=$('marketInterval').value,language=globalThis.document?.documentElement?.lang||'he';
- const response=await fetch('/.netlify/functions/public-market',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,interval,language,actions:next,cachedOnly:true,...(loaded?.scannerContext?{scannerContext:{...loaded.scannerContext,autoAnnotate:false}}:{})}),signal});
+ const response=await fetch('/.netlify/functions/public-market',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,interval,language,actions:next,cachedOnly:true,...(loaded?.scannerContext?{analysisRequestId:loaded.analysisRequestId,scannerContext:{...loaded.scannerContext,autoAnnotate:false}}:{})}),signal});
  const result=await response.json();if(!response.ok)throw subscriptionAccessError(response,result)||Error(result.error||'לא ניתן לעדכן את תמונת המחקר.');
  if(!current()||normSymbol()!==symbol||$('marketInterval').value!==interval||(globalThis.document?.documentElement?.lang||'he')!==language)throw new DOMException('Cancelled','AbortError');
  installVentureSnapshot(result,symbol);ventureActions=next;window.dispatchEvent(new Event('asaf:chart-actions'));
@@ -395,6 +395,7 @@ async function ask(q,extra={}){
    if(failure.requestState==='failed')preparedPayload={...preparedPayload,requestId:undefined};
    throw failure;
   }
+  if(data.credits?.charged>0)window.dispatchEvent(new Event('asaf:credits'));
   if(data.credits?.remaining===0)showCreditPlans();
   if(epoch!==conversationEpoch)return;
   if(!data.answer)throw Error("לא התקבלה תשובה מהמודל");
@@ -566,10 +567,14 @@ async function loadMarketData({fromChat=false,signal,isCurrent=()=>true,scannerC
  chartLoadState({phase:'loading',hasChart:!!loaded&&loaded.symbol===symbol});
  marketStatus.textContent=crypto?'טוען נרות מ־CoinLore לניסוי מחקר פנימי של בעל הפרויקט…':'מתחבר לספק הנתונים (בקשה מפורשת בלבד)…';
  try{
+  let markedRequest;
+  if(scannerContext){const selection=JSON.stringify({symbol,interval,scannerContext,language:globalThis.document?.documentElement?.lang||'he'});if(loadMarketData.pendingMarked?.selection!==selection)loadMarketData.pendingMarked={selection,requestId:globalThis.crypto.randomUUID()};markedRequest=loadMarketData.pendingMarked;}
   const response=await fetch(crypto?'/.netlify/functions/crypto-research':intrinio?'/.netlify/functions/intrinio-research':memberMode?'/.netlify/functions/public-market':'/.netlify/functions/market',{
-   method:'POST',signal,credentials:'same-origin',headers:{'Content-Type':'application/json',...(!crypto&&!memberMode?{'x-asaf-market-access':passcode}:{})},body:JSON.stringify({symbol,interval,language:globalThis.document?.documentElement?.lang||'he',...(scannerContext?{scannerContext,cachedOnly:true}:{}),...(cachedOnly?{cachedOnly:true}:{})})
+   method:'POST',signal,credentials:'same-origin',headers:{'Content-Type':'application/json',...(!crypto&&!memberMode?{'x-asaf-market-access':passcode}:{})},body:JSON.stringify({symbol,interval,language:globalThis.document?.documentElement?.lang||'he',...(scannerContext?{scannerContext,cachedOnly:true,requestId:markedRequest.requestId}:{}),...(cachedOnly?{cachedOnly:true}:{})})
   });
   let result;try{result=await response.json()}catch{throw Error('פונקציית הנתונים החזירה תשובה לא תקינה.');}
+  if(markedRequest&&(response.ok||result.request?.state==='failed')&&loadMarketData.pendingMarked===markedRequest)loadMarketData.pendingMarked=null;
+  if(result.credits?.charged>0)window.dispatchEvent(new Event('asaf:credits'));
   if(!response.ok){if(response.status===401&&!crypto)sessionStorage.removeItem(privateAccessKey);throw subscriptionAccessError(response,result)||Error(result.error||'קריאת נתונים נכשלה');}
   if(result.presentation!=='server-raster'&&(!Array.isArray(result.bars)||result.bars.length<21))throw Error('התקבלו פחות מ־21 נרות.');
   if(!current()||signal?.aborted)throw new DOMException('Cancelled','AbortError');

@@ -1,3 +1,4 @@
+import {webcrypto} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -8,7 +9,7 @@ const scanCode=source.slice(source.indexOf('async function scan('),source.indexO
 function fixture(fetch){
  const nodes=new Map();const $=id=>{if(!nodes.has(id))nodes.set(id,{disabled:false,hidden:true,checked:true,textContent:''});return nodes.get(id)};
  const timeouts=[],timers=[];
- const context={busy:false,revision:0,controller:null,lastFilters:'',dirty:true,records:new Map(),filters:()=>({}),render(){},$,
+ const context={crypto:webcrypto,pendingScan:null,busy:false,revision:0,controller:null,lastFilters:'',dirty:true,records:new Map(),filters:()=>({}),render(){},$,
  update:{disabled:false},AbortController,DOMException,JSON,Date,
  setTimeout:(fn,ms)=>{timeouts.push(ms);return timers.push(fn)},clearTimeout:()=>{},fetch};
  vm.createContext(context);vm.runInContext(helperCode+'\n'+scanCode,context);

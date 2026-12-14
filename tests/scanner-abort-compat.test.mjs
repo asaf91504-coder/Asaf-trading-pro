@@ -29,16 +29,16 @@ test('explicit expired-trial and paid-scanner denials navigate to local plan sel
  const original=Object.getOwnPropertyDescriptor(globalThis,'location'),destinations=[];
  Object.defineProperty(globalThis,'location',{configurable:true,value:{assign:url=>destinations.push(url)}});
  try{
-  for(const method of ['GET','POST'])for(const code of ['subscription_required','paid_subscription_required']){
+  for(const method of ['GET','POST'])for(const code of ['subscription_required','paid_subscription_required','credits_exhausted']){
    const result=await scannerJson(async()=>Response.json({code,subscriptionUrl:'https://foreign.invalid/checkout'},{status:402}),endpoint,{method},new AbortController().signal,500);
    assert.equal(result.response.status,402);assert.equal(destinations.at(-1),'/subscription.html?returnTo=scanner#billingAccount');
   }
-  assert.equal(destinations.length,4);
-  for(const [status,code] of [[200,'subscription_required'],[401,'authentication_required'],[403,'license_required'],[402,'credits_exhausted'],[429,'rate_limited'],[503,'billing_unavailable']]){
+  assert.equal(destinations.length,6);
+  for(const [status,code] of [[200,'subscription_required'],[401,'authentication_required'],[403,'license_required'],[429,'rate_limited'],[503,'billing_unavailable']]){
    await scannerJson(async()=>Response.json({code},{status}),endpoint,{},new AbortController().signal,500);
   }
-  assert.equal(destinations.length,4,'auth, quota and provider outages must not redirect to payment');
+  assert.equal(destinations.length,6,'auth, quota and provider outages must not redirect to payment');
   await assert.rejects(scannerJson(async()=>{throw Error('Offline')},endpoint,{},new AbortController().signal,500));
-  assert.equal(destinations.length,4);
+  assert.equal(destinations.length,6);
  }finally{if(original)Object.defineProperty(globalThis,'location',original);else delete globalThis.location;}
 });

@@ -16,4 +16,4 @@ async function refresh(){
   banner.hidden=false;
  }catch{if(current===revision){text.textContent='לא ניתן לבדוק את המנוי כרגע. נסה שוב.';banner.hidden=false;}}
 }
-window.addEventListener('asaf:auth',refresh);refresh();
+window.addEventListener('asaf:auth',refresh);window.addEventListener('asaf:credits',refresh);refresh();
