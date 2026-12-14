@@ -37,6 +37,8 @@ async function scenario(fn){
    const n=Number(a[2]),k=a.slice(3,3+n),v=a.slice(3+n),script=a[1];
    if(script.includes('trial-total-migration')){if(!f.db.has(k[0]))f.db.set(k[0],'0');return 1}
    if(script.includes('weekly-credit-reserve')){const used=Number(f.db.get(k[0])||0);if(f.db.has(k[1]))return used;if(used+Number(v[0])>Number(v[1]))return -1;f.db.set(k[0],String(used+Number(v[0])));f.db.set(k[1],v[0]);return used+Number(v[0])}
+   if(script.includes('gifted-credit-reserve')){const base=Number(f.db.get(k[0])||0),used=Number(f.db.get(k[2])||0),cost=Number(v[0]);if(f.db.has(k[1]))return [base,used];if(used+cost>Number(v[2]))return -1;f.db.set(k[2],String(used+cost));f.db.set(k[1],String(cost));return [base,used+cost]}
+   if(script.includes('gifted-credit-refund')){const gift=Number(f.db.get(k[1])||0);if(!gift)return 0;f.db.delete(k[1]);f.db.set(k[2],String(Number(f.db.get(k[2])||0)-gift));return 1}
    if(script.includes('weekly-credit-refund')){const cost=f.db.get(k[1]);if(!cost)return 0;f.db.delete(k[1]);f.db.set(k[0],String(Number(f.db.get(k[0]))-Number(cost)));return 1}
   }
   return f.run(a);
@@ -50,7 +52,7 @@ async function scenario(fn){
    const a=JSON.parse(init.body);if(a[0]==='EVAL'&&a[1].includes('weekly-credit-reserve'))reserves++;if(a[0]==='EVAL'&&a[1].includes('weekly-credit-refund'))refunds++;
    return Response.json({result:await hook(a,run)});
   }
-  assert.equal(url,'https://api.openai.com/v1/responses');models++;return model();
+  assert.equal(url,'https://api.openai.com/v1/responses');models++;return model(init);
  };
  const body={requestId:randomUUID(),message:'Explain MA20',language:'en',creditConsent:4};
  const send=(payload=body,user=users[0])=>chat(request('free-chat',payload,user.cookie));
@@ -114,4 +116,24 @@ test('expired answer caches retain a permanent no-repeat marker',async()=>scenar
 test('credit reservations themselves are idempotent for the same request ID',async()=>scenario(async s=>{
  const opts={...s.options,requestId:s.body.requestId};const a=await reserveCredits(s.users[0].record.id,.08,opts),b=await reserveCredits(s.users[0].record.id,.08,opts);
  assert.equal(a.remaining,46);assert.equal(b.remaining,46);assert.equal((await s.balance()).remaining,46);await b.refund();await a.refund();assert.equal((await s.balance()).remaining,50);
+}));
+
+test('gift-only chat charges once on replay, refunds failures, and drops chart and history context',async()=>scenario(async s=>{
+ Object.assign(s.options.env,{ASAF_BILLING_ENABLED:'true',PAYPAL_ENVIRONMENT:'sandbox',PAYPAL_CLIENT_ID:'test',PAYPAL_CLIENT_SECRET:'test',PAYPAL_WEBHOOK_ID:'test',PAYPAL_PLAN_STARTER_ID:'P-STARTER',PAYPAL_PLAN_PLUS_ID:'P-PLUS',PAYPAL_PLAN_PRO_ID:'P-PRO',PAYPAL_PLAN_PREMIUM_ID:'P-PREMIUM'});
+ const expired={trialStartedAt:0,trialEndsAt:7*86400000,trialTotalCredits:50,bonusCredits:8};
+ await saveBilling(s.identities[0],expired,s.options);
+ assert.equal((await s.send()).status,402);
+ await saveBilling(s.identities[0],{...expired,giftChatEnabled:true},s.options);
+ s.setModel(async init=>{
+  assert.doesNotMatch(init.body,/fixture-disallowed-history|fixture-disallowed-symbol/);
+  return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'A moving average smooths price fluctuations.'}]}]});
+ });
+ const payload={...s.body,source:'Twelve Data',useServerMarket:true,symbol:'fixture-disallowed-symbol',history:[{role:'user',content:'fixture-disallowed-history'}]};
+ const success=await s.send(payload);assert.equal(success.status,200);assert.equal((await success.json()).credits.charged,4);
+ const replay=await s.send(payload);assert.equal(replay.status,200);assert.equal((await replay.json()).credits.charged,0);
+ assert.equal(s.counts().models,1);assert.equal((await s.balance()).remaining,4);
+ s.setModel(async()=>Response.json({error:{code:'rate_limit_exceeded'}},{status:429}));
+ const fail={...s.body,requestId:randomUUID()};
+ assert.equal((await s.send(fail)).status,429);assert.equal((await s.send(fail)).status,429);
+ assert.equal(s.counts().models,2);assert.equal((await s.balance()).remaining,4);
 }));

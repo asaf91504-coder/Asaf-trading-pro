@@ -31,8 +31,8 @@ function renderPlan(){
   $('billingPlanDetails').textContent=terms;$('billingConsentText').textContent=(document.documentElement.lang.startsWith('he')?'אני מאשר/ת חיוב מתחדש: ':'I agree to recurring billing: ')+terms;
  }
  const baseBalance=state?.credits?.baseRemaining??state?.credits?.remaining,baseLimit=state?.credits?.baseLimit??state?.credits?.limit;
- $('billingCredits').textContent=state?.ownerUnlimited?ownerCreditCopy(document.documentElement.lang,'unlimited'):state?.credits?copy(state.credits.planId==='trial'?'trialBalance':'balance',{remaining:baseBalance,limit:baseLimit,date:date(state.credits.resetsAt)}):'';
- if(state?.credits?.bonusRemaining>0)$('billingCredits').textContent+=' · '+ownerCreditCopy(document.documentElement.lang,'balance',state.credits.bonusRemaining);
+ $('billingCredits').textContent=state?.ownerUnlimited?ownerCreditCopy(document.documentElement.lang,'unlimited'):state?.credits?.planId==='gift'?'':state?.credits?copy(state.credits.planId==='trial'?'trialBalance':'balance',{remaining:baseBalance,limit:baseLimit,date:date(state.credits.resetsAt)}):'';
+ if(state?.credits?.bonusRemaining>0)$('billingCredits').textContent=state.credits.planId==='gift'?ownerCreditCopy(document.documentElement.lang,'giftChat',state.credits.bonusRemaining):$('billingCredits').textContent+' · '+ownerCreditCopy(document.documentElement.lang,'balance',state.credits.bonusRemaining);
 }
 function render(){
  renderPlan();

@@ -236,6 +236,7 @@ async function ask(q,extra={}){
    preparedPayload=preparedPayload||{requestId:recovery.id,message:question,language:recovery.language,chartRevision:-1,requestStatusOnly:true};
    if(requestState)requestState.textContent=chatRequestCopy('check',requestLanguage);
   }else{
+  const giftOnly=authState.giftChatOnly===true;
   const intentQuestion=window.asafCanonicalPrompt?.(question)||question;
   const correctionResearch=!extra.newsArticleId&&!extra.image&&publicMarketCorrectionIntent(question)&&!!resolvePublicResearchQuestion(question,conversation);
   // Only public user text is needed to resolve a factual correction. Keep
@@ -247,7 +248,7 @@ async function ask(q,extra={}){
   broadMarket=correctionResearch||ownerWeb||!discovery&&(freshResearch||!extra.newsArticleId&&currentUSMarketIntent(question));
   const stockOpinion=!!questionAsset(intentQuestion)&&/(?:מה דעתך|מה אתה חושב|\b(?:what do you think|your opinion|your take)\b)/iu.test(intentQuestion);
   const currentStockReference=/(?:מניה (?:הזו|הזאת|הנוכחית)|\b(?:this stock|that stock|current stock)\b)/iu.test(intentQuestion);
-  textResearch=!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&!stockOpinion&&!currentStockReference&&publicMarketResearchEligible(intentQuestion);
+  textResearch=giftOnly||!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&!stockOpinion&&!currentStockReference&&publicMarketResearchEligible(intentQuestion);
   if(!broadMarket&&!discovery&&!extra.retryPayload&&!extra.newsArticleId&&journalIntent(question)){
    waiting.textContent='טיוטה ליומן המסחר';
    const answer='נפתחה טיוטת עסקה לבדיקה. השמירה מתבצעת רק בכפתור השמירה בטיוטה.';
@@ -256,7 +257,7 @@ async function ask(q,extra={}){
    return;
   }
 
-  const command=!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId?parseChartCommand(intentQuestion,{currentSymbol:normSymbol()}):null;
+  const command=!giftOnly&&!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId?parseChartCommand(intentQuestion,{currentSymbol:normSymbol()}):null;
   if(command?.unresolvedSymbol||command?.recognized&&!command.actions.length&&/לא לבצע פעולה/.test(command.message||'')){waiting.textContent=command.message||'לא בוצע שינוי בגרף.';return;}
   const requestedAsset=!broadMarket&&!textResearch&&!discovery&&!extra.newsArticleId&&!extra.retryPayload?questionAsset(intentQuestion):null;
   const assetChanged=requestedAsset&&!sameChatAsset(requestedAsset,normSymbol());
@@ -331,7 +332,7 @@ async function ask(q,extra={}){
   if(candidate)image=await shrinkImage(candidate);
   if(epoch!==conversationEpoch)return;
   if(activeController.signal.aborted)throw new DOMException('Cancelled','AbortError');
-  preparedPayload=preparedPayload||{
+  preparedPayload=preparedPayload||(giftOnly?{requestId:extra.requestId,message:question,language:requestLanguage}: {
     requestId:extra.requestId,
     message:question,
     language:requestLanguage,
@@ -353,11 +354,11 @@ async function ask(q,extra={}){
     chartSettings:activeData?localChart.settings():null,
     image,
     history:selectConversationMessages(historyForModel(conversation,{allowIntrinio:allowIntrinioHistory}),question)
-  };
+  });
   // Model time starts only after authentication and chart preparation finish.
   clearTimeout(requestTimeout);
   requestTimeout=setTimeout(()=>{timedOut=true;activeController.abort()},65000);
-  if((broadMarket||discovery)&&!extra.retryPayload){
+  if(!giftOnly&&(broadMarket||discovery)&&!extra.retryPayload){
    preparedPayload={requestId:extra.requestId,message:question,language:requestLanguage,webSearch:ownerWeb&&!freshResearch,...(correctionResearch?{history:correctionHistory}:discovery?.more?{history:selectConversationMessages(historyForModel(conversation),question)}:{})};
    localReceipt='';
   }

@@ -57,10 +57,11 @@ function accountCreditWindow(record,identity,env,now){
  return window?.planId==='trial'&&configured.length===2&&configured[0]!==configured[1]&&configured.every(value=>/^[a-f0-9]{64}$/.test(value))&&configured.includes(identity)
   ?{...window,limit:Math.max(window.limit,100)}:window;
 }
+const giftWindow=()=>({key:'gift-only',limit:0,startsAt:null,resetsAt:null,planId:'gift'});
 export async function creditStatus(memberId,{env=process.env,run=command,now=Date.now()}={}){
  if(isChatOwner({id:memberId},env))return {unlimited:true,planId:'owner',limit:null,used:0,remaining:null,resetsAt:null};
  if(!creditsEnabled(env))return null;
- const identity=await billingIdentity(memberId,{env,run}),record=await readBilling(identity,{env,run}),window=accountCreditWindow(record,identity,env,now);
+ const identity=await billingIdentity(memberId,{env,run}),record=await readBilling(identity,{env,run}),window=accountCreditWindow(record,identity,env,now)??(record?.giftChatEnabled===true&&bonusCreditTotal(record)>0&&!(record?.paidUntil>now)?giftWindow():null);
  if(!window)return null;
  await initializeTrial(identity,window,{env,run,now});
  const key=storageKey(`credits:${identity}:${window.key}`,env),used=Number(await run(['GET',key],{env})||0);
@@ -69,16 +70,17 @@ export async function creditStatus(memberId,{env=process.env,run=command,now=Dat
  if(!Number.isSafeInteger(bonusUsed)||bonusUsed<0||bonusUsed>bonusTotal)throw Error('Invalid gift usage');
  return {...window,baseRemaining:Math.max(0,window.limit-used),baseLimit:window.limit,limit:window.limit+bonusTotal,used:used+bonusUsed,bonusRemaining:bonusTotal-bonusUsed,remaining:Math.max(0,window.limit-used)+bonusTotal-bonusUsed};
 }
-export async function reserveCredits(memberId,maxCostUsd,{env=process.env,run=command,now=Date.now(),requestId}={}){
+export async function reserveCredits(memberId,maxCostUsd,{env=process.env,run=command,now=Date.now(),requestId,giftOnly=false}={}){
  if(isChatOwner({id:memberId},env))return null;
  if(!creditsEnabled(env))return null;
  const identity=await billingIdentity(memberId,{env,run}),record=await readBilling(identity,{env,run});
- if(record?.paidUntil>now&&!record.planId)return null;
- const window=accountCreditWindow(record,identity,env,now);if(!window)throw Error('No credit entitlement');
+ if(!giftOnly&&record?.paidUntil>now&&!record.planId)return null;
+ const bonusTotal=bonusCreditTotal(record);
+ if(giftOnly&&(record?.giftChatEnabled!==true||!bonusTotal))throw Object.assign(Error('מכסת הקרדיטים נוצלה.'),{status:402});
+ const window=giftOnly?giftWindow():accountCreditWindow(record,identity,env,now);if(!window)throw Error('No credit entitlement');
  await initializeTrial(identity,window,{env,run,now});
  if(requestId!==undefined&&!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId))throw Error('Invalid credit request ID');
  const cost=creditsForCost(maxCostUsd),key=storageKey(`credits:${identity}:${window.key}`,env),reservation=key+':request:'+(requestId?.toLowerCase()||randomUUID());
- const bonusTotal=bonusCreditTotal(record);
  if(bonusTotal){
   const bonusKey=bonusUsedKey(identity,env),counts=await run(['EVAL',BONUS_RESERVE,'3',key,reservation,bonusKey,String(cost),String(window.limit),String(bonusTotal),window.planId],{env});
   if(counts===-1)throw Object.assign(Error('מכסת הקרדיטים נוצלה.'),{status:402});
