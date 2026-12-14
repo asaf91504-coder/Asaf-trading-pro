@@ -1,7 +1,7 @@
 import {isChatOwner} from './owner-chat.mjs';
 import {randomUUID} from 'node:crypto';
 import {command,storageKey} from './storage.mjs';
-import {billingIdentity,readBilling} from './billing.mjs';
+import {billingIdentity,readBilling,cashAccessUntil} from './billing.mjs';
 import {WEEK,creditWindow,creditsEnabled,creditsForCost} from './plans.mjs';
 const RESERVE=`-- weekly-credit-reserve
 local n=tonumber(redis.call('GET',KEYS[1]) or '0')
@@ -52,6 +52,8 @@ async function initializeTrial(identity,window,{env,run,now}){
 // trials. Require a complete strictly validated private configuration; never
 // change a trial anchor, saved entitlement, or usage key.
 function accountCreditWindow(record,identity,env,now){
+ const cashUntil=cashAccessUntil(record,now);
+ if(cashUntil&&!(record?.paidUntil>now))return {...giftWindow(),startsAt:record.cashAccess.from,resetsAt:cashUntil,planId:'cash'};
  const configured=env.ASAF_INTERNAL_TESTER_BILLING_IDS?.split(',')||[];
  const window=creditWindow(record,now);
  return window?.planId==='trial'&&configured.length===2&&configured[0]!==configured[1]&&configured.every(value=>/^[a-f0-9]{64}$/.test(value))&&configured.includes(identity)

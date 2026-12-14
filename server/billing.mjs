@@ -28,12 +28,15 @@ export async function startTrial(identity,{env=process.env,run=command,now=Date.
  if(!Number.isFinite(record?.trialStartedAt)||![7,14].some(days=>record.trialEndsAt===record.trialStartedAt+days*DAY))throw Error('Invalid trial record');
  return record;
 }
+export const cashAccessUntil=(record,now=Date.now())=>
+ record?.cashAccess?.source==='cash'&&Number.isSafeInteger(record.cashAccess.from)&&Number.isSafeInteger(record.cashAccess.until)&&record.cashAccess.from<=now&&record.cashAccess.until>now?record.cashAccess.until:0;
 export function entitlement(record,now=Date.now()){
  const validTrial=Number.isFinite(record?.trialStartedAt)&&[7,14].some(days=>record.trialEndsAt===record.trialStartedAt+days*DAY);
  const trialEndsAt=Math.max(validTrial?record.trialEndsAt:0,Number.isFinite(record?.complimentaryUntil)?record.complimentaryUntil:0);
  const trial=validTrial&&record.trialStartedAt<=now&&now<trialEndsAt;
- const paid=Number.isFinite(record?.paidUntil)&&record.paidUntil>now;
- return {access:trial||paid,status:paid?'paid':trial?'trial':record?'expired':'not_started',trialEndsAt:trialEndsAt||null,paidUntil:record?.paidUntil||null,daysRemaining:trial?Math.ceil((trialEndsAt-now)/DAY):0,subscriptionStatus:record?.subscriptionStatus||null,canCancel:['ACTIVE','SUSPENDED','APPROVED'].includes(record?.subscriptionStatus)};
+ const paidUntil=Math.max(Number.isFinite(record?.paidUntil)?record.paidUntil:0,cashAccessUntil(record,now));
+ const paid=paidUntil>now;
+ return {access:trial||paid,status:paid?'paid':trial?'trial':record?'expired':'not_started',trialEndsAt:trialEndsAt||null,paidUntil:paidUntil||null,daysRemaining:trial?Math.ceil((trialEndsAt-now)/DAY):0,subscriptionStatus:record?.subscriptionStatus||null,canCancel:['ACTIVE','SUSPENDED','APPROVED'].includes(record?.subscriptionStatus)};
 }
 export async function subscriptionGuard(user,{env=process.env,run=command,now=Date.now()}={}){
  if(isChatOwner(user,env))return null;
