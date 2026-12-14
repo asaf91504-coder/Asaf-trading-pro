@@ -119,7 +119,7 @@ test('credit reservations themselves are idempotent for the same request ID',asy
 }));
 
 test('gift-only chat charges once on replay, refunds failures, and drops chart and history context',async()=>scenario(async s=>{
- Object.assign(s.options.env,{ASAF_BILLING_ENABLED:'true',PAYPAL_ENVIRONMENT:'sandbox',PAYPAL_CLIENT_ID:'test',PAYPAL_CLIENT_SECRET:'test',PAYPAL_WEBHOOK_ID:'test'});
+ Object.assign(s.options.env,{ASAF_BILLING_ENABLED:'true',PAYPAL_ENVIRONMENT:'sandbox',PAYPAL_CLIENT_ID:'test',PAYPAL_CLIENT_SECRET:'test',PAYPAL_WEBHOOK_ID:'test',PAYPAL_PLAN_STARTER_ID:'P-STARTER',PAYPAL_PLAN_PLUS_ID:'P-PLUS',PAYPAL_PLAN_PRO_ID:'P-PRO',PAYPAL_PLAN_PREMIUM_ID:'P-PREMIUM'});
  const expired={trialStartedAt:0,trialEndsAt:7*86400000,trialTotalCredits:50,bonusCredits:8};
  await saveBilling(s.identities[0],expired,s.options);
  assert.equal((await s.send()).status,402);
