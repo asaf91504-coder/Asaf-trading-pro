@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {questionAsset,sameChatAsset,stockDiscoveryIntent,stockOpinionIntent} from '../chat-asset-intent.mjs';
 test('written stock opinions select the named asset or an explicit current-stock reference',()=>{
- for(const question of ['מה אתה חושב עליה MU','מה אתה חושב על MU','מה דעתך על MU?','What do you think about MU?','מה דעתך על MU תנתח אותה'])assert.equal(stockOpinionIntent(question)?.symbol,'MU',question);
+ for(const question of ['Mu','mu','MU','$MU','מה אתה חושב עליה MU','מה אתה חושב על MU','מה דעתך על MU?','What do you think about MU?','מה דעתך על MU תנתח אותה'])assert.equal(stockOpinionIntent(question)?.symbol,'MU',question);
+ for(const question of ['hello','AI','RSI','it','BTC','ETH'])assert.equal(stockOpinionIntent(question),null,question);
  assert.equal(stockOpinionIntent('מה אתה חושב עליה',{currentSymbol:'MU'})?.symbol,'MU');
  for(const question of ['מה אתה חושב על השוק','מה דעתך על MU ו-NVDA','מה דעתך על MU ותסמן תמיכות','What do you think about MU? Open its chart.','נתח MU','מה דעתך על ביטקוין'])assert.equal(stockOpinionIntent(question,{currentSymbol:'AAPL'}),null,question);
 });

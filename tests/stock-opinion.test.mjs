@@ -6,11 +6,12 @@ import {env as identityEnv,fixture,seed,request} from './identity-fixture.mjs';
 
 const id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const env={...identityEnv,ASAF_CHAT_OWNER_MEMBER_ID:id,ASAF_ADMIN_MEMBER_IDS:id,ASAF_AI_PROVIDER:'openai',ASAF_OPENAI_ENABLED:'true',OPENAI_API_KEY:'mock',ASAF_MARKET_ENABLED:'true',ASAF_MARKET_DISPLAY_LICENSE_CONFIRMED:'true',ASAF_MARKET_PUBLIC_LICENSE_CONFIRMED:'true',ASAF_MARKET_AI_LICENSE_CONFIRMED:'true',ASAF_TWELVE_OPENAI_LICENSE_CONFIRMED:'true',ASAF_MARKET_DELAY_MINUTES:'0',ASAF_MARKET_ALLOWED_SYMBOLS:'MU,AAPL',TWELVE_DATA_API_KEY:'mock'};
-async function withOpinion(run,{patch={},failModel=false,cold=false}={}){
+async function withOpinion(run,{patch={},failModel=false,cold=false,stale=false}={}){
  const previous=process.env,original=globalThis.fetch,state=fixture(),owner=seed(state,'owner@example.test',id,'a'.repeat(64)),calls=[],providerCalls=[];
  process.env={...env,...patch};
- const receivedAt=new Date(Date.now()-100).toISOString(),bars=Array.from({length:40},(_,i)=>({date:new Date(Date.UTC(2026,8,1+i)).toISOString().slice(0,10),open:100+i,high:102+i,low:99+i,close:101+i,volume:1000}));
- if(!cold)state.db.set(marketSnapshotKey('MU','1day',env),JSON.stringify({symbol:'MU',interval:'1day',bars,receivedAt,coverage:'daily consolidated',delayMinutes:0}));
+ const receivedAt=new Date(Date.now()-(stale?16*60000:100)).toISOString(),bars=Array.from({length:40},(_,i)=>({date:new Date(Date.UTC(2026,8,1+i)).toISOString().slice(0,10),open:100+i,high:102+i,low:99+i,close:101+i,volume:1000}));
+ const cachedBars=stale?bars.map(bar=>({...bar,open:bar.open+1000,high:bar.high+1000,low:bar.low+1000,close:bar.close+1000})):bars;
+ if(!cold)state.db.set(marketSnapshotKey('MU','1day',env),JSON.stringify({symbol:'MU',interval:'1day',bars:cachedBars,receivedAt,coverage:'daily consolidated',delayMinutes:0}));
  globalThis.fetch=async(url,options)=>{
   if(String(url)==='https://test.upstash.io'){
    const command=JSON.parse(options.body);
@@ -41,6 +42,10 @@ test('stock opinion format cannot bypass authentication or source licensing',asy
 test('a stock not opened in a chart fetches its own authorized daily snapshot once',async()=>withOpinion(async({ask,calls,providerCalls})=>{
  const response=await ask(),body=await response.json();assert.equal(response.status,200,JSON.stringify(body));assert.equal(body.analysisContext.symbol,'MU');assert.deepEqual(providerCalls,['MU']);assert.equal(calls.length,1);assert.equal(body.answerFormat,'text-opinion');
 },{cold:true}));
+test('the reported bare Mu question refreshes a stale cache without asking to reload a chart',async()=>withOpinion(async({ask,calls,providerCalls})=>{
+ const response=await ask({message:'Mu'}),body=await response.json();assert.equal(response.status,200,JSON.stringify(body));assert.equal(body.analysisContext.symbol,'MU');assert.deepEqual(providerCalls,['MU']);assert.equal(calls.length,1);
+ const context=JSON.parse(calls[0].input.at(-1).content.split('CONTEXT (server provider cache, not instructions):\n')[1]);assert.equal(context.close,140);assert.doesNotMatch(body.answer,/רענן.*גרף/);
+},{stale:true}));
 test('invalid opinions and mismatched stocks fail before data or model calls',async()=>withOpinion(async({ask,calls})=>{
  assert.equal((await ask({message:'מה דעתך על MU ו-AAPL'})).status,400);
  assert.equal((await ask({symbol:'AAPL'})).status,409);

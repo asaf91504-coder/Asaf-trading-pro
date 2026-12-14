@@ -531,7 +531,7 @@ test('public bond questions skip an unrelated restricted chart and remain eligib
 });
 
 test('a plain stock opinion requests server analysis without loading or changing the displayed chart',async()=>{
- for(const question of ['מה דעתך על NVDA?','What do you think about NVDA?','מה אתה חושב עליה MU']){
+ for(const question of ['מה דעתך על NVDA?','What do you think about NVDA?','מה אתה חושב עליה MU','Mu','mu']){
   const s=setup();s.ctx.chartSymbol.value='SPY';s.ctx.normSymbol=()=>s.ctx.chartSymbol.value;
   s.ctx.loaded=analysisData('SPY');s.ctx.currentContext=()=>s.ctx.loaded.context;
   s.ctx.document.querySelector=()=>({click(){}});
@@ -540,7 +540,7 @@ test('a plain stock opinion requests server analysis without loading or changing
   s.ctx.chartAttachment=()=>assert.fail('An opinion must not capture a chart');
   let payload;s.ctx.fetch=async(_url,options)=>{payload=JSON.parse(options.body);return Response.json({answer:'The opinion uses the requested stock’s verified data.',source:'Twelve Data',actions:[{type:'levels',kind:'both'}]})};
   await s.ctx.ask(question);
-  assert.ok(payload.symbol.endsWith(question.includes('MU')?'MU':'NVDA'));assert.equal(payload.answerFormat,'text-opinion');assert.equal(payload.interval,'1day');
+  assert.ok(payload.symbol.endsWith(/mu/iu.test(question)?'MU':'NVDA'));assert.equal(payload.answerFormat,'text-opinion');assert.equal(payload.interval,'1day');
   assert.equal(payload.bars,undefined);assert.equal(payload.image,undefined);assert.equal(payload.chartToolReceipt,undefined);assert.equal(payload.chartControl,undefined);
   assert.equal(s.ctx.chartSymbol.value,'SPY');assert.equal(s.ctx.lastReplyParts.before,'');assert.equal(s.ctx.lastReplyParts.after,'');
   assert.equal(s.ctx.conversation.at(-1).chartContext.source,'Twelve Data');

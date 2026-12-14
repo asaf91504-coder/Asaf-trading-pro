@@ -30,6 +30,13 @@ export function questionAsset(value){
 // chart needs its own explicit request, even when the question says "analyze".
 export function stockOpinionIntent(value,{currentSymbol=''}={}){
  const text=String(value||'');
+ // A known ticker sent by itself is shorthand for a written assessment. Use
+ // case-insensitive catalogue identity, not stale data from the visible chart.
+ const bare=text.trim().replace(/^\$/u,'').replace(/[?!]+$/u,'').toUpperCase(),bareTicker=ticker(bare);
+ if(/^(?:(?:NASDAQ|NYSE|NYSEARCA|AMEX|ARCA|BATS|OTC):)?[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/u.test(bare)&&!ignored.has(bareTicker)&&known.has(bareTicker)){
+  const symbol=bare.includes(':')?bare:known.get(bareTicker);
+  return symbol.startsWith('COINLORE:')?null:{symbol};
+ }
  if(isLearningQuestion(text)||!/(?:מה\s+(?:אתה\s+חושב|דעתך)|\b(?:what do you think|your opinion|your take)\b)/iu.test(text))return null;
  if(/(?<![\p{L}\p{N}_])(?:ו?ת?(?:פתח|טען|סמן|צייר|שרטט)|הוסף|תוסיף|הפעל|תפעיל|הסר|תסיר)(?![\p{L}\p{N}_])|\b(?:open|load|draw|mark|plot|add|enable|remove)\b/iu.test(text))return null;
  const named=questionAsset(text);
