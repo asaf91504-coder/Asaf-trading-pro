@@ -21,6 +21,7 @@ const intervalControl=$('marketInterval');
 command.insertBefore(document.querySelector('label[for="marketInterval"]'),$('loadChart'));
 command.insertBefore(intervalControl,$('loadChart'));
 function openAssetOnDaily(symbol){
+ if(symbol.startsWith('TASE:')){selectTab('chat');$('chatInput').value=symbol;$('chatInput').dispatchEvent(new Event('input'));$('chatInput').focus();return;}
  if(intervalControl.value!=='1day'){
   intervalControl.value='1day';
   intervalControl.dispatchEvent(new Event('change'));

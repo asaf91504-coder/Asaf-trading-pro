@@ -1,7 +1,7 @@
 import {subscriptionAccessError} from '../subscription-access.mjs';
 import {createChatRequestTracker} from '../chat-request-client.mjs';
 import {chatRequestCopy} from '../chat-request-copy.mjs';
-import {questionAsset,sameChatAsset,stockDiscoveryIntent} from '../chat-asset-intent.mjs';
+import {questionAsset,questionAssetResolution,chatAssetClarification,chatAssetDataUnavailable,sameChatAsset,stockDiscoveryIntent} from '../chat-asset-intent.mjs';
 import {resolveDiscoveryContext} from '../chat-discovery-context.mjs';
 import {chatAnswerText} from '../chat-answer-presentation.mjs';
 import {chatPresentationCopy} from '../chat-presentation-copy.mjs';
@@ -34,7 +34,7 @@ function setup({draft='',unavailable=false,cancelDuringAuth=false}={}){
  ctx.chatRequests=createChatRequestTracker({storage:null});ctx.chatRequestCopy=chatRequestCopy;
  ctx.chatPresentationCopy=chatPresentationCopy;
  ctx.publicMarketCorrectionIntent=publicMarketCorrectionIntent;ctx.resolvePublicResearchQuestion=resolvePublicResearchQuestion;
- ctx.resolveDiscoveryContext=resolveDiscoveryContext;ctx.questionAsset=questionAsset;ctx.sameChatAsset=sameChatAsset;ctx.stockDiscoveryIntent=stockDiscoveryIntent;ctx.chatAnswerText=chatAnswerText;ctx.isLearningQuestion=isLearningQuestion;ctx.currentUSMarketIntent=currentUSMarketIntent;ctx.publicMarketFreshIntent=publicMarketFreshIntent;ctx.publicMarketResearchEligible=publicMarketResearchEligible;ctx.languageCode=languageCode;ctx.entryStopText=entryStopText;ctx.compactEntryStopText=compactEntryStopText;ctx.withoutScenarioText=withoutScenarioText;ctx.analysisReceipts=new Map();ctx.appendScenario=()=>{};ctx.chatThrottleDisplay=chatThrottleDisplay;ctx.localizedChatReply=localizedChatReply;ctx.renderChatReply=(el,parts)=>{ctx.lastReplyParts=parts;ctx.renderChatText(el,localizedChatReply(parts,ctx.window.asafTranslate))};
+ ctx.resolveDiscoveryContext=resolveDiscoveryContext;ctx.questionAsset=questionAsset;ctx.questionAssetResolution=questionAssetResolution;ctx.chatAssetClarification=chatAssetClarification;ctx.chatAssetDataUnavailable=chatAssetDataUnavailable;ctx.sameChatAsset=sameChatAsset;ctx.stockDiscoveryIntent=stockDiscoveryIntent;ctx.chatAnswerText=chatAnswerText;ctx.isLearningQuestion=isLearningQuestion;ctx.currentUSMarketIntent=currentUSMarketIntent;ctx.publicMarketFreshIntent=publicMarketFreshIntent;ctx.publicMarketResearchEligible=publicMarketResearchEligible;ctx.languageCode=languageCode;ctx.entryStopText=entryStopText;ctx.compactEntryStopText=compactEntryStopText;ctx.withoutScenarioText=withoutScenarioText;ctx.analysisReceipts=new Map();ctx.appendScenario=()=>{};ctx.chatThrottleDisplay=chatThrottleDisplay;ctx.localizedChatReply=localizedChatReply;ctx.renderChatReply=(el,parts)=>{ctx.lastReplyParts=parts;ctx.renderChatText(el,localizedChatReply(parts,ctx.window.asafTranslate))};
  ctx.journalIntent=journalIntent;ctx.mountJournalDraft=()=>{};ctx.isChatNearBottom=isChatNearBottom;ctx.recentAIBars=recentAIBars;
  ctx.requestsChartAnalysis=requestsChartAnalysis;ctx.hasAnalysisCandles=hasAnalysisCandles;
  ctx.renderSearchSources=renderSearchSources;ctx.historyForModel=historyForModel;ctx.selectConversationMessages=selectConversationMessages;ctx.renderChatText=(el,text)=>{el.textContent=text};
@@ -196,12 +196,12 @@ test('explicit local chart control reports execution and does not spend an AI re
  s.ctx.runChatActions=async actions=>{received=actions;return {changed:true,messages:['הופעל MA20.']}};
  await s.ctx.ask('הוסף ממוצע 20');assert.equal(s.calls(),0);assert.equal(received[0].indicator,'MA20');assert.match(s.bubbles[1].textContent,/הופעל MA20/);assert.equal(s.ctx.chatBusy,false);
 });
-test('earnings question with a source-memory constraint reaches normal chat, unchanged and without a chart receipt',async()=>{
+test('earnings question with a source-memory constraint reaches public research unchanged without chart data',async()=>{
  const s=setup();Object.assign(s.ctx,{parseChartCommand,requestsChartControl,runChatActions:async()=>assert.fail('unexpected chart action')});
  const q='בדוק אם יש לך גישה למקור עדכני: מה הודיעה NVIDIA בדוח הרבעוני האחרון שלה? תן רק נתון אחד, תאריך וקישור רשמי מאומת; אם אינך יכול לאמת, אל תסתמך על זיכרון.';
  await s.ctx.ask(q);
  assert.equal(s.calls(),1);assert.equal(s.payloads[0].message,q);
- assert.equal(s.payloads[0].chartControl,false);assert.equal(s.payloads[0].chartToolReceipt,'');
+ assert.equal(s.payloads[0].chartControl,undefined);assert.equal(s.payloads[0].chartToolReceipt,undefined);assert.equal(s.payloads[0].symbol,undefined);
  assert.doesNotMatch(s.bubbles[1].textContent,/הבקשה כוללת הוראה לא לבצע פעולה/);
 });
 test('stock selection with an analysis request continues to the model using resulting chart',async()=>{
@@ -814,4 +814,48 @@ test('unsupported interval recovery opens and loads daily from chat without send
  assert.deepEqual(actions,['change','[data-tab="charts"]','load:1day']);
  assert.equal(interval.focused,true);
  assert.equal(s.message.value,question);assert.equal(s.calls(),0);
+});
+
+test('daily asset resolution loads Micron then Apple and keeps the follow-up on Apple when the visible chart changes',async()=>{
+ const s=setup();s.ctx.chartSymbol.value='ACMR';s.ctx.normSymbol=()=>s.ctx.chartSymbol.value;
+ s.ctx.loaded=analysisData('ACMR');s.ctx.currentContext=()=>s.ctx.loaded.context;
+ const sent=[];s.ctx.fetch=async(_url,options)=>{sent.push(JSON.parse(options.body));return Response.json({answer:'Verified fixture answer'})};
+ await s.ctx.ask('מה אתה חושב על מיקרון?');
+ assert.equal(sent.at(-1).symbol,'NASDAQ:MU');assert.equal(sent.at(-1).useServerMarket,true);
+ await s.ctx.ask('ומה עם AAPL?');
+ assert.equal(sent.at(-1).symbol,'NASDAQ:AAPL');
+ s.ctx.chartSymbol.value='NVDA';s.ctx.loaded=analysisData('NVDA');
+ await s.ctx.ask('ומה הסטופ שלה?');
+ assert.equal(sent.at(-1).symbol,'NASDAQ:AAPL');assert.equal(s.ctx.loaded.symbol,'NASDAQ:AAPL');
+ assert.ok(sent.at(-1).history.some(turn=>turn.content==='מה אתה חושב על מיקרון?'));
+});
+
+for(const commandText of ['נתח את מיקרון','Analyze MICRON','Analyze NVIDIA'])test('catalogue-only company chart commands '+commandText+' reach the correct data without an unresolved-parser dead end',async()=>{
+ const s=setup();s.ctx.parseChartCommand=parseChartCommand;s.ctx.chartSymbol.value='AAPL';s.ctx.normSymbol=()=>s.ctx.chartSymbol.value;
+ s.ctx.loaded=analysisData('AAPL');s.ctx.currentContext=()=>s.ctx.loaded.context;
+ s.ctx.fetch=async(_url,options)=>{s.payloads.push(JSON.parse(options.body));return Response.json({answer:'Verified fixture analysis'})};
+ await s.ctx.ask(commandText);assert.ok(s.payloads.length,s.bubbles.map(b=>b.textContent).join(' | '));assert.equal(s.payloads.at(-1).symbol,commandText==='Analyze NVIDIA'?'NASDAQ:NVDA':'NASDAQ:MU');assert.equal(s.payloads.at(-1).useServerMarket,true);
+});
+
+test('unknown and ambiguous company names ask for a precise symbol without fetching or changing the visible stock',async()=>{
+ for(const question of ['מה דעתך על חברהלאקיימת?','מה דעתך על First Bancorp?']){
+  const s=setup();let loads=0;s.ctx.loadMarketData=async()=>{loads++;throw Error('must not load')};
+  await s.ctx.ask(question);assert.equal(loads,0);assert.equal(s.calls(),0);assert.equal(s.ctx.chartSymbol.value,'AAPL');assert.match(s.bubbles.at(-1).textContent,/סימול/);
+ }
+});
+
+test('Israeli company research and its follow-up never load the unrelated US chart or attach its private history',async()=>{
+ const s=setup();s.ctx.loaded=analysisData('AAPL');s.ctx.currentContext=()=>assert.fail('must not attach US chart');s.ctx.loadMarketData=()=>assert.fail('must not load an Israeli chart');s.ctx.chartAttachment=()=>assert.fail('must not capture a US chart');
+ s.ctx.conversation=[{role:'user',content:'My portfolio is PRIVATE_PORTFOLIO'}];
+ const sent=[];s.ctx.fetch=async(_url,options)=>{sent.push(JSON.parse(options.body));return Response.json({answer:'Company research',source:'none'})};
+ await s.ctx.ask('מה דעתך על לאומי?');assert.equal(sent.length,1);assert.equal(sent[0].symbol,undefined);assert.equal(sent[0].history,undefined);
+ await s.ctx.ask('מה הדוחות שלה?');assert.equal(sent.length,2);assert.deepEqual(sent[1].history,[{role:'user',content:'מה דעתך על לאומי?'}]);
+ assert.doesNotMatch(JSON.stringify(sent),/PRIVATE_PORTFOLIO|AAPL|bars|chartSettings|receivedAt/);
+});
+
+test('Israeli stock levels and chart screenshots explain the missing market coverage without consuming a chat request',async()=>{
+ for(const [question,extra] of [['איפה הכניסה והסטופ של לאומי?',{}],['מה דעתך על טבע?',{image:'data:image/png;base64,fixture'}]]){
+  const s=setup();s.ctx.loadMarketData=()=>assert.fail('no unsupported chart fetch');
+  await s.ctx.ask(question,extra);assert.equal(s.calls(),0);assert.match(s.bubbles.at(-1).textContent,/תל אביב/);
+ }
 });
