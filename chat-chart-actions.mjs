@@ -6,7 +6,7 @@ export const chartActionIndicators=Object.freeze(['MA20','MA150','EMA50','RSI14'
 export const chartActionPatterns=Object.freeze(['cup_handle','inverse_head_shoulders','head_shoulders','double_bottom','double_top','all']);
 export const maxChartActions=20;
 const indicatorSet=new Set(chartActionIndicators),patternSet=new Set(chartActionPatterns);
-const symbolRE=/^(?:(?:NASDAQ|NYSE|AMEX|NYSEARCA|ARCA|BATS|OTC|COINLORE):)?[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
+const symbolRE=/^(?:(?:NASDAQ|NYSE|AMEX|NYSEARCA|ARCA|BATS|OTC|IEX|CBOE|TASE|TLV|COINLORE):)?[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
 const actionKeys={symbol:['type','symbol'],indicator:['type','indicator','enabled'],style:['type','style'],levels:['type','kind'],trendlines:['type'],pattern:['type','pattern'],clear_annotations:['type'],tradelevels:['type','side']};
 
 export function validateChartActions(value){
@@ -25,7 +25,7 @@ export function validateChartActions(value){
 }
 
 const cryptoAliases=new Map([['BTC','COINLORE:BTCUSD'],['BTCUSD','COINLORE:BTCUSD'],['ETH','COINLORE:ETHUSD'],['ETHUSD','COINLORE:ETHUSD']]);
-const companies=[
+export const chartCompanyAliases=[
  ['COINLORE:BTCUSD',['ביטקוין','bitcoin','btc','btcusd']],['COINLORE:ETHUSD',['אתריום','אית׳ריום','ethereum','eth','ethusd']],
  ['NASDAQ:AAPL',['אפל','apple','aapl']],['NASDAQ:MSFT',['מיקרוסופט','microsoft','msft']],
  ['NASDAQ:NVDA',['אנבידיה','אנווידיה','נבידיה','nvidia','nvda']],['NASDAQ:TSLA',['טסלה','tesla','tsla']],
@@ -45,6 +45,7 @@ const companies=[
 const escapeRE=text=>text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const boundary='[\\p{L}\\p{N}_]';
 function termRE(term){return new RegExp('(?<!'+boundary+')(?:ו|ב|ל|של)?'+escapeRE(term)+'(?!'+boundary+')','iu')}
+const companies=chartCompanyAliases;
 const companyMatchers=companies.map(([symbol,aliases])=>({symbol,matchers:aliases.map(termRE)}));
 const normalize=text=>text.normalize('NFKC').replace(/[״“”]/g,'"').replace(/[׳’]/g,"'").replace(/\s+/g,' ').trim();
 // Expand an explicit list of average periods without inferring unsupported values.
@@ -97,21 +98,21 @@ function uniqueActions(actions){
  * model-proposed controls must pass validateChartActions before execution.
  * recognized=false means ordinary conversation. Ambiguous symbols return no actions.
  */
-export function parseChartCommand(value,{currentSymbol=''}={}){
+export function parseChartCommand(value,{currentSymbol='',requestedSymbol=''}={}){
  if(typeof value!=='string'||value.length>6000)return {actions:[],recognized:false,message:'הבקשה ארוכה מדי או אינה טקסט.'};
  if(isLearningQuestion(value))return {actions:[],recognized:false,message:''};
  const text=expandAverageList(chartIntentText(normalize(value)));if(!text)return {actions:[],recognized:false,message:''};
  const command=commandRE.test(text);
  const reservedBare=new Set([...chartActionIndicators.map(id=>id.toUpperCase()),'RSI','ATR','ADX','AI','CSV','OHLC','OHLCV','OK','HELLO','HI','YES','NO','THANKS']);
  const bareKnownCompany=companies.some(([,aliases])=>aliases.some(alias=>alias.toLowerCase()===text.toLowerCase()));
- const bareSymbol=bareKnownCompany||/^(?:NASDAQ|NYSE|AMEX|NYSEARCA|ARCA|BATS|OTC|COINLORE):[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/i.test(text)||(/^\$?[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/.test(text)&&(!reservedBare.has(text)||text.startsWith('$')));
+ const bareSymbol=bareKnownCompany||/^(?:NASDAQ|NYSE|AMEX|NYSEARCA|ARCA|BATS|OTC|IEX|CBOE|TASE|TLV|COINLORE):[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/i.test(text)||(/^\$?[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/.test(text)&&(!reservedBare.has(text)||text.startsWith('$')));
  if(explanatoryRE.test(text)&&!/(?:ואז|וגם|ולאחר|ואחר כך|\band then\b)/iu.test(text))return {actions:[],recognized:false,message:''};
  const symbols=new Set();
- for(const match of text.matchAll(/\b(NASDAQ|NYSE|AMEX|NYSEARCA|ARCA|BATS|OTC|COINLORE):([A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?)\b/giu))symbols.add(match[1].toUpperCase()+':'+match[2].toUpperCase());
+ for(const match of text.matchAll(/\b(NASDAQ|NYSE|AMEX|NYSEARCA|ARCA|BATS|OTC|IEX|CBOE|TASE|TLV|COINLORE):([A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?)\b/giu))symbols.add(match[1].toUpperCase()+':'+match[2].toUpperCase());
  for(const match of text.matchAll(/\$([A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?)\b/giu))symbols.add(match[1].toUpperCase());
  for(const company of companyMatchers)if(company.matchers.some(re=>{const match=re.exec(text);return match&&text[match.index+match[0].length]!==':'})){const ticker=company.symbol.split(':').at(-1);if(company.symbol.startsWith('COINLORE:')&&[...symbols].some(s=>s.includes(':')&&s.split(':').at(-1)===ticker.replace(/USD$/,'')))continue;if(![...symbols].some(s=>s.includes(':')&&s.endsWith(':'+ticker)))symbols.add(company.symbol)}
  for(const match of text.matchAll(/(?:מני(?:ה|ית|ת)|סימול|טיקר|גרף\s+של|\b(?:ticker|stock|chart\s+(?:of|for))\b)\s*[:]?\s*\$?([A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?)(?![\p{L}\p{N}_:])/gu))symbols.add(match[1].toUpperCase());
- for(const match of text.matchAll(/(?:פתח|תפתח|טען|תטען|נתח|תנתח|\b(?:open|load|analy[sz]e)\b)\s+(?:לי\s+)?(?:את\s+)?([A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?)(?![\p{L}\p{N}_:&])/gu)){if(!indicatorSet.has(match[1])&&!['AI','OHLC','OHLCV','CSV'].includes(match[1]))symbols.add(match[1])}
+ for(const match of text.matchAll(/(?:פתח|תפתח|טען|תטען|נתח|תנתח|\b(?:open|load|analy[sz]e)\b)\s+(?:לי\s+)?(?:את\s+)?([A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?)(?![\p{L}\p{N}_:&])/gu)){if(!indicatorSet.has(match[1])&&!['AI','OHLC','OHLCV','CSV'].includes(match[1]))symbols.add(match[1].toUpperCase())}
  if(bareSymbol&&!symbols.size)symbols.add(text.replace(/^\$/,'').toUpperCase());
  // Unqualified crypto aliases have an explicit venue/pair; qualified stock
  // symbols keep their requested exchange and are never silently reclassified.
@@ -119,6 +120,9 @@ export function parseChartCommand(value,{currentSymbol=''}={}){
  // Same ticker with/without an explicit exchange is one request; prefer exchange.
  for(const symbol of [...symbols])if(!symbol.includes(':')&&[...symbols].some(other=>other.endsWith(':'+symbol)))symbols.delete(symbol);
  for(const alias of ['SPX','SP500'])if(symbols.has('NYSEARCA:SPY'))symbols.delete(alias);
+ // The chat resolver supplies this only after resolving one catalogue identity
+ // and rejecting ambiguous questions. Keep all non-symbol chart controls.
+ if(requestedSymbol&&symbolRE.test(requestedSymbol)){symbols.clear();symbols.add(requestedSymbol);}
  if(symbols.size>1)return {actions:[],recognized:true,message:'מצאתי כמה מניות בבקשה. בחר מניה אחת לגרף הפעיל כדי שאפעל על הנתונים הנכונים.',unresolvedSymbol:true};
  for(const alias of ['SPX','SP500'])if(symbols.has('NYSEARCA:SPY'))symbols.delete(alias);
  const symbol=[...symbols][0];

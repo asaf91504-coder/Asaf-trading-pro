@@ -1,3 +1,4 @@
+import {usChatStocks} from '../chat-stock-catalogue.mjs';
 import {indexStocks} from '../index-stock-catalogue.mjs';
 import {twelveSettings,twelveIntervals} from './twelve-config.mjs';
 import {createHash} from 'node:crypto';
@@ -16,7 +17,7 @@ export const approvedMarketSymbols=(env=process.env)=>scannerUniverse(env);
 // Additional chart symbols do not expand the scheduled scanner universe.
 export function approvedChartSymbols(env=process.env){
  const extra=[...new Set((env.ASAF_MARKET_CHART_SYMBOLS||'').split(',').map(s=>s.trim().toUpperCase()).filter(Boolean))];
- const base=[...approvedMarketSymbols(env),...indexStocks.map(a=>a.symbol)];
+ const base=[...approvedMarketSymbols(env),...indexStocks.map(a=>a.symbol),...usChatStocks.map(a=>a.symbol)];
  if(extra.length>200||extra.some(s=>!/^[A-Z0-9][A-Z0-9._-]{0,19}$/.test(s)))return [...new Set(base)];
  return [...new Set([...base,...extra])];
 }
@@ -42,7 +43,7 @@ export function marketAccessAllowed(memberId,env=process.env,now=Date.now()){
 }
 export function marketSelection(selected,interval='1day',env=process.env){
  const parts=String(selected||'').trim().toUpperCase().split(':');
- if(parts.length>2||(parts.length===2&&!['NASDAQ','NYSE','AMEX','NYSEARCA','BATS'].includes(parts[0])))throw new MarketError('החיבור תומך במניות ארה״ב מורשות בלבד.',400);
+ if(parts.length>2||(parts.length===2&&!['NASDAQ','NYSE','AMEX','NYSEARCA','BATS','OTC','IEX','CBOE'].includes(parts[0])))throw new MarketError('החיבור תומך במניות ארה״ב מורשות בלבד.',400);
  const symbol=parts.at(-1);if(!/^[A-Z0-9][A-Z0-9._-]{0,19}$/.test(symbol)||!marketIntervals.includes(interval))throw new MarketError('סימול או טווח זמן אינם תקינים.',400);
  if(!configuredMarketIntervals(env).includes(interval))throw new MarketError('טווח הזמן אינו כלול בחיבור הנתונים הנוכחי.',403);
  if(!approvedChartSymbols(env).includes(symbol))throw new MarketError('המניה '+symbol+' אינה מופעלת בחיבור הנתונים. בחר מניה זמינה בחיפוש.',403);return {symbol,interval};

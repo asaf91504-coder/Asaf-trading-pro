@@ -1,7 +1,8 @@
+import {assetIdentity} from '../../asset-search.mjs';
 import {approvedMarketSymbols} from '../../server/market-feed.mjs';
 import {PRODUCT_GUIDANCE_POLICY} from '../../server/product-guidance.mjs';
 import {previousScannerSymbols,resolveDiscoveryContext} from '../../chat-discovery-context.mjs';
-import {questionAsset,sameChatAsset,stockDiscoveryIntent} from '../../chat-asset-intent.mjs';
+import {questionAssetResolution,chatAssetClarification,chatAssetDataUnavailable,knownChatAsset,sameChatAsset,stockDiscoveryIntent} from '../../chat-asset-intent.mjs';
 import {readChatScanner,SCANNER_CHAT_POLICY} from '../../server/chat-scanner.mjs';
 import {verifiedChatFallback} from '../../server/chat-verified-fallback.mjs';
 import {chatAnswerText} from '../../chat-answer-presentation.mjs';
@@ -9,7 +10,7 @@ import {priceResearchLevels} from '../../price-research-levels.mjs';
 import {readUSMarketOverview,BROAD_MARKET_SYSTEM} from '../../server/us-market-overview.mjs';
 import {withMichaKnowledge,neutralEducationalText} from '../../server/micha-knowledge.mjs';
 import {ownerWebPilotLimit,requestOwnerWebPilot,memberWebMonthlyLimit,requestPublicWebFallback} from '../../server/owner-web-pilot.mjs';
-import {publicMarketFreshIntent,publicMarketCorrectionIntent,resolvePublicResearchQuestion,shouldResearchUnclearAnswer,PUBLIC_WEB_NEEDED,PUBLIC_WEB_DECISION_POLICY} from '../../chat-public-research-intent.mjs';
+import {publicMarketResearchEligible,publicMarketFreshIntent,publicMarketCorrectionIntent,resolvePublicResearchQuestion,shouldResearchUnclearAnswer,PUBLIC_WEB_NEEDED,PUBLIC_WEB_DECISION_POLICY} from '../../chat-public-research-intent.mjs';
 import {cryptoNewsIntent} from '../../chat-crypto-news-intent.mjs';
 import {currentUSMarketIntent} from '../../chat-market-intent.mjs';
 import {readUSMarketHeadlines} from '../../server/us-market-headlines.mjs';
@@ -204,7 +205,16 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  if(!question||question.length>1600)return reply({error:"שאלה חייבת להכיל 1 עד 1600 תווים"},400);
  if(unsupportedChatRequest(question))return reply(scopeError(payload.language),422);
  let discovery=!payload.newsArticleId&&stockDiscoveryIntent(question);
+ const selectedAsset=questionAssetResolution(question,{history:payload.history});
+ if(selectedAsset.researchOnly&&!payload.newsArticleId){
+  if(!publicMode||!publicMarketResearchEligible(question))return reply({error:chatAssetDataUnavailable(responseLanguage),code:'market_data_coverage_unavailable'},422);
+  // A known TASE identity never inherits a US chart or its values.
+  payload={message:question,language:responseLanguage};
+ }
+ if(!discovery&&!payload.newsArticleId&&['ambiguous','unknown'].includes(selectedAsset.status))return reply({error:chatAssetClarification(selectedAsset,responseLanguage),code:'question_asset_'+selectedAsset.status,candidates:selectedAsset.candidates},422);
+ if(!discovery&&!payload.newsArticleId&&selectedAsset.symbol&&!knownChatAsset(selectedAsset.symbol)&&!approvedMarketSymbols().includes(selectedAsset.symbol.split(':').at(-1))&&payload.useServerMarket!==true&&payload.useServerIntrinio!==true&&payload.useServerCrypto!==true)return reply({error:chatAssetClarification({status:'unknown'},responseLanguage),code:'question_asset_unknown'},422);
  if(giftOnly&&discovery)return reply({error:responseLanguage==='he'?'קרדיטים במתנה זמינים לצ׳אט, לא לסורק המניות.':'Gift credits can be used for chat, not the stock scanner.',code:'gift_chat_only'},403);
+ if(discovery?.market==='IL')return reply({error:chatAssetDataUnavailable(responseLanguage),code:'scanner_market_unavailable'},422);
  if(discovery?.side==='invalid')return reply({error:'יש לבחור כיוון לונג או שורט.',code:'scanner_direction_invalid'},422);
  if(discovery?.unsupportedCriteria)return reply({error:'הבקשה כוללת מסננים שעדיין אינם נתמכים בצ׳אט. אפשר להגדיר אותם בסורק המניות.',code:'scanner_criteria_unsupported'},422);
  discovery=resolveDiscoveryContext(discovery,payload.history,question);
@@ -214,7 +224,8 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  const memberSearchConfigured=publicMode&&!ownerChat&&!!memberWebMonthlyLimit();
  const memberCreditReserved=memberSearchConfigured&&reservedCreditMemberId===member?.id;
  const canAutoSearch=publicMode&&(ownerChat?!!ownerWebPilotLimit():memberCreditReserved);
- const researchQuestion=resolvePublicResearchQuestion(question,payload.history);
+ let researchQuestion=resolvePublicResearchQuestion(question,payload.history);
+ if(researchQuestion&&selectedAsset.researchOnly){const identity=assetIdentity(selectedAsset.symbol);const scoped=researchQuestion+'\nSecurity identity: '+identity.name+'; '+identity.symbol+'; type: '+identity.instrumentType+'; listing market: XTAE, Israel.';if(scoped.length>500||Buffer.byteLength(scoped,'utf8')>1200)return reply({error:chatAssetDataUnavailable(responseLanguage),code:'market_data_coverage_unavailable'},422);researchQuestion=scoped;}
  const automaticResearch=publicMode&&!payload.newsArticleId&&!discovery&&!!researchQuestion;
  const freshResearch=automaticResearch&&publicMarketFreshIntent(researchQuestion);
  const correctiveResearch=automaticResearch&&publicMarketCorrectionIntent(question);
@@ -252,7 +263,7 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  const selectedArticleId=payload.newsArticleId;
  if(selectedArticleId!=null&&(typeof selectedArticleId!=='string'||!selectedArticleId.trim()||selectedArticleId.length>1000||payload.includeNews!==true))return reply({error:'בחירת הכותרת אינה תקינה. בחר אותה מחדש בלשונית החדשות.'},400);
  const symbol=String(payload?.symbol||"").trim().toUpperCase().slice(0,30).replace(/[^A-Z0-9:._-]/g,"");
- const requestedAsset=!broadMarket&&!discovery&&!payload.newsArticleId?questionAsset(question):null;
+ const requestedAsset=!broadMarket&&!discovery&&!payload.newsArticleId?selectedAsset.symbol:null;
  if(requestedAsset&&symbol&&!sameChatAsset(requestedAsset,symbol))return reply({error:'המניה בשאלה שונה מנתוני הגרף המצורפים. טען את המניה שהתבקשה ונסה שוב.',code:'question_asset_mismatch'},409);
  const blockedSources=ai.provider==='openai'?['Twelve Data','Intrinio','CoinLore'].filter(source=>!openaiDataAllowed(source)):[];
  const suppliedSource=payload.useServerMarket===true?'Twelve Data':payload.useServerIntrinio===true?'Intrinio':payload.useServerCrypto===true?'CoinLore':payload.source;

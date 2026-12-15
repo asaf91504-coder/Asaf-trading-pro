@@ -1,6 +1,6 @@
 import {cryptoNewsIntent} from './chat-crypto-news-intent.mjs';
 import {currentUSMarketIntent} from './chat-market-intent.mjs';
-import {questionAsset} from './chat-asset-intent.mjs';
+import {questionAsset,questionAssetResolution} from './chat-asset-intent.mjs';
 import {parseChartCommand} from './chat-chart-actions.mjs';
 import {requestsChartAnalysis} from './chart-analysis-request.mjs';
 
@@ -11,12 +11,14 @@ const finance=/(?:\b(?:financial markets?|stock markets?|stocks?|equities|securi
 const timely=/(?:\b(?:today|yesterday|latest|recent(?:ly)?|breaking|right now|this (?:week|month|quarter)|what happened|what caused|why (?:did|is|are|has|have)|just announced)\b|מה (?:קרה|קורה|חדש)|למה (?:.{0,55})(?:ירד|קרס|קורס|זינק|עלה|נפל|צנח|עולה)|היום|אתמול|העדכני|האחרו|השבוע|החודש|פרסם עכשיו|חדשות|dernièr|heute|noticias|últim[oa]|сегодня|اليوم|今日|今天)/iu;
 export function publicMarketResearchEligible(value){
  if(typeof value!=='string'||!value.trim()||value.length>500||sensitive.test(value)||technical.test(value))return false;
+ const selected=questionAssetResolution(value);
+ if(selected.researchOnly)return !/(?:הוסף|תוסיף|סמן|תסמן|צייר|תצייר|\b(?:draw|plot|add|MA\s*\d|SMA\s*\d|EMA\s*\d)\b)/iu.test(value);
  const command=parseChartCommand(value);
  if(command?.actions?.length||requestsChartAnalysis(value,{command}))return false;
  return finance.test(value)||!!questionAsset(value)||currentUSMarketIntent(value)||cryptoNewsIntent(value);
 }
 export function publicMarketFreshIntent(value){
- return publicMarketResearchEligible(value)&&(cryptoNewsIntent(value)||currentUSMarketIntent(value)||timely.test(value));
+ return publicMarketResearchEligible(value)&&(questionAssetResolution(value).researchOnly===true||cryptoNewsIntent(value)||currentUSMarketIntent(value)||timely.test(value));
 }
 // A correction can refer to the previous public question without repeating its
 // subject. Resolve that one user question; never send the model's answer,

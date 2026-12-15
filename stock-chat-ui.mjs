@@ -2,7 +2,7 @@ import {subscriptionAccessError} from './subscription-access.mjs';
 import {resumeWorkspaceChart} from './workspace-chart-resume.mjs';
 import {createChatRequestTracker} from './chat-request-client.mjs';
 import {chatRequestCopy} from './chat-request-copy.mjs';
-import {questionAsset,sameChatAsset,stockDiscoveryIntent} from './chat-asset-intent.mjs';
+import {questionAssetResolution,chatAssetClarification,chatAssetDataUnavailable,sameChatAsset,stockDiscoveryIntent} from './chat-asset-intent.mjs';
 import {resolveDiscoveryContext} from './chat-discovery-context.mjs';
 import {chatAnswerText} from './chat-answer-presentation.mjs';
 import {chatPresentationCopy} from './chat-presentation-copy.mjs';
@@ -238,6 +238,9 @@ async function ask(q,extra={}){
   }else{
   const giftOnly=authState.giftChatOnly===true;
   const intentQuestion=window.asafCanonicalPrompt?.(question)||question;
+  const selectedAsset=questionAssetResolution(intentQuestion,{history:conversation});
+  if(selectedAsset.researchOnly&&!extra.newsArticleId&&!extra.retryPayload&&(extra.image||!publicMarketResearchEligible(intentQuestion))){waiting.textContent=chatAssetDataUnavailable(requestLanguage);return;}
+  const assetHistory=selectedAsset.researchOnly&&selectedAsset.followup?conversation.filter(turn=>turn?.role==='user'&&typeof turn.content==='string'&&questionAssetResolution(turn.content).symbol===selectedAsset.symbol&&publicMarketResearchEligible(turn.content)).slice(-1).map(({role,content})=>({role,content})):[];
   const correctionResearch=!extra.newsArticleId&&!extra.image&&publicMarketCorrectionIntent(question)&&!!resolvePublicResearchQuestion(question,conversation);
   // Only public user text is needed to resolve a factual correction. Keep
   // assistant replies, private turns and unrelated chart context out of it.
@@ -245,10 +248,13 @@ async function ask(q,extra={}){
   const correctionHistory=correctionQuestion?[{role:'user',content:correctionQuestion.content}]:[];
   const ownerWeb=authState.ownerHostedSearch===true&&(preparedPayload?preparedPayload.webSearch===true:$("chatWebSearch")?.checked===true);
   discovery=!correctionResearch&&!extra.newsArticleId&&resolveDiscoveryContext(stockDiscoveryIntent(intentQuestion),conversation,intentQuestion);
-  broadMarket=correctionResearch||ownerWeb||!discovery&&(freshResearch||!extra.newsArticleId&&currentUSMarketIntent(question));
-  const stockOpinion=!!questionAsset(intentQuestion)&&/(?:מה דעתך|מה אתה חושב|\b(?:what do you think|your opinion|your take)\b)/iu.test(intentQuestion);
+  if(!discovery&&!extra.newsArticleId&&!extra.retryPayload&&['ambiguous','unknown'].includes(selectedAsset.status)){
+   waiting.textContent=chatAssetClarification(selectedAsset,requestLanguage);return;
+  }
+  broadMarket=selectedAsset.researchOnly===true||correctionResearch||ownerWeb||!discovery&&(freshResearch||!extra.newsArticleId&&currentUSMarketIntent(question));
+  const stockOpinion=!!selectedAsset.symbol&&/(?:מה דעתך|מה אתה חושב|ו?מה (?:עם|לגבי)|\b(?:what do you think|what about|your opinion|your take)\b)/iu.test(intentQuestion);
   const currentStockReference=/(?:מניה (?:הזו|הזאת|הנוכחית)|\b(?:this stock|that stock|current stock)\b)/iu.test(intentQuestion);
-  textResearch=giftOnly||!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&!stockOpinion&&!currentStockReference&&publicMarketResearchEligible(intentQuestion);
+  textResearch=giftOnly||!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&!stockOpinion&&!currentStockReference&&!selectedAsset.followup&&publicMarketResearchEligible(intentQuestion);
   if(!broadMarket&&!discovery&&!extra.retryPayload&&!extra.newsArticleId&&journalIntent(question)){
    waiting.textContent='טיוטה ליומן המסחר';
    const answer='נפתחה טיוטת עסקה לבדיקה. השמירה מתבצעת רק בכפתור השמירה בטיוטה.';
@@ -257,9 +263,10 @@ async function ask(q,extra={}){
    return;
   }
 
-  const command=!giftOnly&&!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId?parseChartCommand(intentQuestion,{currentSymbol:normSymbol()}):null;
+  let command=!giftOnly&&!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId?parseChartCommand(intentQuestion,{currentSymbol:normSymbol()}):null;
+  if(selectedAsset.symbol&&(command?.unresolvedSymbol||command?.recognized&&!command.actions.some(a=>a.type==='symbol'&&sameChatAsset(a.symbol,selectedAsset.symbol))))command=parseChartCommand(intentQuestion,{currentSymbol:normSymbol(),requestedSymbol:selectedAsset.symbol});
   if(command?.unresolvedSymbol||command?.recognized&&!command.actions.length&&/לא לבצע פעולה/.test(command.message||'')){waiting.textContent=command.message||'לא בוצע שינוי בגרף.';return;}
-  const requestedAsset=!broadMarket&&!textResearch&&!discovery&&!extra.newsArticleId&&!extra.retryPayload?questionAsset(intentQuestion):null;
+  const requestedAsset=!broadMarket&&!textResearch&&!discovery&&!extra.newsArticleId&&!extra.retryPayload?selectedAsset.symbol:null;
   const assetChanged=requestedAsset&&!sameChatAsset(requestedAsset,normSymbol());
   if(!command?.actions?.some(a=>a.type==='symbol')&&(assetChanged||requestedAsset&&!hasAnalysisCandles(loaded,normSymbol(),$('marketInterval').value))){
    waiting.textContent='טוען נתונים של '+requestedAsset+' לשאלה הנוכחית…';
@@ -359,7 +366,7 @@ async function ask(q,extra={}){
   clearTimeout(requestTimeout);
   requestTimeout=setTimeout(()=>{timedOut=true;activeController.abort()},65000);
   if(!giftOnly&&(broadMarket||discovery)&&!extra.retryPayload){
-   preparedPayload={requestId:extra.requestId,message:question,language:requestLanguage,webSearch:ownerWeb&&!freshResearch,...(correctionResearch?{history:correctionHistory}:discovery?.more?{history:selectConversationMessages(historyForModel(conversation),question)}:{})};
+   preparedPayload={requestId:extra.requestId,message:question,language:requestLanguage,webSearch:ownerWeb&&!freshResearch,...(assetHistory.length?{history:assetHistory}:correctionResearch?{history:correctionHistory}:discovery?.more?{history:selectConversationMessages(historyForModel(conversation),question)}:{})};
    localReceipt='';
   }
   if(requestState)requestState.textContent=preparedPayload.webSearch?'מחפש מקורות באינטרנט ומכין תשובה…':'הנתונים נשלחו — ממתין לניתוח…';

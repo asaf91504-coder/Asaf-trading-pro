@@ -12,7 +12,7 @@ function fixture(){
 }
 test('availability failure rerenders stale filtered results then retains warning',async()=>{
  const f=fixture();await f.context.trigger.onclick();
- assert.deepEqual(f.rendered,[['APLE'],['NASDAQ:AAPL','APLE','MLP']]);assert.equal(f.context.availableSymbols,null);
+ assert.deepEqual(f.rendered[0],['APLE']);assert.equal(f.rendered[1][0],'NASDAQ:AAPL');assert.ok(f.rendered[1].includes('APLE'));assert.ok(f.rendered[1].includes('MLP'));assert.equal(f.context.availableSymbols,null);
  assert.equal(f.context.status.textContent,'לא ניתן לבדוק זמינות כרגע. אפשר להזין סימול ולנסות לטעון.');
 });
 test('a dismissed dialog is not rerendered or given a stale warning',async()=>{
