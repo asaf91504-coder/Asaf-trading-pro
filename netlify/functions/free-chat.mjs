@@ -10,7 +10,7 @@ import {priceResearchLevels} from '../../price-research-levels.mjs';
 import {readUSMarketOverview,BROAD_MARKET_SYSTEM} from '../../server/us-market-overview.mjs';
 import {withMichaKnowledge,neutralEducationalText} from '../../server/micha-knowledge.mjs';
 import {ownerWebPilotLimit,requestOwnerWebPilot,memberWebMonthlyLimit,requestPublicWebFallback} from '../../server/owner-web-pilot.mjs';
-import {publicMarketResearchEligible,publicMarketFreshIntent,publicMarketCorrectionIntent,resolvePublicResearchQuestion,shouldResearchUnclearAnswer,PUBLIC_WEB_NEEDED,PUBLIC_WEB_DECISION_POLICY} from '../../chat-public-research-intent.mjs';
+import {buildTasePublicResearchQuestion,publicMarketResearchEligible,publicMarketFreshIntent,publicMarketCorrectionIntent,resolvePublicResearchQuestion,shouldResearchUnclearAnswer,PUBLIC_WEB_NEEDED,PUBLIC_WEB_DECISION_POLICY} from '../../chat-public-research-intent.mjs';
 import {cryptoNewsIntent} from '../../chat-crypto-news-intent.mjs';
 import {currentUSMarketIntent} from '../../chat-market-intent.mjs';
 import {readUSMarketHeadlines} from '../../server/us-market-headlines.mjs';
@@ -224,8 +224,9 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  const memberSearchConfigured=publicMode&&!ownerChat&&!!memberWebMonthlyLimit();
  const memberCreditReserved=memberSearchConfigured&&reservedCreditMemberId===member?.id;
  const canAutoSearch=publicMode&&(ownerChat?!!ownerWebPilotLimit():memberCreditReserved);
- let researchQuestion=resolvePublicResearchQuestion(question,payload.history);
- if(researchQuestion&&selectedAsset.researchOnly){const identity=assetIdentity(selectedAsset.symbol);const scoped=researchQuestion+'\nSecurity identity: '+identity.name+'; '+identity.symbol+'; type: '+identity.instrumentType+'; listing market: XTAE, Israel.';if(scoped.length>500||Buffer.byteLength(scoped,'utf8')>1200)return reply({error:chatAssetDataUnavailable(responseLanguage),code:'market_data_coverage_unavailable'},422);researchQuestion=scoped;}
+ const tasePublicResearch=selectedAsset.researchOnly&&!payload.newsArticleId;
+ const researchQuestion=tasePublicResearch?buildTasePublicResearchQuestion(question,assetIdentity(selectedAsset.symbol)):resolvePublicResearchQuestion(question,payload.history);
+ if(tasePublicResearch&&!researchQuestion)return reply({error:chatAssetDataUnavailable(responseLanguage),code:'market_data_coverage_unavailable'},422);
  const automaticResearch=publicMode&&!payload.newsArticleId&&!discovery&&!!researchQuestion;
  const freshResearch=automaticResearch&&publicMarketFreshIntent(researchQuestion);
  const correctiveResearch=automaticResearch&&publicMarketCorrectionIntent(question);
@@ -237,7 +238,7 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
   return publicSearchRequest??=requestPublicWebFallback({member,question:researchQuestion,language:responseLanguage,ownerBurstReserved,deadlineAt:startedAt+AUTO_RESEARCH_TOTAL_MS,signal:request.signal})
    .then(result=>publicSearchReply(result,{language:responseLanguage,owner:ownerChat,ai,crypto:cryptoNews}));
  };
- if((correctiveResearch&&canAutoSearch)||(freshResearch&&(canAutoSearch||!broadMarket))){
+ if((tasePublicResearch&&automaticResearch)||(correctiveResearch&&canAutoSearch)||(freshResearch&&(canAutoSearch||!broadMarket))){
   // Only this question goes out. Entitlement and durable quota are checked
   // before the hosted request; do not consult candles, history or receipts.
   return await searchThisQuestion();

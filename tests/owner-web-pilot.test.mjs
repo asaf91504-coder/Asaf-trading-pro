@@ -55,7 +55,7 @@ test('one billed attempt is pre-reserved and carries only current question plus 
  assert.match(body.instructions,/Hebrew/);
  assert.equal(body.max_tool_calls,1);
  assert.equal(body.max_output_tokens,700);
- assert.deepEqual(body.tools,[{type:'web_search',search_context_size:'low'}]);
+ assert.deepEqual(body.tools,[{type:'web_search',search_context_size:'low',filters:{blocked_domains:['tradingview.com']}}]);
  assert.equal(body.store,false);
  assert.doesNotMatch(JSON.stringify(body),/LICENSED_CHART|PRIVATE_HISTORY|AAPL|12345678/);
 });
@@ -279,4 +279,9 @@ test('inline citation targets survive stored replies without raw metadata enteri
  const m=cleanChatMessage({role:'assistant',content:'Verified answer [1]',citationSources:[{id:1,url:'https://sec.gov/filing',excerpt:'private snippet'},{id:2,url:'javascript:alert(1)'}]},'assistant');
  assert.deepEqual(m.citationSources,[{id:1,url:'https://sec.gov/filing'}]);
  assert.doesNotMatch(JSON.stringify(selectConversationMessages([m])),/sec\.gov|citationSources|private snippet/);
+});
+
+test('a hosted answer citing restricted TradingView material is not displayed',()=>{
+ const tv={...citation,url:'https://il.tradingview.com/symbols/TASE-TEVA/'};
+ assert.equal(hostedAnswer(response([citation,tv])),null);
 });

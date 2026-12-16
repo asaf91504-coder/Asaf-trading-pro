@@ -17,6 +17,19 @@ export function publicMarketResearchEligible(value){
  if(command?.actions?.length||requestsChartAnalysis(value,{command}))return false;
  return finance.test(value)||!!questionAsset(value)||currentUSMarketIntent(value)||cryptoNewsIntent(value);
 }
+// Construct the hosted query from catalog facts and fixed public intents only.
+export function buildTasePublicResearchQuestion(value,identity){
+ if(!identity||identity.market!=='IL'||!/^TASE:[A-Z0-9.-]+$/.test(identity.symbol)||!publicMarketResearchEligible(value))return null;
+ const intent=/(?:(?:תוצאות|דוחות?|דו[״"׳']ח)|\b(?:earnings|filings?|financial results|revenue)\b)/iu.test(value)?'Find issuer filings and financial results':
+  /(?:דיבידנד|\bdividends?\b)/iu.test(value)?'Find issuer announcements about dividends':
+  /(?:חדשות|מה (?:קרה|חדש)|למה|\b(?:news|what happened|why)\b)/iu.test(value)?'Find dated company news and material announcements':
+  'Give a concise issuer overview and recent material announcements';
+ const period=value.match(/\bQ([1-4])\s+(20[0-9]{2})\b/i);
+ const date=value.match(/\b(20[0-9]{2})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])\b/);
+ const validDate=date&&new Date(date[0]+'T00:00:00Z').toISOString().slice(0,10)===date[0];
+ return intent+(period?' for Q'+period[1]+' '+period[2]:validDate?' on '+date[0]:'')+
+  '. Security identity: '+identity.name+'; '+identity.symbol+'; type: '+identity.instrumentType+'; listing market: XTAE, Israel.';
+}
 export function publicMarketFreshIntent(value){
  return publicMarketResearchEligible(value)&&(questionAssetResolution(value).researchOnly===true||cryptoNewsIntent(value)||currentUSMarketIntent(value)||timely.test(value));
 }
