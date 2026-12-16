@@ -74,16 +74,23 @@ test('Israeli research sends one identified security to public search and never 
   const body=JSON.parse(init.body);
   if(url==='https://fixture.upstash.io'){if(body[0]==='EVAL'&&body[1].includes('owner-chat-burst'))return Response.json({result:1});return Response.json({result:await state.run(body)});}
   assert.equal(url,'https://api.openai.com/v1/responses');assert.ok(body.tools);queries.push(body);
-  return Response.json({status:'completed',output:[{type:'web_search_call',status:'completed'},{type:'message',role:'assistant',content:[{type:'output_text',text:'The issuer publishes current company reports.',annotations:[{type:'url_citation',start_index:0,end_index:10,url:'https://market.tase.co.il/',title:'TASE'}]}]}]});
+  return Response.json({status:'completed',output:[{type:'web_search_call',status:'completed'},{type:'message',role:'assistant',content:[{type:'output_text',text:'The issuer publishes current company reports.',annotations:[{type:'url_citation',start_index:0,end_index:10,url:'https://maya.tase.co.il/he/reports/companies',title:'MAYA'}]}]}]});
  };
  try{
   const response=await chat(request('free-chat',{message:'מה דעתך על טבע?',language:'he',symbol:'AAPL',source:'Twelve Data',useServerMarket:true,bars:[{close:'PRIVATE_PRICE_MARKER'}],chartToolReceipt:'PRIVATE_RECEIPT_MARKER',history:[{role:'assistant',content:'PRIVATE_HISTORY_MARKER'}]},owner.cookie));
   const data=await response.json();assert.equal(response.status,200,JSON.stringify(data));assert.equal(queries.length,1);
   assert.match(queries[0].input,/TASE:TEVA/);assert.match(queries[0].input,/Teva Pharmaceutical/);assert.match(queries[0].input,/XTAE, Israel/);
   assert.doesNotMatch(JSON.stringify(queries),/PRIVATE_|AAPL|Twelve Data/);
+  assert.match(queries[0].instructions,/MAYA or MAGNA/);
+  assert.deepEqual(queries[0].tools[0].filters,{blocked_domains:['tradingview.com']});
+  const privateMixed=await chat(request('free-chat',{message:'מה היו תוצאות TASE:TEVA ב Q3 2026? קניתי 73 מניות בעלות של 4220 שקל.',language:'he'},owner.cookie));
+  assert.equal(privateMixed.status,200); assert.equal(queries.length,2);
+  assert.match(queries.at(-1).input,/filings and financial results for Q3 2026/);
+  assert.doesNotMatch(JSON.stringify(queries.at(-1)),/73|4220|קניתי/);
+
   const blocked=await chat(request('free-chat',{message:'איפה הכניסה והסטופ של לאומי?',language:'he',symbol:'AAPL'},owner.cookie));
-  assert.equal(blocked.status,422);assert.equal((await blocked.json()).code,'market_data_coverage_unavailable');assert.equal(queries.length,1);
-  const unsupported=await chat(request('free-chat',{message:'תן לי 3 מניות ישראליות ללונג',language:'he'},owner.cookie));assert.equal(unsupported.status,422);assert.equal((await unsupported.json()).code,'scanner_market_unavailable');assert.equal(queries.length,1);
+  assert.equal(blocked.status,422);assert.equal((await blocked.json()).code,'market_data_coverage_unavailable');assert.equal(queries.length,2);
+  const unsupported=await chat(request('free-chat',{message:'תן לי 3 מניות ישראליות ללונג',language:'he'},owner.cookie));assert.equal(unsupported.status,422);assert.equal((await unsupported.json()).code,'scanner_market_unavailable');assert.equal(queries.length,2);
   for(const symbol of ['TASE:ANLT.F1','TASE:LUM.B402']){const researched=await chat(request('free-chat',{message:'מה דעתך על '+symbol+'?',language:'he'},owner.cookie));const body=await researched.json();assert.equal(researched.status,200,JSON.stringify(body));assert.ok(queries.at(-1).input.includes(symbol));}
  }finally{process.env=oldEnv;globalThis.fetch=oldFetch}
 });
