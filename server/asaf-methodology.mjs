@@ -1,6 +1,6 @@
 import {scannerScenarioFilters} from '../scanner-scenario-filters.mjs';
 import {screenResult} from '../scanner-core.mjs';
-import {marketCapAvailable} from '../market-quality.mjs';
+import {screeningCurrencyEvidence} from '../security-price-units.mjs';
 import {closedSetupAtr14,exactTwoAtrStop} from './setup-atr.mjs';
 
 // Executable subset of the reviewed educational methods. User rules win;
@@ -26,7 +26,7 @@ export function selectMethodologyCandidate(record,{side='long',fullMatch=false,f
  return {candidate,qualified:!!candidate&&candidateQualifies(candidate,side),watchOnly:!fullMatch};
 }
 export function reviewScannerMethodology(record,{now=Date.now(),side='long'}={}){
- const atr=closedSetupAtr14(record),s=record.summary||{},prior=record.bars?.at(-2),short=side==='short';
+ const atr=closedSetupAtr14(record),s=record.summary||{},prior=record.bars?.at(-2),short=side==='short',currencyEvidence=screeningCurrencyEvidence(record,now);
  const candidates=(record.research?.candidates||[]).map(c=>{
   // Recalculate potential remaining from the current close on either side.
   const priced=c.scenario&&Number.isFinite(s.close)?{...c.scenario,entry:c.scenario.side==='short'?Math.min(c.scenario.entry,s.close):Math.max(c.scenario.entry,s.close)}:c.scenario;
@@ -40,8 +40,8 @@ export function reviewScannerMethodology(record,{now=Date.now(),side='long'}={})
  const volume=record.volumeComparison;
  const checks=[
   ['closedDaily',atr!==null,'נדרשים נרות יומיים שהושלמו ו־ATR14 תקין'],
-  ['marketCap',marketCapAvailable(record,now)&&record.fundamentals.marketCap>=1e9,'שווי שוק של מיליארד דולר לפחות לא אומת'],
-  ['price',Number.isFinite(s.close)&&s.close>5,'המחיר אינו מעל $5'],
+  ['marketCap',currencyEvidence.isEquity&&currencyEvidence.marketCapUsd!==null&&currencyEvidence.marketCapUsd>=1e9,'שווי שוק של מיליארד דולר לפחות לא אומת'],
+  ['price',currencyEvidence.isEquity&&currencyEvidence.priceUsd!==null&&currencyEvidence.priceUsd>5,'המחיר אינו מעל $5 או שלא אומת שער המטבע'],
   ['ma20',short?Number.isFinite(s.sma20)&&s.close<s.sma20:s.aboveMA20===true,short?'המחיר אינו מתחת MA20':'המחיר אינו מעל MA20'],
   ['risingClose',Number.isFinite(prior?.close)&&(short?s.close<prior.close:s.close>prior.close),short?'אין סגירה מתחת לסגירה הקודמת':'אין סגירה מעל הסגירה הקודמת'],
   ['volume',volume?.status==='verified'&&volume.coverage==='consolidated'&&volume.aboveAverage===true,'נדרש מחזור שוק מאוחד ומאומת מעל ממוצע 20 הימים'],
@@ -69,9 +69,10 @@ export function screenWithMethodology(input,filters={},options={}){
  const reviews=sides.map(side=>reviewSide(input,filters,side,options));
  if(!['any','long','short'].includes(requested))for(const review of reviews){review.screen.matches=false;review.screen.reasons.push('כיוון תרחיש אינו תקין');}
  const opportunities=reviews.map(({record,methodology,screen})=>{
-  const valid=methodology.checks.find(c=>c.key==='closedDaily').passed&&record.summary.close>5;
-  const capKnown=marketCapAvailable(record,options.now??Date.now());
-  const baseAllowed=valid&&(!capKnown||record.fundamentals.marketCap>=1e9);
+  const currencyEvidence=screeningCurrencyEvidence(record,options.now??Date.now());
+  const valid=methodology.checks.find(c=>c.key==='closedDaily').passed&&methodology.checks.find(c=>c.key==='price').passed;
+  const capKnown=currencyEvidence.marketCapUsd!==null;
+  const baseAllowed=valid&&(!capKnown||currencyEvidence.marketCapUsd>=1e9);
   const pattern=methodology.checks.find(c=>c.key==='pattern').passed;
   // Deterministic ordering only, never a success probability or recommendation.
   const rank=methodology.checks.filter(c=>c.passed).length*10+(pattern?20:0)+(methodology.checks.find(c=>c.key==='ma20').passed?10:0)+(screen.matches?1000:0);

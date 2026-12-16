@@ -1,5 +1,5 @@
 import {comparableDailyVolume,partialVolumeReason,volumeUnavailableReason} from './comparable-volume.mjs';
-import {marketCapAvailable} from './market-quality.mjs';
+import {screeningCurrencyEvidence} from './security-price-units.mjs';
 import {patternResearch,patternLabels} from './pattern-research.mjs';
 import {parseCSV,analyze} from './analyzer.mjs';
 import {indicatorSnapshot} from './chart-indicators.mjs';
@@ -17,13 +17,15 @@ export function scanBars(symbol,bars,providerMeta){
  const volumeComparison=providerMeta===undefined?null:comparableDailyVolume(bars,providerMeta);
  const volumesSafe=volumeComparison===null||comparableDailyVolume(bars,providerMeta,{verifyWholeSeries:true}).status==='verified';
  const indicators=indicatorSnapshot(volumesSafe?bars:bars.map(b=>({...b,volume:null})));
- return {symbol,bars,volumeComparison,research:patternResearch(bars),summary:{...analyze(bars),...(volumeComparison?{volumeRatio:volumeComparison.ratio}:{}),rsi14:indicators.rsi14,macd:indicators.macd12269.line,macdSignal:indicators.macd12269.signal,macdHistogram:indicators.macd12269.histogram,stochasticK:indicators.stochastic1433.k,stochasticD:indicators.stochastic1433.d,obv:indicators.obv,obvPrevious:indicators.obvPrevious,adx14:indicators.dmi14.adx,plusDI14:indicators.dmi14.plusDI,minusDI14:indicators.dmi14.minusDI,supertrend:indicators.supertrend103.value,supertrendDirection:indicators.supertrend103.direction},symbolFrom:'provider'};
+ return {symbol,bars,...(providerMeta?.currency?{currency:providerMeta.currency,priceUnit:providerMeta.priceUnit,instrumentType:providerMeta.instrumentType,fx:providerMeta.fx}:{}),volumeComparison,research:patternResearch(bars),summary:{...analyze(bars),...(volumeComparison?{volumeRatio:volumeComparison.ratio}:{}),rsi14:indicators.rsi14,macd:indicators.macd12269.line,macdSignal:indicators.macd12269.signal,macdHistogram:indicators.macd12269.histogram,stochasticK:indicators.stochastic1433.k,stochasticD:indicators.stochastic1433.d,obv:indicators.obv,obvPrevious:indicators.obvPrevious,adx14:indicators.dmi14.adx,plusDI14:indicators.dmi14.plusDI,minusDI14:indicators.dmi14.minusDI,supertrend:indicators.supertrend103.value,supertrendDirection:indicators.supertrend103.direction},symbolFrom:'provider'};
 }
 export function screenResult(record,{minPrice=5,minMarketCap=0,minVolume=1,above20=true,minATR=0,breakout20=false,risingVolume=false,rsiEnabled=false,minRSI=0,maxRSI=100,macdAboveSignal=false,macdPositive=false,stochasticAboveSignal=false,obvRising=false,adxEnabled=false,minADX=25,diDirection='any',supertrendDirection='any',pattern='any',scenarioSide='any',crossedOnly=false,minMeasuredMove=0,minScenarioRR=0}={}){
- const a=record.summary,reasons=[];
+ const a=record.summary,reasons=[],currencyEvidence=screeningCurrencyEvidence(record);
+ if(!currencyEvidence.isEquity)reasons.push('נייר הערך אינו מניה עם סוג ויחידות מחיר מאומתים');
  if(!Number.isFinite(minMarketCap)||minMarketCap<0)reasons.push('סף שווי השוק אינו תקין');
- else if(minMarketCap>0){if(!marketCapAvailable(record))reasons.push('שווי שוק לא מאומת או פג תוקף');else if(record.fundamentals.marketCap<minMarketCap)reasons.push('שווי שוק מתחת ל־$'+minMarketCap.toLocaleString('en-US'))}
- if(a.close<=minPrice)reasons.push('מחיר אינו מעל '+minPrice);
+ else if(minMarketCap>0){if(currencyEvidence.marketCapUsd===null)reasons.push('שווי שוק לא מאומת או פג תוקף');else if(currencyEvidence.marketCapUsd<minMarketCap)reasons.push('שווי שוק מתחת ל־$'+minMarketCap.toLocaleString('en-US'))}
+ if(currencyEvidence.priceUsd===null)reasons.push('מטבע, יחידת מחיר או שער דולר מאומת אינם זמינים');
+ else if(currencyEvidence.priceUsd<=minPrice)reasons.push('מחיר אינו מעל '+minPrice);
  if(above20&&!a.aboveMA20)reasons.push('מתחת ל-MA20 או שווה לו');
  const volumeUnverifiable=record.volumeComparison?.status==='unverifiable';
  const volumePartial=record.volumeComparison?.coverage==='partial';

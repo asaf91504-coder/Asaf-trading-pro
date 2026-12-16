@@ -73,3 +73,9 @@ test('an unsupported chart interval reaches explicit daily recovery without atte
  assert.equal(f.requests.length,0);
  assert.equal(f.images.length,0);
 });
+test('TASE raster preserves qualified identity and ILS units; a same-ticker US image or unverified units cannot replace it',()=>{
+ const f=fixture(),image={...f.image,symbol:'TASE:TEVA',market:'IL',currency:'ILS',priceUnit:'major',instrumentType:'Common Stock'};
+ f.c.chartSymbol.value='TASE:TEVA';f.c.installVentureSnapshot(image,'TASE:TEVA');assert.equal(f.c.loaded.symbol,'TASE:TEVA');assert.equal(f.c.loaded.currency,'ILS');assert.equal(f.c.loaded.context.priceUnit,'major');
+ for(const invalid of [{...image,symbol:'TEVA'},{...image,currency:'ILA'},{...image,priceUnit:null}])assert.throws(()=>f.c.installVentureSnapshot(invalid,'TASE:TEVA'));
+ assert.equal(f.images.length,1);assert.equal(f.c.loaded.symbol,'TASE:TEVA');
+});

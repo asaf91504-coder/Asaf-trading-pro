@@ -18,7 +18,7 @@ const aliasesBySymbol=new Map(shortcuts.map(a=>[a.symbol,new Set([...a.name.toLo
 export function searchAssets(query,type='all',availableSymbols=null,{group='all',offset=0,limit=12}={}){
  const q=String(query||'').trim().toLowerCase();
  const available=Array.isArray(availableSymbols)?new Set(availableSymbols):null;
- const catalog=available?[...assets.filter(a=>a.type==='crypto'||a.researchOnly||available.has(a.symbol.split(':').at(-1))),...[...available].filter(s=>!byTicker.has(s)).map(symbol=>({symbol,name:symbol,type:'stock'}))]:assets;
+ const catalog=available?[...assets.filter(a=>a.type==='crypto'||a.researchOnly||available.has(a.symbol.split(':').at(-1))),...[...available].filter(s=>!byTicker.has(s)&&!bySymbol.has(s)).map(symbol=>({symbol,name:symbol,type:'stock'}))]:assets;
  const matches=catalog.filter(a=>(type==='all'||a.type===type)&&(group==='all'||a.groups?.includes(group))&&(!q||(a.symbol+' '+a.name+' '+(a.aliases||[]).join(' ')).toLowerCase().includes(q)));
  const score=a=>{
   if(!q)return 0;

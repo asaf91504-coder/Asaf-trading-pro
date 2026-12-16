@@ -10,6 +10,7 @@ import {previousDailyBars,marketCoverage} from '../market-quality.mjs';
 import {validateBar} from '../netlify/functions/market.mjs';
 import {scannerUniverse} from './scanner-universe.mjs';
 import {readProviderQuota} from './provider-quota.mjs';
+import {isTaseSymbol,readTaseSnapshot} from './tase-market.mjs';
 export const marketIntervals=twelveIntervals;
 export const configuredMarketIntervals=(env=process.env)=>twelveSettings(env).intervals;
 const settingsValid=env=>{try{twelveSettings(env);return true}catch{return false}};
@@ -70,6 +71,7 @@ export async function reserveMarketCredits({env=process.env,run=command,now=Date
  if(await run(['EVAL',MARKET_CREDIT_QUOTA,'2',storageKey('market:provider-minute:'+minute,env),storageKey('market:provider-day:'+day,env),String(min),String(daily),'120','172800',String(cost)],{env})!==1)throw new MarketError('מכסת הקרדיטים של ספק הנתונים אינה מספיקה לבקשה.',429);
 }
 export async function readMarketSnapshot({selected,interval='1day',env=process.env,run=command,fetcher=fetch,now=Date.now(),cachedOnly=false,maxAgeMs=60000,memberId=null,unadjustedVolume=false}={}){
+ if(isTaseSymbol(selected))return readTaseSnapshot({selected,interval,env,run,fetcher,now,cachedOnly,maxAgeMs,memberId,unadjustedVolume});
  if(!marketAccessAllowed(memberId,env,now))throw new MarketError('נתוני השוק ממתינים למנוי, רישוי והפעלה.');
  if(unadjustedVolume&&interval!=='1day')throw new MarketError('Unadjusted volume requires daily bars.',400);
  const {symbol}=marketSelection(selected,interval,env),cacheKey=marketSnapshotKey(symbol,interval,env)+(unadjustedVolume?':unadjusted-volume-v1':''),raw=await run(['GET',cacheKey],{env});

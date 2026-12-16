@@ -47,7 +47,7 @@ const marketButton=$("marketFetch");
 const localChart=createVentureChartView(initLocalChart());
 let ventureActions=[];
 let loaded=null,lastVisibleChart=null,chartRevision=0;
-const normSymbol=()=>String(chartSymbol.value||"").trim().toUpperCase().replace(/[^A-Z0-9:._-]/g,"").slice(0,30);
+const normSymbol=()=>String(chartSymbol.value||"").trim().toUpperCase().replace(/[^A-Z0-9:._-]/g,"").slice(0,30).replace(/^TLV:/,'TASE:');
 // Deterministic calculated levels follow UI switches; model prose keeps its original language.
 const scenarioBubbles=new Map(),analysisReceipts=new Map();
 function renderScenario(section,plan){section.replaceChildren();const main=document.createElement('div');section.append(main);renderChatText(main,compactEntryStopText(plan,document.documentElement.lang));if(plan?.available){const details=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div');summary.textContent=(chatPresentationCopy[languageCode(document.documentElement.lang)]||chatPresentationCopy.en).details;details.append(summary,body);section.append(details);renderChatText(body,entryStopText(plan,document.documentElement.lang))}}
@@ -159,7 +159,8 @@ async function shrinkImage(source){
  }finally{if(isFile)URL.revokeObjectURL(url)}
 }
 function installVentureSnapshot(result,symbol){
- if(result.presentation!=='server-raster'||result.source!=='Twelve Data'||result.symbol!==symbol.split(':').at(-1)||result.interval!==$('marketInterval').value||!Number.isInteger(result.candleCount)||result.candleCount<21)throw Error('תמונת הגרף אינה תואמת לבחירה.');
+ if(result.presentation!=='server-raster'||result.source!=='Twelve Data'||result.symbol!==(symbol.startsWith('TASE:')?symbol:symbol.split(':').at(-1))||result.interval!==$('marketInterval').value||!Number.isInteger(result.candleCount)||result.candleCount<21)throw Error('תמונת הגרף אינה תואמת לבחירה.');
+ if(symbol.startsWith('TASE:')&&(result.market!=='IL'||result.currency!=='ILS'||result.priceUnit!=='major'))throw Error('מטבע ויחידות המחיר של גרף תל אביב לא אומתו.');
  chartRevision++;lastVisibleChart=null;
  const meta={source:'Twelve Data',interval:result.interval,receivedAt:result.receivedAt,...marketSnapshotMetadata(result)};
  loaded={symbol,presentation:'server-raster',...meta,context:{symbol,date:result.latestBarTime,bars:result.candleCount,...meta},image:result.image,imageLanguage:result.imageLanguage,firstVisibleBarTime:result.firstVisibleBarTime,chartSettings:result.chartSettings,...(result.scannerContext?{scannerContext:result.scannerContext}:{}),analysisRequestId:result.analysisRequestId,researchLegend:result.researchLegend,readingSummary:result.readingSummary,accessibleLevels:result.accessibleLevels,indicatorLegend:result.indicatorLegend,annotationCount:result.annotationCount};
@@ -551,6 +552,10 @@ async function loadMarketData({fromChat=false,signal,isCurrent=()=>true,scannerC
  if(crypto&&!cryptoIntervals.has(interval))throw Object.assign(Error('בניסוי הקריפטו זמין טווח 1day בלבד. בחר טווח נתמך; הטווח לא שונה אוטומטית.'),{code:'chart_interval_unsupported'});
  if(!crypto)await refreshProviderFeed();
  const {intrinio:intrinioConfig,publicMarket:feed}=crypto?{intrinio:{enabled:false},publicMarket:{enabled:false}}:await providerFeed.get();
+ if(symbol.startsWith('TASE:')){
+  if(!feed.tase?.enabled)throw Error('מחירים וגרפים לתל אביב ממתינים להפעלת הרשאות נתוני ישראל אצל הספק.');
+  if(interval!=='1day')throw Object.assign(Error('נתוני תל אביב זמינים בסוף יום בלבד. בחר 1day.'),{code:'chart_interval_unsupported'});
+ }
  const memberMode=authState.enabled,intrinio=!crypto&&memberMode&&!feed.enabled&&intrinioConfig.enabled===true;
  if(cachedOnly&&(crypto||intrinio||!memberMode||!authState.authenticated||!feed.enabled))throw Error('ניתן לשחזר רק תמונת גרף שמורה דרך חיבור החשבון.');
  if(intrinio&&interval!=='1day')throw Object.assign(Error('ניסיון Intrinio תומך כרגע בנרות יומיים בלבד. בחר 1day.'),{code:'chart_interval_unsupported'});
@@ -587,7 +592,7 @@ async function loadMarketData({fromChat=false,signal,isCurrent=()=>true,scannerC
   if(result.presentation!=='server-raster'&&(!Array.isArray(result.bars)||result.bars.length<21))throw Error('התקבלו פחות מ־21 נרות.');
   if(!current()||signal?.aborted)throw new DOMException('Cancelled','AbortError');
   if(normSymbol()!==symbol||$('marketInterval').value!==interval)throw Error('הסימול או טווח הזמן השתנו בזמן הטעינה. שלח בקשה חדשה.');
-  if(result.symbol!==(crypto?symbol:symbol.split(':').at(-1)))throw Error('הספק החזיר סימול שונה מהנבחר.');
+  if(result.symbol!==(crypto||symbol.startsWith('TASE:')?symbol:symbol.split(':').at(-1)))throw Error('הספק החזיר סימול שונה מהנבחר.');
   if(result.interval!==interval)throw Error('הספק החזיר טווח נרות שונה מהנבחר.');
   if(crypto&&(!Number.isFinite(result.quote?.price)||result.quote.price<=0||result.quote.quoteTime!==null||result.quote.receivedAt!==result.receivedAt))throw Error('ציטוט הקריפטו אינו תקין.');
   if(crypto&&(result.source!=='CoinLore'||result.interval!==interval||result.internalResearchOnly!==true))throw Error('מקור הקריפטו או תחום הניסוי לא אומתו.');
@@ -595,7 +600,7 @@ async function loadMarketData({fromChat=false,signal,isCurrent=()=>true,scannerC
   if(!crypto&&!intrinio){
    installVentureSnapshot(result,symbol);ventureActions=result.researchActions||[];lastFetchBySymbol.set(fetchKey,Date.now());
    marketStatus.textContent='תמונת גרף מהשרת · '+symbol+' · '+interval+' · נר אחרון '+result.latestBarTime+' · '+(result.coverage||'');
-   status.textContent=result.scannerContext?'הגרף מסומן אוטומטית לפי נתוני הסריקה.':'נתוני Twelve Data נשארים בשרת. אפשר לבקש ניתוח וסימונים בצ׳אט.';
+   status.textContent=symbol.startsWith('TASE:')?'תל אביב · סוף יום · מחירים בשקלים (ILS). ניתוח AI של נתוני ישראל ממתין לאישור הספק.':result.scannerContext?'הגרף מסומן אוטומטית לפי נתוני הסריקה.':'נתוני Twelve Data נשארים בשרת. אפשר לבקש ניתוח וסימונים בצ׳אט.';
    if(!fromChat){if(!scannerContext)say('bot','נפתחה תמונת המחקר של '+symbol+'. ניתוח וסימונים מחושבים בשרת.');document.querySelector('[data-tab="charts"]').click();}
    return loaded;
   }

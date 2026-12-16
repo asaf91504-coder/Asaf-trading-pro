@@ -2,8 +2,8 @@
 export function newYorkDate(now=Date.now()){
  return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now));
 }
-export function previousDailyBars(bars,now=Date.now()){
- const today=newYorkDate(now);
+export function previousDailyBars(bars,now=Date.now(),timeZone='America/New_York'){
+ const today=timeZone==='America/New_York'?newYorkDate(now):new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now));
  return bars.filter(b=>/^\d{4}-\d{2}-\d{2}$/.test(b.date)&&b.date<today);
 }
 export function marketCoverage(interval,volumeCoverage='unconfirmed'){
@@ -19,5 +19,5 @@ export function marketCapLabel(record,now=Date.now()){
 }
 
 export function marketSnapshotMetadata(data={}){
- return {coverage:typeof data.coverage==='string'?data.coverage.slice(0,500):null,exchangeTimezone:typeof data.exchangeTimezone==='string'?data.exchangeTimezone:null,barPolicy:data.barPolicy==='previous-daily-sessions'?'previous-daily-sessions':'may-include-open-candle',latestBarMayBePartial:data.latestBarMayBePartial!==false};
+ return {...(data.currency==='ILS'&&data.priceUnit==='major'?{currency:'ILS',priceUnit:'major',market:'IL',instrumentType:data.instrumentType}:{}),coverage:typeof data.coverage==='string'?data.coverage.slice(0,500):null,exchangeTimezone:typeof data.exchangeTimezone==='string'?data.exchangeTimezone:null,barPolicy:data.barPolicy==='previous-daily-sessions'?'previous-daily-sessions':'may-include-open-candle',latestBarMayBePartial:data.latestBarMayBePartial!==false};
 }
