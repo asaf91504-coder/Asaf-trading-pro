@@ -5,9 +5,11 @@ import {aiProviderConfig,openaiDataAllowed} from './ai-provider.mjs';
 import {readPublicNews} from './public-news-service.mjs';
 import {scannerChartContext} from './scanner-chart.mjs';
 import {readMarketSnapshot,MarketError} from './market-feed.mjs';
+import {isTaseSymbol} from './tase-market.mjs';
 import {command,storageKey,storeConfigured} from './storage.mjs';
 import {newsConfigured,snapshotState} from './news-core.mjs';
 export async function analysisMarket(payload,{env=process.env,run=command,now=Date.now(),memberId=null}={}){
+ if(isTaseSymbol(payload.symbol))throw new MarketError('גרף תל אביב זמין לפי הרשאת הנתונים; ניתוח AI של נתוני ישראל ממתין לאישור נפרד מהספק.',403);
  if(env.ASAF_MARKET_AI_LICENSE_CONFIRMED!=='true')throw new MarketError('ניתוח נתוני ספק ממתין לאישור רישוי AI ולהפעלת החיבור.');
  if(aiProviderConfig(env).provider==='openai'&&!openaiDataAllowed('Twelve Data',env))throw new MarketError('ניתוח נתוני Twelve Data ב-OpenAI ממתין לאישור הספק.',403);
  if(payload.scannerContext&&(payload.interval||'1day')!=='1day')throw new MarketError('גרף הסריקה משתמש בנרות יומיים.',400);

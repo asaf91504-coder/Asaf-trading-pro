@@ -27,7 +27,7 @@ export function createVentureChartView(local){
  function paint(){
   expand.textContent=translate('מסך מלא');close.textContent=translate('סגור מסך מלא');dialog.setAttribute('aria-label',translate('גרף מסומן מהסורק'));
   if(!snapshot)return;
-  const heading=snapshot.symbol+' · '+snapshot.interval+' · '+snapshot.latestBarTime;title.textContent=largeTitle.textContent=heading;
+  const heading=snapshot.symbol+' · '+snapshot.interval+' · '+snapshot.latestBarTime+(snapshot.currency==='ILS'?' · ILS':'');title.textContent=largeTitle.textContent=heading;
   image.alt=largeImage.alt=heading+(snapshot.scannerContext?' · '+translate('גרף מסומן מהסורק'):'');
   const language=document.documentElement?.lang||'he',facts=chartReadingLines(snapshot.readingSummary,language);
   for(const section of [reading,largeReading]){
@@ -37,7 +37,7 @@ export function createVentureChartView(local){
   for(const list of [levels,largeLevels]){
    list.replaceChildren();
    for(const level of accessibleResearchLevels(snapshot.accessibleLevels)){
-    const label=document.createElement('dt'),value=document.createElement('dd');label.textContent=translate(markLabels[level.kind]);value.textContent=new Intl.NumberFormat(document.documentElement.lang||'he',{maximumFractionDigits:level.price>=1?2:8}).format(level.price);value.dir='ltr';value.translate=false;list.append(label,value);
+    const label=document.createElement('dt'),value=document.createElement('dd');label.textContent=translate(markLabels[level.kind]);value.textContent=new Intl.NumberFormat(document.documentElement.lang||'he',{maximumFractionDigits:level.price>=1?2:8,...(snapshot.currency==='ILS'?{style:'currency',currency:'ILS'}:{})}).format(level.price);value.dir='ltr';value.translate=false;list.append(label,value);
    }
    list.hidden=!list.children.length;
   }
