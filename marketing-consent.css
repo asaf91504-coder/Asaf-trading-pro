@@ -1,0 +1,12 @@
+.asaf-cookie-panel[hidden],.asaf-cookie-panel [hidden]{display:none!important}
+.asaf-cookie-panel{position:fixed;z-index:2147483000;inset-inline-start:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));width:min(440px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow:auto;box-sizing:border-box;color:#f5f3ff;background:#15152b;border:1px solid #5a497e;border-radius:18px;padding:20px;box-shadow:0 12px 45px #050615a6;font:16px/1.55 system-ui,sans-serif;text-align:start;color-scheme:dark}
+.asaf-cookie-panel h2{font:700 20px/1.3 system-ui,sans-serif;color:inherit;margin:0 0 8px}
+.asaf-cookie-panel p{color:#dfd9f1;margin:8px 0;font-size:15px}
+.asaf-cookie-buttons{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:14px 0}
+.asaf-cookie-panel button{min-height:44px;border:1px solid #ac9bd8;border-radius:10px;padding:9px 10px;background:#25213b;color:#fff;font:650 14px/1.35 system-ui,sans-serif;white-space:normal;cursor:pointer}
+.asaf-cookie-panel button:disabled{opacity:.48;cursor:default}
+.asaf-cookie-panel a{color:#d4c0ff;text-decoration:underline}
+.asaf-cookie-panel :focus-visible{outline:3px solid #d9c8ff;outline-offset:3px}
+.asaf-cookie-links{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}
+.asaf-cookie-links button{min-height:36px;padding:5px 9px}
+@media(max-width:360px){.asaf-cookie-buttons{grid-template-columns:1fr}.asaf-cookie-panel{padding:15px}}

@@ -101,3 +101,7 @@ for(const [code,copy] of Object.entries(toolPriceTranslations))toolPriceLabels.f
 
 const cashAccessButtonTranslations={"en":"Activate one month paid in cash","es":"Activar un mes pagado en efectivo","ar":"تفعيل شهر مدفوع نقدًا","fr":"Activer un mois payé en espèces","de":"Bar bezahlten Monat freischalten","pt":"Ativar um mês pago em dinheiro","ru":"Активировать месяц, оплаченный наличными","zh":"激活已用现金支付的一个月","ja":"現金払い済みの1か月を有効化"};
 for(const [code,copy] of Object.entries(cashAccessButtonTranslations))launchTranslations[code]['פתח חודש ששולם במזומן']=copy;
+
+// Marketing consent is optional and translated separately from account consent.
+import {marketingTranslations} from './marketing-consent-copy.mjs';
+for(const [code,copy] of Object.entries(marketingTranslations))Object.assign(launchTranslations[code],copy);
