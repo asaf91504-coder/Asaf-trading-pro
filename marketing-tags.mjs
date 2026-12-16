@@ -9,14 +9,26 @@ export function enableMarketing(win, doc, raw, choice) {
   const script=src=>{
     const element=doc.createElement('script');element.async=true;element.src=src;element.referrerPolicy='no-referrer';doc.head.append(element);
   };
-  if(config.googleAds || config.tagManager){
+  if(config.googleAds || config.googleAnalytics || config.tagManager){
     win.dataLayer=win.dataLayer||[];
     win.gtag=win.gtag||function(){win.dataLayer.push(arguments)};
     win.gtag('consent','default', {...DENIED});
-    win.gtag('consent','update', {...GRANTED});
+    // GA4-only is measurement, not advertising activation. No ad-user data,
+    // signals or personalized ads until separately reviewed and configured.
+    win.gtag('consent','update', config.googleAnalytics ? {...DENIED,analytics_storage:'granted'} : {...GRANTED});
     win.gtag('set','ads_data_redaction',true);
-    // No enhanced conversions, analytics, user-provided data or form values.
-    if(config.googleAds){
+    // No enhanced conversions, user-provided data or form values.
+    if(config.googleAnalytics){
+      win.gtag('js',new Date());
+      win.gtag('config',config.googleAnalytics,{
+        send_page_view:false,page_location:canonical,page_referrer:'',
+        allow_google_signals:false,allow_ad_personalization_signals:false,
+        allow_enhanced_conversions:false,cookie_expires:15552000,
+        cookie_update:false,cookie_flags:'SameSite=Lax;Secure',cookie_path:'/guide'
+      });
+      win.gtag('event','page_view',{send_to:config.googleAnalytics,page_location:canonical,page_referrer:''});
+      script('https://www.googletagmanager.com/gtag/js?id='+config.googleAnalytics);
+    }else if(config.googleAds){
       win.gtag('js',new Date());
       win.gtag('config',config.googleAds,{page_location:canonical,allow_enhanced_conversions:false});
       script('https://www.googletagmanager.com/gtag/js?id='+config.googleAds);
