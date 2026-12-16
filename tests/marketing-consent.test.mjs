@@ -6,8 +6,11 @@ import {enableMarketing,revokeMarketing} from '../marketing-tags.mjs';
 const config={googleAds:'AW-123456789',metaPixel:'123456789012345'};
 const page=new URL('https://asafpro.com/guide/');
 test('marketing defaults off, invalid identifiers fail closed and Google routes never duplicate',()=>{
- assert.deepEqual(marketingConfig({googleAds:'a',metaPixel:'abc',tagManager:'bad'}),{googleAds:'',tagManager:'',metaPixel:''});
+ assert.deepEqual(marketingConfig({googleAds:'a',metaPixel:'abc',tagManager:'bad'}),{googleAds:'',googleAnalytics:'',tagManager:'',metaPixel:''});
  assert.equal(marketingConfig({...config,tagManager:'GTM-ABCDE'}).tagManager,'');
+ assert.equal(marketingConfig({...config,googleAnalytics:'G-ABCDEF12'}).googleAnalytics,'');
+ assert.equal(marketingConfig({googleAnalytics:'G-ABCDEF12',tagManager:'GTM-ABCDE'}).tagManager,'');
+ assert.equal(marketingConfig({googleAnalytics:'G-!INVALID'}).googleAnalytics,'');
  for(const choice of [null,'deny','allow'])assert.equal(canLoadMarketing({config:{},choice,location:page}),false);
 });
 test('consent must be current and scoped to the same configured vendors',()=>{
@@ -39,8 +42,23 @@ test('blocked state never attaches network scripts; allow loads only configured 
  revokeMarketing(win);
  assert.equal(win.dataLayer.at(-1)[2].ad_personalization,'denied');assert.deepEqual(Array.from(win.fbq.queue.at(-1)),['consent','revoke']);
 });
-test('withdrawal removes only recognized advertising cookies, not auth or account data',()=>{
- assert.deepEqual(advertisingCookieNames('_fbp=x; _fbc=y; _gcl_au=z; asaf_session=private; oauth_state=a'),['_fbp','_fbc','_gcl_au']);
+test('GA4 direct route emits a single canonical page_view with analytics consent only',()=>{
+ const ga={googleAnalytics:'G-ABCDEF12'};
+ const scripts=[],doc={referrer:'',createElement:()=>({}),head:{append:el=>scripts.push(el.src)}},win={location:page,navigator:{}};
+ assert.equal(enableMarketing(win,doc,ga,'deny'),false);
+ assert.equal(enableMarketing(win,doc,ga,null),false);
+ assert.deepEqual(scripts,[]);
+ assert.equal(enableMarketing(win,doc,ga,'allow'),true);
+ assert.deepEqual(scripts,['https://www.googletagmanager.com/gtag/js?id=G-ABCDEF12']);
+ assert.deepEqual(win.dataLayer[1][2],{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'granted'});
+ const config=win.dataLayer.find(x=>x[0]==='config');
+ assert.equal(config[2].send_page_view,false); assert.equal(config[2].allow_google_signals,false); assert.equal(config[2].allow_ad_personalization_signals,false);
+ assert.deepEqual(Array.from(win.dataLayer.filter(x=>x[0]==='event')[0]),['event','page_view',{send_to:ga.googleAnalytics,page_location:'https://asafpro.com/guide/',page_referrer:''}]);
+ assert.equal(win.dataLayer.filter(x=>x[0]==='event').length,1);
+ revokeMarketing(win); assert.equal(win.dataLayer.at(-1)[2].analytics_storage,'denied');
+});
+test('withdrawal removes only recognized advertising and analytics cookies, not auth or account data',()=>{
+ assert.deepEqual(advertisingCookieNames('_fbp=x; _fbc=y; _gcl_au=z; _ga=z; _ga_ABC123=a; asaf_session=private; oauth_state=a'),['_fbp','_fbc','_gcl_au','_ga','_ga_ABC123']);
 });
 test('main, guide, pricing, risk and privacy provide accessible settings',()=>{
  for(const path of ['index.html','guide/index.html','subscription.html','risk-calculator/index.html','data-privacy.html']){
