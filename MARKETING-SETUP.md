@@ -8,7 +8,8 @@ Confirm ownership of the correct ASAF Pro advertising accounts and obtain the pu
 - ASAF_GOOGLE_ANALYTICS_ID: verified public GA4 measurement ID (G-…). Direct Google-only measurement on the public guide, after consent. Enhanced measurement, automatic event detection and user-provided data capabilities must be disabled in Google; no ads personalization or Ads delivery is enabled by this route.
 - ASAF_GTM_CONTAINER_ID: optional alternative to direct Google Ads/Analytics tags; the container must be reviewed for Consent Mode and have only the intended public landing page tag. Configure only one Google route.
 - ASAF_META_PIXEL_ID: actual Meta Pixel ID attached to the correct business.
-- ASAF_MARKETING_ENABLED: true only after verifying the IDs and account/privacy settings.
+- ASAF_GOOGLE_ANALYTICS_ENABLED: true only after verifying GA4 ownership and the remote privacy settings. This flag does not enable advertising tags.
+- ASAF_MARKETING_ENABLED: true only after verifying the advertising IDs and account/privacy settings.
 Build-time config validates and publishes only public IDs; non-production environments never load advertising tags. The default config contains no IDs. Disable Meta automatic advanced matching, automatic event detection and any partner/automatic setup that collects form fields; disable Google automatic user-provided data, enhanced conversions and unrelated tags. Do not configure tags that read the calculator, form input, account identifiers, queries, chat, or personal financial data.
 
 ## Verification before enabling campaigns
