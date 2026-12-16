@@ -7,14 +7,15 @@ export const GRANTED = Object.freeze({...DENIED, ad_storage:'granted', ad_user_d
 
 export function marketingConfig(raw = {}) {
   const valid = (value, re) => typeof value==='string' && re.test(value) ? value : '';
-  // A managed Google tag is an alternative to direct Google Ads, never both.
+  // Exactly one Google route, preferring a direct, product-scoped tag.
   const googleAds = valid(raw.googleAds, /^AW-\d{5,20}$/);
-  const tagManager = googleAds ? '' : valid(raw.tagManager, /^GTM-[A-Z0-9]{4,20}$/);
-  return {googleAds, tagManager, metaPixel:valid(raw.metaPixel, /^\d{5,25}$/)};
+  const googleAnalytics = googleAds ? '' : valid(raw.googleAnalytics, /^G-[A-Z0-9]{5,20}$/);
+  const tagManager = googleAds || googleAnalytics ? '' : valid(raw.tagManager, /^GTM-[A-Z0-9]{4,20}$/);
+  return {googleAds, googleAnalytics, tagManager, metaPixel:valid(raw.metaPixel, /^\d{5,25}$/)};
 }
 export function configKey(raw) {
-  const {googleAds,tagManager,metaPixel}=marketingConfig(raw);
-  return [googleAds,tagManager,metaPixel].filter(Boolean).join('|');
+  const {googleAds,googleAnalytics,tagManager,metaPixel}=marketingConfig(raw);
+  return [googleAds,googleAnalytics,tagManager,metaPixel].filter(Boolean).join('|');
 }
 export function consentRecord(choice, raw, now=Date.now()) {
   return {version:1, choice:choice==='allow'?'allow':'deny', providers:configKey(raw), at:now};
@@ -42,5 +43,5 @@ export function canLoadMarketing({config,choice,location,gpc=false}) {
 }
 export function advertisingCookieNames(cookieString) {
   return String(cookieString||'').split(';').map(s=>s.split('=')[0].trim())
-    .filter(n=>/^(?:_fbp|_fbc|_gcl_[a-zA-Z0-9_]+)$/.test(n));
+    .filter(n=>/^(?:_fbp|_fbc|_gcl_[a-zA-Z0-9_]+|_ga|_ga_[a-zA-Z0-9_]+)$/.test(n));
 }
