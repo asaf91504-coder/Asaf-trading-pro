@@ -335,7 +335,7 @@ async function ask(q,extra={}){
   const context=broadMarket||textResearch||discovery||learningQuestion?null:currentContext();
   const activeData=context&&loaded?.symbol===normSymbol()?loaded:null;
   if(activeData?.source==='CoinLore'&&authState.authenticated&&!giftOnly&&!extra.image&&!extra.newsArticleId&&!recovery&&
-    (analyzeChart||stockOpinion||bareCrypto||/ת?נתח|ניתוח|analy[sz]e/iu.test(intentQuestion))&&
+    (stockOpinion||bareCrypto||/ת?נתח|ניתוח|מה אתה חושב|מה דעתך|analy[sz]e|analysis|your opinion/iu.test(intentQuestion))&&
     hasAnalysisCandles(activeData,normSymbol(),$('marketInterval').value)){
    if(verifiedCrypto?.data!==activeData||verifiedCrypto.id!==authState.memberId){
     await loadMarketData({fromChat:true,signal:activeController.signal,isCurrent:()=>epoch===conversationEpoch});
