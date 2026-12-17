@@ -46,7 +46,7 @@ const marketStatus=$("marketFetchStatus");
 const marketButton=$("marketFetch");
 const localChart=createVentureChartView(initLocalChart());
 let ventureActions=[];
-function localCryptoReadout(data,lang){
+function localCryptoReadout(data,lang,question=""){
  const today=new Date().toISOString().slice(0,10);
  const bars=data.interval==='1day'?data.bars.filter(b=>b.date<today):data.latestBarMayBePartial?data.bars.slice(0,-1):data.bars;
  if(bars.length<20||!bars.slice(-150).every(b=>[b.high,b.low,b.close].every(v=>Number.isFinite(v)&&v>0)&&b.low<=b.close&&b.close<=b.high))return null;
@@ -75,12 +75,77 @@ function localCryptoReadout(data,lang){
  const zone=ready&&trend===0&&p>level&&q>level&&validVolume&&last.volume>volume&&q-level<=atr;
  const plan=!ready?'':zone?say('אזור כניסה לפי הכלל מעל $'+n(level)+' ועד $'+n(level+atr)+' · ציטוט אחרון $'+n(q),'Entry zone above $'+n(level)+' up to $'+n(level+atr)):
  say('אין כניסה מאושרת כעת. הרמה הבאה למעקב היא $'+n(hi)+'. נדרשת סגירה יומית מעליה במגמה חיובית ובמחזור מעל ממוצע 20 הימים.','No confirmed entry. Watch for a bullish daily close above $'+n(hi)+' on above-average volume.');
- return [say('כניסה לפי פריצה יומית · ','Daily breakout entry · ')+verdict+(plan?'\n'+plan:''),data.symbol.replace('COINLORE:','')+' · '+data.interval+' · '+last.date+' UTC',
- (he?'סגירה בדולר ':'Close in USD ')+n(p)+' · '+(he?['מגמה חיובית, הסגירה מעל שני הממוצעים ו־MA20 מעל MA150','מגמה שלילית, הסגירה מתחת לשני הממוצעים ו־MA20 מתחת ל־MA150','הממוצעים והמחיר לא מצביעים על כיוון אחיד','אין מספיק נרות למגמה ארוכה']:['Bullish alignment','Bearish alignment','Mixed trend','Limited history'])[trend],
- 'MA20 '+n(fast)+(slow?' · MA150 '+n(slow):''),
- (he?'שפל ושיא ב־20 נרות ':'20-bar low and high ')+n(lo)+' – '+n(hi),
- 'ATR(14) SMA '+n(atr)+' USD ('+n(100*atr/p)+'%)',
- he?'חישוב מקומי לפי נרות CoinLore, ללא שליחה למודל.':'Local calculation on CoinLore bars. No model request.'].join('\n');
+ const wantExit=/מומנטום|מקדי|MACD|נכנסתי|קניתי|my entry|bought|entered|יציא|לצאת|סטופ|הפסד|למכור|מימוש|יעד|סיכו|exit|stop|sell|target|profit|risk/iu.test(question);
+ const wantEntry=/כניס|להי?כנס|כדאי|שווה|לקנות|entry|enter|buy/iu.test(question);
+ const wantMA=/ממוצע|\b(?:ema|sma|ma)\d*|moving average/iu.test(question);
+ const wantLevels=/תמיכ|התנגדו|support|resistance/iu.test(question);
+ const wantVol=/מחזור|נפח|volume/iu.test(question);
+ const wantATR=/תנודתיות|atr/iu.test(question);
+ const wantMacd=/MACD|מקדי/iu.test(question);
+ const wantRSI=/rsi|מומנטום/iu.test(question);
+ const short=/שורט|\bshort\b/iu.test(question);
+ const full=/הכל|הכול|מלא|מפורט|full|everything/iu.test(question)||!(wantEntry||wantExit||wantMA||wantLevels||wantVol||wantATR||wantRSI||wantMacd);
+ const out=[];
+ const historyOK=data.interval==='1day'&&sequence&&last.date===new Date(Date.parse(today)-86400000).toISOString().slice(0,10);
+ if(!historyOK)out.push(say('היסטוריה יומית חסרה או ישנה. הערכים מתייחסים לנר האחרון הזמין בלבד.','Incomplete or stale history. Historical values only.'));
+ if(short)out.push(say('הכלל שנבדק מיועד ללונג בלבד. אין איתות שורט מחושב.','Only a long setup is evaluated. No short signal.'));
+ if((full||wantEntry)&&!short)out.push(verdict,plan);
+ const supplied=question.replace(/במחיר של/g,"במחיר").match(/(?:נכנסתי|קניתי|מחיר כניסה שלי|my entry|bought|entered)\s*(?:במחיר|ב|at|is)?[\s:־$-]*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)/iu);
+ const paid=supplied?Number(supplied[1].replaceAll(',','')):null;
+ if((full||wantExit||wantEntry)&&!short){
+  const base=supplied?paid:zone?q:hi;
+  if(ready&&Number.isFinite(base)&&base>2*atr){
+   const stop=base-2*atr;
+   out.push(supplied?say('לפי מחיר הכניסה שמסרת','Using your supplied entry'):zone?say('דוגמה לפי הציטוט האחרון','Example using the latest quote'):say('תרחיש מותנה בלבד לפי רמת הפריצה הבאה','Conditional example at the next breakout level'));
+   out.push(say('בסיס $','Basis $')+n(base)+' · '+say('סטופ לדוגמה $','Example stop $')+n(stop)+' (2×ATR)');
+   out.push(say('יעד 1 (1R) $','Target 1 (1R) $')+n(base+2*atr)+' · '+say('יעד 2 (2R) $','Target 2 (2R) $')+n(base+4*atr));
+   if(supplied&&q<=stop)out.push(say('הציטוט כבר בגובה הסטופ המחושב או מתחתיו.','The quote is at or below the calculated stop.'));
+   if(!supplied&&wantExit)out.push(say('לעסקה פתוחה אפשר לכתוב ״נכנסתי ב…״ עם המחיר לחישוב מחדש.','For an open position, provide your entry price.'));
+  }else if(wantExit)out.push(say('חסר מחיר תקין או רצף נרות עדכני לחישוב סטופ ויעדים.','A valid price and current bars are required for exits.'));
+ }
+ if(full||wantMA||short){
+  const lengths=new Set([20,50,100,150,200]);
+  for(const m of question.matchAll(/(?:ממוצע(?:ים)?|sma|ema|ma)\s*[-־]?\s*(\d{1,4})/giu))lengths.add(Number(m[1]));
+  const exponential=/ema|מעריכי/iu.test(question);
+  const values=[];
+  for(const len of lengths){
+   if(len<1||len>bars.length){values.push('MA'+len+' — '+say('חסרים נרות','insufficient bars'));continue;}
+   let value=avg(len);
+   if(exponential){
+    value=bars.slice(0,len).reduce((sum,b)=>sum+b.close,0)/len;
+    for(const b of bars.slice(len))value+=(b.close-value)*2/(len+1);
+   }
+   values.push((exponential?'EMA':'MA')+len+' $'+n(value)+' '+(p>value?'↑':p<value?'↓':'='));
+  }
+  out.push(values.join(' · '),say('↑ הסגירה מעל הממוצע, ↓ מתחתיו','↑ close above average, ↓ below'));
+ }
+ if(full||wantLevels||short)out.push(say('שפל ושיא ב־20 נרות כנקודות ייחוס','20-bar range')+' $'+n(lo)+' – $'+n(hi));
+ if(full||wantVol||wantEntry)out.push(validVolume?say('מחזור ביחס לממוצע 20 הימים הקודמים ×','Volume vs prior 20-day average ×')+n(last.volume/volume):say('חסר מחזור להשוואה.','Volume comparison unavailable.'));
+ if(full||wantATR||wantExit||wantEntry)out.push('ATR(14) SMA $'+n(atr)+' ('+n(100*atr/p)+'%)');
+ if(wantMacd){
+  if(bars.length<34)out.push(say('אין מספיק נרות לחישוב MACD.','Insufficient bars for MACD.'));
+  else{
+   const ema=(arr,k)=>{
+    let v=arr.slice(0,k).reduce((a,b)=>a+b,0)/k;
+    return [v,...arr.slice(k).map(x=>v+=(x-v)*2/(k+1))];
+   };
+   const closes=bars.map(b=>b.close),a=ema(closes,12).slice(14),diff=ema(closes,26).map((v,i)=>a[i]-v),signal=ema(diff,9).at(-1);
+   out.push('MACD(12,26,9) '+n(diff.at(-1))+' · Signal '+n(signal)+' · Histogram '+n(diff.at(-1)-signal));
+  }
+ }
+ if(full||wantRSI){
+  let up=0,down=0;
+  for(let i=1;i<bars.length;i++){
+   const delta=bars[i].close-bars[i-1].close;
+   up=(i<=14?up:up*13/14)+Math.max(0,delta);
+   down=(i<=14?down:down*13/14)+Math.max(0,-delta);
+  }
+  out.push('RSI(14) '+n(up+down?100*up/(up+down):50));
+ }
+ out.push(data.symbol.replace('COINLORE:','')+' · '+last.date+' UTC · '+say('סגירה $','Close $')+n(p));
+ if(full||/מגמ|trend/iu.test(question))out.push((he?['מגמה חיובית','מגמה שלילית','מגמה מעורבת','אין מספיק היסטוריה']:['Bullish','Bearish','Mixed','Limited history'])[trend]);
+ out.push(say('חישוב מקומי · CoinLore · גרף יומי','Local calculation · CoinLore · daily'));
+ return out.filter(Boolean).join('\n');
 }
 let verifiedCrypto=null;
 let loaded=null,lastVisibleChart=null,chartRevision=0;
@@ -278,14 +343,23 @@ async function ask(q,extra={}){
   }else{
   const giftOnly=authState.giftChatOnly===true;
   const intentQuestion=window.asafCanonicalPrompt?.(question)||question;
-  const entryIntent=/(?:להיכנס|להכנס|כניסה|כדאי לקנות|שווה לקנות|should i buy|good entry|should i enter)/iu.test(intentQuestion)&&!/שורט|short|לא להיכנס/iu.test(intentQuestion);
-  const entryFollow=entryIntent&&/^(?:ו?האם |אז |תן |תני |תביא |תראה |תציע |תמצא |מה |איפה |באיזה מחיר )?(?:עכשיו |זה |זו |זאת |אופציה |טובה |כדאי |שווה |לי |זמן |טוב |נקודת |נקודה ל|מחיר |רמת |ה|מתי |אפשר |לונג ){0,12}(?:להיכנס|להכנס|לכניסה|כניסה|לקנות)(?: עכשיו| פה| בבקשה| או לא| אליו| בה| ללונג)*[?!. ]*$/iu.test(intentQuestion.trim())&&loaded?.source==='CoinLore'&&loaded.symbol===normSymbol();
+  const topicText=intentQuestion.trim();
+  const tradeTopic=/(?:נכנסתי|קניתי|my entry|bought|entered|כניס[הת]|להי?כנס|להיכנס|יציא[הת]|לצאת|למכור|לקנות|קני[יה]|סטופ|עצירת הפסד|מימוש|יעד|מטרת מחיר|ממוצע|סיכו[ין]|שווה|כדאי|תמיכ|התנגדו|מחזור|נפח מסחר|מגמה|תנודתיות|תוחלת|יחס סיכוי|פריצה|לונג|שורט|\b(?:(?:sma|ema|ma|rsi|atr)\s*\d*|stop(?:loss)?|risk|reward|exit|entry|buy|sell|enter|targets?|take profit|moving averages?|support|resistance|volume|trend|breakout)\b)/iu.test(topicText)
+   &&!/(?:מה זה|מהו המושג|איך מחשבים|איך לחשב|איך משתמשים|אל תנתח|לא לנתח|מה המשמעות של|הגדרה של|what is an? |how to calculate|define |חדשות|דוחות|קרדיט|מנוי|סיסמה|כניסה לאתר|כניסה לחשבון)/iu.test(topicText)
+   &&!extra.newsArticleId&&!extra.image&&!giftOnly;
+  const cleaned=tradeTopic?topicText.replace(/\b(?:btc|eth|aapl|msft|nvda|tsla|mu|spy)\b/giu,t=>t.toUpperCase()).replace(/\b(?:sma|ema|ma|rsi|atr)\s*\d*\b/giu,' ').replace(/\b(?:entry|exit|stop|loss|volume|targets?|buy|sell|risk|reward|take|profit)\b/giu,' '):topicText;
+  const resolved=tradeTopic?questionAssetResolution(cleaned,{history:[]}):null;
+  const entryFollow=tradeTopic&&!resolved.symbol&&resolved.status!=='ambiguous'&&
+   !/\b[A-Za-z]{1,6}:[A-Za-z0-9.]+|\b[A-Z]{2,6}\b/.test(cleaned)&&
+   (resolved.status!=='unknown'||/^(?:מה|ומה|תן|תראה|איפה|מתי|האם|כמה|איך|אז|נקוד|ממוצע|יציאה|כניסה|סטופ|יעד)/u.test(topicText)&&!/(?:מניית|מניה של|על מניה|של חברת|על חברת)/u.test(topicText))&&
+   loaded?.source==='CoinLore'&&loaded.symbol===normSymbol();
   if(entryFollow&&extra.retryPayload&&(extra.retryPayload.symbol!==loaded.symbol||extra.retryPayload.interval!==loaded.interval)){
    waiting.textContent='הגרף השתנה מאז הבקשה. ציין את הסימול המבוקש כדי לבדוק כניסה.';return;
   }
-  const selectedAsset=entryFollow?{symbol:loaded.symbol,followup:true,status:'resolved'}:questionAssetResolution(intentQuestion,{history:conversation});
-  const cryptoEntry=entryIntent&&(entryFollow||/^COINLORE:/.test(selectedAsset.symbol||''))&&(!extra.retryPayload||entryFollow)&&!extra.newsArticleId&&!extra.image&&!giftOnly;
+  const selectedAsset=entryFollow?{symbol:loaded.symbol,followup:true,status:'resolved'}:tradeTopic?resolved:questionAssetResolution(intentQuestion,{history:conversation});
+  const cryptoEntry=tradeTopic&&(entryFollow||/^COINLORE:/.test(selectedAsset.symbol||''))&&(!extra.retryPayload||entryFollow)&&!extra.newsArticleId&&!extra.image&&!giftOnly;
   if(selectedAsset.researchOnly&&!extra.newsArticleId&&!extra.retryPayload&&(extra.image||!publicMarketResearchEligible(intentQuestion))){waiting.textContent=chatAssetDataUnavailable(requestLanguage);return;}
+  const technicalRequest=tradeTopic&&(cryptoEntry||selectedAsset.symbol||loaded&&loaded.symbol===normSymbol())&&!extra.retryPayload;
   const assetHistory=selectedAsset.researchOnly&&selectedAsset.followup?conversation.filter(turn=>turn?.role==='user'&&typeof turn.content==='string'&&questionAssetResolution(turn.content).symbol===selectedAsset.symbol&&publicMarketResearchEligible(turn.content)).slice(-1).map(({role,content})=>({role,content})):[];
   const correctionResearch=!extra.newsArticleId&&!extra.image&&publicMarketCorrectionIntent(question)&&!!resolvePublicResearchQuestion(question,conversation);
   // Only public user text is needed to resolve a factual correction. Keep
@@ -297,11 +371,11 @@ async function ask(q,extra={}){
   if(!discovery&&!extra.newsArticleId&&!extra.retryPayload&&['ambiguous','unknown'].includes(selectedAsset.status)){
    waiting.textContent=chatAssetClarification(selectedAsset,requestLanguage);return;
   }
-  broadMarket=selectedAsset.researchOnly===true||correctionResearch||ownerWeb&&!cryptoEntry||!cryptoEntry&&!discovery&&(freshResearch||!extra.newsArticleId&&currentUSMarketIntent(question));
+  broadMarket=selectedAsset.researchOnly===true||correctionResearch||ownerWeb&&!cryptoEntry||!technicalRequest&&!cryptoEntry&&!discovery&&(freshResearch||!extra.newsArticleId&&currentUSMarketIntent(question));
   const stockOpinion=!!selectedAsset.symbol&&/(?:מה דעתך|מה אתה חושב|ו?מה (?:עם|לגבי)|\b(?:what do you think|what about|your opinion|your take)\b)/iu.test(intentQuestion);
   const currentStockReference=/(?:מניה (?:הזו|הזאת|הנוכחית)|\b(?:this stock|that stock|current stock)\b)/iu.test(intentQuestion);
   const bareCrypto=/^(?:(?:COINLORE:)?(?:BTC|ETH)(?:[-/]?USD)?|ה?ביטקוין|bitcoin|ethereum|אתריום)$/iu.test(intentQuestion.trim());
-  textResearch=giftOnly||!cryptoEntry&&!bareCrypto&&!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&!stockOpinion&&!currentStockReference&&!selectedAsset.followup&&publicMarketResearchEligible(intentQuestion);
+  textResearch=giftOnly||!technicalRequest&&!cryptoEntry&&!bareCrypto&&!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&!stockOpinion&&!currentStockReference&&!selectedAsset.followup&&publicMarketResearchEligible(intentQuestion);
   if(!broadMarket&&!discovery&&!extra.retryPayload&&!extra.newsArticleId&&!cryptoEntry&&journalIntent(question)){
    waiting.textContent='טיוטה ליומן המסחר';
    const answer='נפתחה טיוטת עסקה לבדיקה. השמירה מתבצעת רק בכפתור השמירה בטיוטה.';
@@ -310,7 +384,7 @@ async function ask(q,extra={}){
    return;
   }
 
-  let command=!entryFollow&&!giftOnly&&!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId?parseChartCommand(intentQuestion,{currentSymbol:normSymbol()}):null;
+  let command=!entryFollow&&(!cryptoEntry||/(?:הוסף|תוסיף|סמן|צייר|תצייר|draw|add )/iu.test(intentQuestion))&&!giftOnly&&!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId?parseChartCommand(intentQuestion,{currentSymbol:normSymbol()}):null;
   if(selectedAsset.symbol&&(command?.unresolvedSymbol||command?.recognized&&!command.actions.some(a=>a.type==='symbol'&&sameChatAsset(a.symbol,selectedAsset.symbol))))command=parseChartCommand(intentQuestion,{currentSymbol:normSymbol(),requestedSymbol:selectedAsset.symbol});
   if(command?.unresolvedSymbol||command?.recognized&&!command.actions.length&&/לא לבצע פעולה/.test(command.message||'')){waiting.textContent=command.message||'לא בוצע שינוי בגרף.';return;}
   const requestedAsset=!broadMarket&&!textResearch&&!discovery&&!extra.newsArticleId&&!extra.retryPayload?selectedAsset.symbol:null;
@@ -332,7 +406,7 @@ async function ask(q,extra={}){
    const answer=[command.message,...result.messages].filter(Boolean).join('\n');
    localReceipt=answer||'לא זוהתה פעולה לביצוע. נסה לציין סימול וכלי גרף.';
    waiting.textContent='מכין ניתוח לגרף שנבחר…';
-   const wantsAnalysis=/(?:תנתח|נתח|ניתוח|תסביר|הסבר|למה|מדוע|האם|מה דעתך|analy[sz]e|analysis|explain|why)/iu.test(intentQuestion);
+   const wantsAnalysis=technicalRequest||/(?:תנתח|נתח|ניתוח|תסביר|הסבר|למה|מדוע|האם|מה דעתך|analy[sz]e|analysis|explain|why)/iu.test(intentQuestion);
    // Conceptual explanations can proceed without candles. Actual chart
    // analysis below must have matching data before contacting the model.
    if(!wantsAnalysis&&!((cryptoEntry||bareCrypto)&&loaded?.source==='CoinLore')){
@@ -345,7 +419,7 @@ async function ask(q,extra={}){
    waiting.textContent='מכין תשובה לשאלה שלך…';
   }
   if(authState.enabled&&!authState.authenticated)throw Object.assign(Error("יש להיכנס לחשבון כדי לקבל תשובת AI. השאלה שלך נשמרה."),{code:'sign_in_required'});
-  const analyzeChart=!textResearch&&!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId&&(cryptoEntry||requestsChartAnalysis(intentQuestion,{command}));
+  const analyzeChart=!textResearch&&!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId&&(technicalRequest||cryptoEntry||requestsChartAnalysis(intentQuestion,{command}));
   if(analyzeChart||entryFollow&&cryptoEntry){
    if(!hasAnalysisCandles(loaded,normSymbol(),$('marketInterval').value)){
     if(commandLoadAttempted)throw Error('אין עדיין נרות תואמים לניתוח. טעינת הנתונים לא הצליחה; לא נשלחה בקשה למודל.');
@@ -358,7 +432,7 @@ async function ask(q,extra={}){
    localReceipt=[localReceipt,'הגרף של '+loaded.symbol+' מוכן: '+(loaded.context.bars||loaded.bars?.length)+' נרות בשרת · '+loaded.source+' · '+loaded.interval+' · נר אחרון: '+loaded.context.date+'.'].filter(Boolean).join('\n');
   }
   const learningQuestion=isLearningQuestion(intentQuestion);
-  const context=broadMarket||textResearch||discovery||learningQuestion&&!cryptoEntry?null:currentContext();
+  const context=broadMarket||textResearch||discovery||learningQuestion&&!technicalRequest&&!cryptoEntry?null:currentContext();
   const activeData=context&&loaded?.symbol===normSymbol()?loaded:null;
   if(activeData?.source==='CoinLore'&&authState.authenticated&&!giftOnly&&!extra.image&&!extra.newsArticleId&&!recovery&&
     (cryptoEntry||stockOpinion||bareCrypto||/ת?נתח|ניתוח|מה אתה חושב|מה דעתך|analy[sz]e|analysis|your opinion/iu.test(intentQuestion))&&
@@ -368,7 +442,7 @@ async function ask(q,extra={}){
    }
    if(epoch!==conversationEpoch||activeController.signal.aborted)return;
    if(loaded&&loaded.symbol===activeData.symbol&&loaded.interval===activeData.interval&&loaded===verifiedCrypto?.data&&verifiedCrypto.id===authState.memberId){
-    const report=localCryptoReadout(loaded,requestLanguage);
+    const report=localCryptoReadout(loaded,requestLanguage,question);
     if(report){
      waiting.textContent=report;
      const chartContext={symbol:loaded.symbol,source:'CoinLore',interval:loaded.interval,receivedAt:loaded.receivedAt};
@@ -379,8 +453,8 @@ async function ask(q,extra={}){
     }
    }
   }
-  if(cryptoEntry&&entryFollow){
-   waiting.textContent='אין מספיק נרות יומיים תקינים לחישוב נקודת כניסה ב־'+loaded.symbol+'. יש לרענן את הגרף.';
+  if(cryptoEntry){
+   waiting.textContent='אין מספיק נרות יומיים תקינים לחישוב נקודת כניסה ב־'+(loaded?.symbol||selectedAsset.symbol)+'. יש לרענן את הגרף.';
    return;
   }
   let allowIntrinioHistory=false;

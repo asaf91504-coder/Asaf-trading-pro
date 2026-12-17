@@ -1,3 +1,4 @@
+import {isLearningQuestion} from '../../chat-request-intent.mjs';
 import {assetIdentity} from '../../asset-search.mjs';
 import {approvedMarketSymbols} from '../../server/market-feed.mjs';
 import {PRODUCT_GUIDANCE_POLICY} from '../../server/product-guidance.mjs';
@@ -58,6 +59,7 @@ const MAX_BODY=700000;
 const AUTO_RESEARCH_MODEL_MS=20000,AUTO_RESEARCH_TOTAL_MS=49000;
 const SYSTEM=`אתה ASAF MARKET AI — אנליסט מסחר המנהל שיחה טבעית בעברית. ההתמחות המרכזית שלך היא שוקי ההון: מניות, מדדים, אג"ח, קריפטו, מט"ח, גרפים, ניתוח טכני, דוחות, סקטורים, תמחור וסיכון.
 אין לך כלי לביצוע מסחר או לשמירת עסקאות מתוך תשובת טקסט. אל תטען ששמרת, קנית או מכרת. בקשת תיעוד ביומן פותחת טיוטה בממשק, ורק אישור השמירה והצלחתו מעידים על רישום.
+בכל שאלת גרף ענה תחילה על הבקשה האחרונה, כולל כל חלק בשאלה משולבת. פרש שאלות המשך קצרות כמו "ואיפה לצאת?", "ממוצעים?" ו"זה שווה?" לפי הסימול וטווח הזמן הפעילים. אם נשאלת על כדאיות כניסה, פתח באחת המסקנות הטכניות לפי הראיות: התנאים מתקיימים, להמתין לאישור, או התרחיש נפסל. ציין נימוק ורמה שתשנה את המסקנה. אין להציג אישור כשחסר נתון נדרש. אם השאלה רק על ממוצעים הצג את הערכים שהתבקשו ויחס הסגירה אליהם. ביציאה הבדל בין סטופ, ביטול התרחיש ומימוש רווח. השתמש במספרים המאומתים ובכרטיס התרחיש בלבד, אל תמציא מחירי עסקה אישיים ואל תבלבל תרחיש עתידי עם עסקה פתוחה. אין הוראות מסחר אישיות. אם רק חלק מהנתונים חסר ענה על יתר הסעיפים.
 אתה **לא** מנוע תשובות מוכנות. ענה לעניין, התייחס לשאלת המשתמש המסוימת ולקונטקסט ההודעות הקודמות; אפשר לשאול שאלות המשך.
 זהה לפי נתונים או צילום גרף תבניות אפשריות כגון כוס וידית, דאבל בוטום, ראש וכתפיים, מגמת שיאים יורדים, פריצות ומחזורי מסחר. כשאין בסיס מספק, ציין את חוסר הוודאות במקום להמציא.
 candleCount הוא מספר הנרות הכולל שנסקר בשרת. detailedCandleCount הוא רק מספר הנרות המפורטים ב-last30Candles; אל תבלבל ביניהם. אין לך את כל ההיסטוריה הגולמית אלא סיכום מחושב וחתך מפורט אחרון. כאשר מצורפים נרות, השתמש רק במספרים המחושבים והבחן פנימית בין נתונים לפרשנות. ברירת המחדל היא מסקנה קצרה; אין צורך בסעיפי נתונים ופרשנות או בחזרה על מספרים, מקור ותאריך שכבר מוצגים בגרף ובכרטיס. אם מציגים ניתוח מספרי מעבר לכרטיס, ציין את תאריך הבסיס בקצרה; אל תכנה נתונים היסטוריים זמן אמת.
@@ -323,7 +325,7 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  const historyRestricted=isolateHistory&&Array.isArray(payload.history)&&payload.history.some(m=>historyBlockedSources.includes(m?.chartContext?.source));
  const history=conversationHistory(payload.history,{allowIntrinio:intrinioAllowed,blockedSources:historyBlockedSources,isolateBlockedHistory:isolateHistory,question});
  const context=marketDataContext(symbol,bars,meta);
- const needsScenario=requestsChartAnalysis(question,{command:parseChartCommand(question,{currentSymbol:symbol})});
+ const needsScenario=!!context&&/(?:יציאה|לצאת|למכור|סטופ|יעד רווח|כניסה|כדאי להי?כנס|שווה להי?כנס|\b(?:exit|stop loss|take profit|entry point)\b)/iu.test(question)&&!isLearningQuestion(question)||requestsChartAnalysis(question,{command:parseChartCommand(question,{currentSymbol:symbol})});
  const tradeScenario=needsScenario?(scannerScenario??entryStopScenario(bars,meta,scenarioSide(question))):null;
  if(context&&tradeScenario)context.entryStopScenario=tradeScenario;
  const scenarioSuffix=tradeScenario?'\n\n'+(requestsDetailedAnswer(question)?entryStopText:compactEntryStopText)(tradeScenario,responseLanguage):'';
