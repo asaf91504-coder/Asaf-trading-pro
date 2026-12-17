@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
-
+Disallow: /*?tab=
 Sitemap: https://asafpro.com/sitemap.xml

@@ -19,6 +19,18 @@
   status = 404
   force = true
 
+[[redirects]]
+  from = "/subscription.html"
+  to = "/subscription"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/accessibility.html"
+  to = "/accessibility"
+  status = 301
+  force = true
+
 [[headers]]
   for = "/sw.js"
   [headers.values]
