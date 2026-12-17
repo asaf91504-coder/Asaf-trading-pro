@@ -47,7 +47,8 @@ const marketButton=$("marketFetch");
 const localChart=createVentureChartView(initLocalChart());
 let ventureActions=[];
 function localCryptoReadout(data,lang){
- const bars=data.latestBarMayBePartial?data.bars.slice(0,-1):data.bars;
+ const today=new Date().toISOString().slice(0,10);
+ const bars=data.interval==='1day'?data.bars.filter(b=>b.date<today):data.latestBarMayBePartial?data.bars.slice(0,-1):data.bars;
  if(bars.length<20||!bars.slice(-150).every(b=>[b.high,b.low,b.close].every(v=>Number.isFinite(v)&&v>0)&&b.low<=b.close&&b.close<=b.high))return null;
  const last=bars.at(-1),p=last.close,recent=bars.slice(-20),avg=n=>bars.slice(-n).reduce((s,b)=>s+b.close,0)/n;
  const fast=avg(20),slow=bars.length>=150?avg(150):null;
@@ -55,7 +56,22 @@ function localCryptoReadout(data,lang){
  const lo=Math.min(...recent.map(b=>b.low)),hi=Math.max(...recent.map(b=>b.high));
  const n=x=>x.toLocaleString('en-US',{maximumFractionDigits:2}),he=lang==='he';
  const trend=slow===null?3:p>fast&&fast>slow?0:p<fast&&fast<slow?1:2;
- return [data.symbol.replace('COINLORE:','')+' · '+data.interval+' · '+last.date+' UTC',
+ const prior=bars.slice(-21,-1),level=Math.max(...prior.map(b=>b.high));
+ const volume=prior.reduce((sum,b)=>sum+b.volume,0)/20;
+ const say=(a,b)=>he?a:b;
+ const age=Date.now()-Date.parse(data.receivedAt);
+ const sequence=bars.slice(-150).every((b,i,a)=>!i||Date.parse(b.date)-Date.parse(a[i-1].date)===86400000);
+ const validVolume=bars.slice(-21).every(b=>Number.isFinite(b.volume)&&b.volume>0);
+ const q=data.quote?.price;
+ const verdict=data.interval!=='1day'||!slow||!sequence||!(atr>0)||last.date!==new Date(Date.parse(today)-86400000).toISOString().slice(0,10)||!(age>=0&&age<900000)||!Number.isFinite(q)||q<=0
+ ?say('להמתין — דרושים נתונים יומיים מלאים וציטוט עדכני.','Wait for complete daily data and a fresh quote.')
+ :trend!==0?say('לא מתאים כרגע ללונג. נדרשת סגירה מעל MA20 כש־MA20 מעל MA150.','No long setup. Require close > MA20 > MA150.')
+ :p<=level?say('להמתין. עדיין אין סגירה מעל שיא 20 הימים הקודמים, $'+n(level)+', במחזור גבוה מהממוצע.','Wait for a close above $'+n(level)+' on above-average volume.')
+ :q<=level?say('לא מתאים כרגע. המחיר חזר לרמת הפריצה $'+n(level)+' או מתחתיה.','No entry. Price slipped back to or below $'+n(level)+'.')
+ :!validVolume||last.volume<=volume?say('להמתין. אין אישור לפריצה במחזור מעל ממוצע 20 הימים הקודמים.','Wait. No above-average volume confirmation.')
+ :q-level>atr?say('להמתין. המחיר כבר יותר מ־ATR אחד מעל רמת הפריצה $'+n(level)+'.','Wait. Price is more than one ATR above $'+n(level)+'.')
+ :say('כן, התנאים הטכניים ללונג מתקיימים. הסגירה פרצה את $'+n(level)+' במחזור מעל הממוצע והמגמה חיובית. חזרה מתחת לרמה מבטלת את האיתות.','Potential long. Bullish breakout above $'+n(level)+' on strong volume. A move below that level invalidates it.');
+ return [say('כניסה לפי פריצה יומית · ','Daily breakout entry · ')+verdict,data.symbol.replace('COINLORE:','')+' · '+data.interval+' · '+last.date+' UTC',
  (he?'סגירה בדולר ':'Close in USD ')+n(p)+' · '+(he?['מגמה חיובית, הסגירה מעל שני הממוצעים ו־MA20 מעל MA150','מגמה שלילית, הסגירה מתחת לשני הממוצעים ו־MA20 מתחת ל־MA150','הממוצעים והמחיר לא מצביעים על כיוון אחיד','אין מספיק נרות למגמה ארוכה']:['Bullish alignment','Bearish alignment','Mixed trend','Limited history'])[trend],
  'MA20 '+n(fast)+(slow?' · MA150 '+n(slow):''),
  (he?'שפל ושיא ב־20 נרות ':'20-bar low and high ')+n(lo)+' – '+n(hi),
@@ -258,7 +274,10 @@ async function ask(q,extra={}){
   }else{
   const giftOnly=authState.giftChatOnly===true;
   const intentQuestion=window.asafCanonicalPrompt?.(question)||question;
-  const selectedAsset=questionAssetResolution(intentQuestion,{history:conversation});
+  const entryIntent=/(?:להיכנס|להכנס|כניסה|כדאי לקנות|שווה לקנות|should i buy|good entry|should i enter)/iu.test(intentQuestion)&&!/שורט|short|לא להיכנס/iu.test(intentQuestion);
+  const entryFollow=entryIntent&&/^(?:ו?האם |אז )?(?:עכשיו |זה |זו |זאת |אופציה |טובה |כדאי |שווה |לי |זמן |טוב |נקודת |מתי |אפשר |לונג ){0,12}(?:להיכנס|להכנס|כניסה|לקנות)(?: עכשיו| פה| או לא| אליו| בה| ללונג)*[?!. ]*$/iu.test(intentQuestion.trim())&&loaded?.source==='CoinLore'&&loaded.symbol===normSymbol();
+  const selectedAsset=questionAssetResolution(entryFollow?loaded.symbol:intentQuestion,{history:conversation});
+  const cryptoEntry=entryIntent&&(entryFollow||/^COINLORE:/.test(selectedAsset.symbol||''))&&!extra.retryPayload&&!extra.newsArticleId&&!extra.image&&!giftOnly;
   if(selectedAsset.researchOnly&&!extra.newsArticleId&&!extra.retryPayload&&(extra.image||!publicMarketResearchEligible(intentQuestion))){waiting.textContent=chatAssetDataUnavailable(requestLanguage);return;}
   const assetHistory=selectedAsset.researchOnly&&selectedAsset.followup?conversation.filter(turn=>turn?.role==='user'&&typeof turn.content==='string'&&questionAssetResolution(turn.content).symbol===selectedAsset.symbol&&publicMarketResearchEligible(turn.content)).slice(-1).map(({role,content})=>({role,content})):[];
   const correctionResearch=!extra.newsArticleId&&!extra.image&&publicMarketCorrectionIntent(question)&&!!resolvePublicResearchQuestion(question,conversation);
@@ -267,15 +286,15 @@ async function ask(q,extra={}){
   const correctionQuestion=correctionResearch&&!publicMarketResearchEligible(question)?conversation.slice().reverse().find(turn=>turn?.role==='user'&&publicMarketResearchEligible(turn.content)):null;
   const correctionHistory=correctionQuestion?[{role:'user',content:correctionQuestion.content}]:[];
   const ownerWeb=authState.ownerHostedSearch===true&&(preparedPayload?preparedPayload.webSearch===true:$("chatWebSearch")?.checked===true);
-  discovery=!correctionResearch&&!extra.newsArticleId&&resolveDiscoveryContext(stockDiscoveryIntent(intentQuestion),conversation,intentQuestion);
+  discovery=!cryptoEntry&&!correctionResearch&&!extra.newsArticleId&&resolveDiscoveryContext(stockDiscoveryIntent(intentQuestion),conversation,intentQuestion);
   if(!discovery&&!extra.newsArticleId&&!extra.retryPayload&&['ambiguous','unknown'].includes(selectedAsset.status)){
    waiting.textContent=chatAssetClarification(selectedAsset,requestLanguage);return;
   }
-  broadMarket=selectedAsset.researchOnly===true||correctionResearch||ownerWeb||!discovery&&(freshResearch||!extra.newsArticleId&&currentUSMarketIntent(question));
+  broadMarket=selectedAsset.researchOnly===true||correctionResearch||ownerWeb||!cryptoEntry&&!discovery&&(freshResearch||!extra.newsArticleId&&currentUSMarketIntent(question));
   const stockOpinion=!!selectedAsset.symbol&&/(?:מה דעתך|מה אתה חושב|ו?מה (?:עם|לגבי)|\b(?:what do you think|what about|your opinion|your take)\b)/iu.test(intentQuestion);
   const currentStockReference=/(?:מניה (?:הזו|הזאת|הנוכחית)|\b(?:this stock|that stock|current stock)\b)/iu.test(intentQuestion);
   const bareCrypto=/^(?:(?:COINLORE:)?(?:BTC|ETH)(?:[-/]?USD)?|ה?ביטקוין|bitcoin|ethereum|אתריום)$/iu.test(intentQuestion.trim());
-  textResearch=giftOnly||!bareCrypto&&!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&!stockOpinion&&!currentStockReference&&!selectedAsset.followup&&publicMarketResearchEligible(intentQuestion);
+  textResearch=giftOnly||!cryptoEntry&&!bareCrypto&&!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&!stockOpinion&&!currentStockReference&&!selectedAsset.followup&&publicMarketResearchEligible(intentQuestion);
   if(!broadMarket&&!discovery&&!extra.retryPayload&&!extra.newsArticleId&&journalIntent(question)){
    waiting.textContent='טיוטה ליומן המסחר';
    const answer='נפתחה טיוטת עסקה לבדיקה. השמירה מתבצעת רק בכפתור השמירה בטיוטה.';
@@ -309,7 +328,7 @@ async function ask(q,extra={}){
    const wantsAnalysis=/(?:תנתח|נתח|ניתוח|תסביר|הסבר|למה|מדוע|האם|מה דעתך|analy[sz]e|analysis|explain|why)/iu.test(intentQuestion);
    // Conceptual explanations can proceed without candles. Actual chart
    // analysis below must have matching data before contacting the model.
-   if(!wantsAnalysis&&!(bareCrypto&&loaded?.source==='CoinLore')){
+   if(!wantsAnalysis&&!((cryptoEntry||bareCrypto)&&loaded?.source==='CoinLore')){
     renderChatReply(waiting,{before:localReceipt,answer:''});
     const chartContext={symbol:normSymbol(),source:loaded?.symbol===normSymbol()?loaded.source:'none',interval:loaded?.interval,receivedAt:loaded?.receivedAt};
     conversation.push({role:'user',content:question,chartContext},{role:'assistant',content:localReceipt,uiReceipt:true,chartContext});chatHistory.complete(conversation);conversation=conversation.slice(-400);
@@ -319,7 +338,7 @@ async function ask(q,extra={}){
    waiting.textContent='מכין תשובה לשאלה שלך…';
   }
   if(authState.enabled&&!authState.authenticated)throw Object.assign(Error("יש להיכנס לחשבון כדי לקבל תשובת AI. השאלה שלך נשמרה."),{code:'sign_in_required'});
-  const analyzeChart=!textResearch&&!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId&&requestsChartAnalysis(intentQuestion,{command});
+  const analyzeChart=!textResearch&&!discovery&&!broadMarket&&!extra.retryPayload&&!extra.newsArticleId&&(cryptoEntry||requestsChartAnalysis(intentQuestion,{command}));
   if(analyzeChart){
    if(!hasAnalysisCandles(loaded,normSymbol(),$('marketInterval').value)){
     if(commandLoadAttempted)throw Error('אין עדיין נרות תואמים לניתוח. טעינת הנתונים לא הצליחה; לא נשלחה בקשה למודל.');
@@ -332,12 +351,12 @@ async function ask(q,extra={}){
    localReceipt=[localReceipt,'הגרף של '+loaded.symbol+' מוכן: '+(loaded.context.bars||loaded.bars?.length)+' נרות בשרת · '+loaded.source+' · '+loaded.interval+' · נר אחרון: '+loaded.context.date+'.'].filter(Boolean).join('\n');
   }
   const learningQuestion=isLearningQuestion(intentQuestion);
-  const context=broadMarket||textResearch||discovery||learningQuestion?null:currentContext();
+  const context=broadMarket||textResearch||discovery||learningQuestion&&!cryptoEntry?null:currentContext();
   const activeData=context&&loaded?.symbol===normSymbol()?loaded:null;
   if(activeData?.source==='CoinLore'&&authState.authenticated&&!giftOnly&&!extra.image&&!extra.newsArticleId&&!recovery&&
-    (stockOpinion||bareCrypto||/ת?נתח|ניתוח|מה אתה חושב|מה דעתך|analy[sz]e|analysis|your opinion/iu.test(intentQuestion))&&
+    (cryptoEntry||stockOpinion||bareCrypto||/ת?נתח|ניתוח|מה אתה חושב|מה דעתך|analy[sz]e|analysis|your opinion/iu.test(intentQuestion))&&
     hasAnalysisCandles(activeData,normSymbol(),$('marketInterval').value)){
-   if(verifiedCrypto?.data!==activeData||verifiedCrypto.id!==authState.memberId){
+   if(verifiedCrypto?.data!==activeData||verifiedCrypto.id!==authState.memberId||Date.now()-Date.parse(activeData.receivedAt)>900000){
     await loadMarketData({fromChat:true,signal:activeController.signal,isCurrent:()=>epoch===conversationEpoch});
    }
    if(epoch!==conversationEpoch||activeController.signal.aborted)return;
