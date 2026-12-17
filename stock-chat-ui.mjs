@@ -46,6 +46,23 @@ const marketStatus=$("marketFetchStatus");
 const marketButton=$("marketFetch");
 const localChart=createVentureChartView(initLocalChart());
 let ventureActions=[];
+function localCryptoReadout(data,lang){
+ const bars=data.latestBarMayBePartial?data.bars.slice(0,-1):data.bars;
+ if(bars.length<20||!bars.slice(-150).every(b=>[b.high,b.low,b.close].every(v=>Number.isFinite(v)&&v>0)&&b.low<=b.close&&b.close<=b.high))return null;
+ const last=bars.at(-1),p=last.close,recent=bars.slice(-20),avg=n=>bars.slice(-n).reduce((s,b)=>s+b.close,0)/n;
+ const fast=avg(20),slow=bars.length>=150?avg(150):null;
+ const atr=bars.slice(-14).reduce((s,b,i)=>s+Math.max(b.high,bars.at(i-15).close)-Math.min(b.low,bars.at(i-15).close),0)/14;
+ const lo=Math.min(...recent.map(b=>b.low)),hi=Math.max(...recent.map(b=>b.high));
+ const n=x=>x.toLocaleString('en-US',{maximumFractionDigits:2}),he=lang==='he';
+ const trend=slow===null?3:p>fast&&fast>slow?0:p<fast&&fast<slow?1:2;
+ return [data.symbol.replace('COINLORE:','')+' · '+data.interval+' · '+last.date+' UTC',
+ (he?'סגירה בדולר ':'Close in USD ')+n(p)+' · '+(he?['מגמה חיובית, הסגירה מעל שני הממוצעים ו־MA20 מעל MA150','מגמה שלילית, הסגירה מתחת לשני הממוצעים ו־MA20 מתחת ל־MA150','הממוצעים והמחיר לא מצביעים על כיוון אחיד','אין מספיק נרות למגמה ארוכה']:['Bullish alignment','Bearish alignment','Mixed trend','Limited history'])[trend],
+ 'MA20 '+n(fast)+(slow?' · MA150 '+n(slow):''),
+ (he?'שפל ושיא ב־20 נרות ':'20-bar low and high ')+n(lo)+' – '+n(hi),
+ 'ATR(14) SMA '+n(atr)+' USD ('+n(100*atr/p)+'%)',
+ he?'חישוב מקומי לפי נרות CoinLore, ללא שליחה למודל.':'Local calculation on CoinLore bars. No model request.'].join('\n');
+}
+let verifiedCrypto=null;
 let loaded=null,lastVisibleChart=null,chartRevision=0;
 const normSymbol=()=>String(chartSymbol.value||"").trim().toUpperCase().replace(/[^A-Z0-9:._-]/g,"").slice(0,30).replace(/^TLV:/,'TASE:');
 // Deterministic calculated levels follow UI switches; model prose keeps its original language.
@@ -134,7 +151,7 @@ function resetRequest({clearHistory=false}={}){
  pendingImage=null;form.querySelector('button').disabled=false;if($('cancelChat'))$('cancelChat').disabled=true;if(imageInput)imageInput.value='';if($('chatRequestState'))$('chatRequestState').textContent='';if($('chartCapturePanel'))$('chartCapturePanel').hidden=true;
 }
 $('cancelChat')?.addEventListener('click',()=>requestController?.abort());
-window.addEventListener('asaf:logout',()=>{resetRequest({clearHistory:true});log.replaceChildren();sessionStorage.removeItem(freeAiAccessKey);});
+window.addEventListener('asaf:logout',()=>{verifiedCrypto=null;resetRequest({clearHistory:true});log.replaceChildren();sessionStorage.removeItem(freeAiAccessKey);});
 function setAiStatus(text){if(aiStatus)aiStatus.textContent=text}
 async function shrinkImage(source){
  const isFile=typeof File!=="undefined"&&source instanceof File;
@@ -257,7 +274,8 @@ async function ask(q,extra={}){
   broadMarket=selectedAsset.researchOnly===true||correctionResearch||ownerWeb||!discovery&&(freshResearch||!extra.newsArticleId&&currentUSMarketIntent(question));
   const stockOpinion=!!selectedAsset.symbol&&/(?:מה דעתך|מה אתה חושב|ו?מה (?:עם|לגבי)|\b(?:what do you think|what about|your opinion|your take)\b)/iu.test(intentQuestion);
   const currentStockReference=/(?:מניה (?:הזו|הזאת|הנוכחית)|\b(?:this stock|that stock|current stock)\b)/iu.test(intentQuestion);
-  textResearch=giftOnly||!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&!stockOpinion&&!currentStockReference&&!selectedAsset.followup&&publicMarketResearchEligible(intentQuestion);
+  const bareCrypto=/^(?:(?:COINLORE:)?(?:BTC|ETH)(?:[-/]?USD)?|ה?ביטקוין|bitcoin|ethereum|אתריום)$/iu.test(intentQuestion.trim());
+  textResearch=giftOnly||!bareCrypto&&!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&!stockOpinion&&!currentStockReference&&!selectedAsset.followup&&publicMarketResearchEligible(intentQuestion);
   if(!broadMarket&&!discovery&&!extra.retryPayload&&!extra.newsArticleId&&journalIntent(question)){
    waiting.textContent='טיוטה ליומן המסחר';
    const answer='נפתחה טיוטת עסקה לבדיקה. השמירה מתבצעת רק בכפתור השמירה בטיוטה.';
@@ -291,7 +309,7 @@ async function ask(q,extra={}){
    const wantsAnalysis=/(?:תנתח|נתח|ניתוח|תסביר|הסבר|למה|מדוע|האם|מה דעתך|analy[sz]e|analysis|explain|why)/iu.test(intentQuestion);
    // Conceptual explanations can proceed without candles. Actual chart
    // analysis below must have matching data before contacting the model.
-   if(!wantsAnalysis){
+   if(!wantsAnalysis&&!(bareCrypto&&loaded?.source==='CoinLore')){
     renderChatReply(waiting,{before:localReceipt,answer:''});
     const chartContext={symbol:normSymbol(),source:loaded?.symbol===normSymbol()?loaded.source:'none',interval:loaded?.interval,receivedAt:loaded?.receivedAt};
     conversation.push({role:'user',content:question,chartContext},{role:'assistant',content:localReceipt,uiReceipt:true,chartContext});chatHistory.complete(conversation);conversation=conversation.slice(-400);
@@ -316,6 +334,25 @@ async function ask(q,extra={}){
   const learningQuestion=isLearningQuestion(intentQuestion);
   const context=broadMarket||textResearch||discovery||learningQuestion?null:currentContext();
   const activeData=context&&loaded?.symbol===normSymbol()?loaded:null;
+  if(activeData?.source==='CoinLore'&&authState.authenticated&&!giftOnly&&!extra.image&&!extra.newsArticleId&&!recovery&&
+    (analyzeChart||stockOpinion||bareCrypto||/ת?נתח|ניתוח|analy[sz]e/iu.test(intentQuestion))&&
+    hasAnalysisCandles(activeData,normSymbol(),$('marketInterval').value)){
+   if(verifiedCrypto?.data!==activeData||verifiedCrypto.id!==authState.memberId){
+    await loadMarketData({fromChat:true,signal:activeController.signal,isCurrent:()=>epoch===conversationEpoch});
+   }
+   if(epoch!==conversationEpoch||activeController.signal.aborted)return;
+   if(loaded&&loaded.symbol===activeData.symbol&&loaded.interval===activeData.interval&&loaded===verifiedCrypto?.data&&verifiedCrypto.id===authState.memberId){
+    const report=localCryptoReadout(loaded,requestLanguage);
+    if(report){
+     waiting.textContent=report;
+     const chartContext={symbol:loaded.symbol,source:'CoinLore',interval:loaded.interval,receivedAt:loaded.receivedAt};
+     conversation.push({role:'user',content:question,chartContext},{role:'assistant',content:'Local chart summary · '+loaded.symbol,uiReceipt:true,chartContext});
+     chatHistory.complete(conversation);conversation=conversation.slice(-400);
+     setAiStatus(requestLanguage==='he'?'ניתוח טכני מקומי · ללא חיוב AI':'Local technical analysis · No AI charge');
+     return;
+    }
+   }
+  }
   let allowIntrinioHistory=false;
   // The server independently enforces this gate. Check before screenshots or
   // payload preparation so an unavailable analysis has a useful local result.
@@ -608,7 +645,7 @@ async function loadMarketData({fromChat=false,signal,isCurrent=()=>true,scannerC
   }
   const bars=result.bars.slice(-CHART_HISTORY_LIMIT),meta={source:crypto?'CoinLore':intrinio?'Intrinio':'Twelve Data',...(intrinio?{internalResearchOnly:true}:{} ),interval,receivedAt:result.receivedAt,...marketSnapshotMetadata(result),...(crypto?{internalResearchOnly:true,coverage:result.coverage||'CoinLore aggregated crypto data',quote:result.quote,latestBarMayBePartial:result.latestBarMayBePartial===true}:{})};
   const context=datasetContext(symbol,bars,meta);
-  chartRevision++;lastVisibleChart=null;loaded={symbol,bars,context,...meta};localChart.setData(symbol,bars);
+  chartRevision++;lastVisibleChart=null;loaded={symbol,bars,context,...meta};if(crypto)verifiedCrypto={data:loaded,id:authState.memberId};localChart.setData(symbol,bars);
   if(!crypto&&!memberMode)sessionStorage.setItem(privateAccessKey,passcode);
   try{if(intrinio)sessionStorage.removeItem(key);else sessionStorage.setItem(key,JSON.stringify({symbol,bars,...meta}))}catch{}
   lastFetchBySymbol.set(fetchKey,Date.now());renderStatus();datasetReady();
