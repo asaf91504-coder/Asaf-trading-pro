@@ -346,10 +346,11 @@ async function ask(q,extra={}){
   const topicText=intentQuestion.trim();
   const tradeTopic=/(?:מומנטום|מקדי|MACD|נכנסתי|קניתי|my entry|bought|entered|כניס[הת]|להי?כנס|להיכנס|יציא[הת]|לצאת|למכור|לקנות|קני[יה]|סטופ|עצירת הפסד|מימוש|יעד|מטרת מחיר|ממוצע|סיכו[ין]|שווה|כדאי|תמיכ|התנגדו|מחזור|נפח מסחר|מגמה|תנודתיות|תוחלת|יחס סיכוי|פריצה|לונג|שורט|\b(?:(?:sma|ema|ma|rsi|atr)\s*\d*|stop(?:loss)?|risk|reward|exit|entry|buy|sell|enter|targets?|take profit|moving averages?|support|resistance|volume|trend|breakout)\b)/iu.test(topicText)
    &&!/(?:מה זה|מהו המושג|איך מחשבים|איך לחשב|איך משתמשים|אל תנתח|לא לנתח|מה המשמעות של|הגדרה של|what is an? |how to calculate|define |חדשות|דוחות|קרדיט|מנוי|סיסמה|כניסה לאתר|כניסה לחשבון)/iu.test(topicText)
-   &&!extra.newsArticleId&&!extra.image&&!giftOnly;
+   &&!extra.newsArticleId&&!extra.image&&!giftOnly&&!isLearningQuestion(topicText)
+   &&!/(?:הוסף|תוסיף|סמן|צייר|תצייר|הסר|draw|add |remove )/iu.test(topicText);
   const cleaned=tradeTopic?topicText.replace(/\b(?:btc|eth|aapl|msft|nvda|tsla|mu|spy)\b/giu,t=>t.toUpperCase()).replace(/\b(?:sma|ema|ma|rsi|atr)\s*\d*\b/giu,' ').replace(/\b(?:entry|exit|macd|stop|loss|volume|targets?|buy|sell|risk|reward|take|profit)\b/giu,' '):topicText;
-  const resolved=tradeTopic?questionAssetResolution(cleaned,{history:[]}):null;
-  const entryFollow=tradeTopic&&!resolved.symbol&&resolved.status!=='ambiguous'&&
+  const resolved=tradeTopic?questionAssetResolution(cleaned,{history:conversation}):null;
+  const entryFollow=tradeTopic&&(!resolved.symbol||resolved.symbol===loaded?.symbol)&&resolved.status!=='ambiguous'&&
    !/\b[A-Za-z]{1,6}:[A-Za-z0-9.]+|\b[A-Z]{2,6}\b/.test(cleaned)&&
    (resolved.status!=='unknown'||/^(?:מה|ומה|תן|תראה|איפה|מתי|האם|כמה|איך|אז|נקוד|ממוצע|יציאה|כניסה|סטופ|יעד)/u.test(topicText)&&!/(?:מניית|מניה של|על מניה|של חברת|על חברת)/u.test(topicText))&&
    loaded?.source==='CoinLore'&&loaded.symbol===normSymbol();
