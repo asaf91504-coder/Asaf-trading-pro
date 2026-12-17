@@ -75,7 +75,7 @@ function localCryptoReadout(data,lang,question=""){
  const zone=ready&&trend===0&&p>level&&q>level&&validVolume&&last.volume>volume&&q-level<=atr;
  const plan=!ready?'':zone?say('אזור כניסה לפי הכלל מעל $'+n(level)+' ועד $'+n(level+atr)+' · ציטוט אחרון $'+n(q),'Entry zone above $'+n(level)+' up to $'+n(level+atr)):
  say('אין כניסה מאושרת כעת. הרמה הבאה למעקב היא $'+n(hi)+'. נדרשת סגירה יומית מעליה במגמה חיובית ובמחזור מעל ממוצע 20 הימים.','No confirmed entry. Watch for a bullish daily close above $'+n(hi)+' on above-average volume.');
- const wantExit=/מומנטום|מקדי|MACD|נכנסתי|קניתי|my entry|bought|entered|יציא|לצאת|סטופ|הפסד|למכור|מימוש|יעד|סיכו|exit|stop|sell|target|profit|risk/iu.test(question);
+ const wantExit=/נכנסתי|קניתי|my entry|bought|entered|יציא|לצאת|סטופ|הפסד|למכור|מימוש|יעד|סיכו|exit|stop|sell|target|profit|risk/iu.test(question);
  const wantEntry=/כניס|להי?כנס|כדאי|שווה|לקנות|entry|enter|buy/iu.test(question);
  const wantMA=/ממוצע|\b(?:ema|sma|ma)\d*|moving average/iu.test(question);
  const wantLevels=/תמיכ|התנגדו|support|resistance/iu.test(question);
@@ -344,10 +344,10 @@ async function ask(q,extra={}){
   const giftOnly=authState.giftChatOnly===true;
   const intentQuestion=window.asafCanonicalPrompt?.(question)||question;
   const topicText=intentQuestion.trim();
-  const tradeTopic=/(?:נכנסתי|קניתי|my entry|bought|entered|כניס[הת]|להי?כנס|להיכנס|יציא[הת]|לצאת|למכור|לקנות|קני[יה]|סטופ|עצירת הפסד|מימוש|יעד|מטרת מחיר|ממוצע|סיכו[ין]|שווה|כדאי|תמיכ|התנגדו|מחזור|נפח מסחר|מגמה|תנודתיות|תוחלת|יחס סיכוי|פריצה|לונג|שורט|\b(?:(?:sma|ema|ma|rsi|atr)\s*\d*|stop(?:loss)?|risk|reward|exit|entry|buy|sell|enter|targets?|take profit|moving averages?|support|resistance|volume|trend|breakout)\b)/iu.test(topicText)
+  const tradeTopic=/(?:מומנטום|מקדי|MACD|נכנסתי|קניתי|my entry|bought|entered|כניס[הת]|להי?כנס|להיכנס|יציא[הת]|לצאת|למכור|לקנות|קני[יה]|סטופ|עצירת הפסד|מימוש|יעד|מטרת מחיר|ממוצע|סיכו[ין]|שווה|כדאי|תמיכ|התנגדו|מחזור|נפח מסחר|מגמה|תנודתיות|תוחלת|יחס סיכוי|פריצה|לונג|שורט|\b(?:(?:sma|ema|ma|rsi|atr)\s*\d*|stop(?:loss)?|risk|reward|exit|entry|buy|sell|enter|targets?|take profit|moving averages?|support|resistance|volume|trend|breakout)\b)/iu.test(topicText)
    &&!/(?:מה זה|מהו המושג|איך מחשבים|איך לחשב|איך משתמשים|אל תנתח|לא לנתח|מה המשמעות של|הגדרה של|what is an? |how to calculate|define |חדשות|דוחות|קרדיט|מנוי|סיסמה|כניסה לאתר|כניסה לחשבון)/iu.test(topicText)
    &&!extra.newsArticleId&&!extra.image&&!giftOnly;
-  const cleaned=tradeTopic?topicText.replace(/\b(?:btc|eth|aapl|msft|nvda|tsla|mu|spy)\b/giu,t=>t.toUpperCase()).replace(/\b(?:sma|ema|ma|rsi|atr)\s*\d*\b/giu,' ').replace(/\b(?:entry|exit|stop|loss|volume|targets?|buy|sell|risk|reward|take|profit)\b/giu,' '):topicText;
+  const cleaned=tradeTopic?topicText.replace(/\b(?:btc|eth|aapl|msft|nvda|tsla|mu|spy)\b/giu,t=>t.toUpperCase()).replace(/\b(?:sma|ema|ma|rsi|atr)\s*\d*\b/giu,' ').replace(/\b(?:entry|exit|macd|stop|loss|volume|targets?|buy|sell|risk|reward|take|profit)\b/giu,' '):topicText;
   const resolved=tradeTopic?questionAssetResolution(cleaned,{history:[]}):null;
   const entryFollow=tradeTopic&&!resolved.symbol&&resolved.status!=='ambiguous'&&
    !/\b[A-Za-z]{1,6}:[A-Za-z0-9.]+|\b[A-Z]{2,6}\b/.test(cleaned)&&
