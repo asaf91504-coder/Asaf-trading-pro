@@ -15,15 +15,16 @@ export async function executeChartActions(input,tools){
  const selected=symbols[0];
  if(selected){
   const current=tools.getSymbol(),same=selected.symbol===current||(!selected.symbol.includes(':')||!current.includes(':'))&&selected.symbol.split(':').at(-1)===current.split(':').at(-1);
-  if(!same){tools.selectSymbol(selected.symbol);changed=true;messages.push('נבחרה המניה '+selected.symbol+'.');}
-  else messages.push('המניה הפעילה: '+current+'.');
+  const crypto=/^COINLORE:/u.test(same?current:selected.symbol);
+  if(!same){tools.selectSymbol(selected.symbol);changed=true;messages.push((crypto?'נבחר מטבע הקריפטו ':'נבחרה המניה ')+selected.symbol+'.');}
+  else messages.push((crypto?'מטבע הקריפטו הפעיל: ':'המניה הפעילה: ')+current+'.');
  }
  // Fetch exactly once, only when explicitly requested actions need missing data.
  const needsData=selected||actions.some(a=>['levels','trendlines','tradelevels','pattern','style'].includes(a.type)||a.type==='indicator'&&a.enabled);
  if(needsData&&!tools.getData()){
   dataLoadAttempted=true;
   try{await tools.fetchData();check();messages.push('נתוני הספק נטענו לגרף.');changed=true;}
-  catch(error){check();messages.push('לא נטענו נתוני מניה: '+error.message);}
+  catch(error){check();messages.push((/^COINLORE:/u.test(tools.getSymbol())?'לא נטענו נרות הקריפטו: ':'לא נטענו נתוני מניה: ')+error.message);}
  }
  for(const action of actions){
   check();

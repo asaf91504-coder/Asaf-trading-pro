@@ -44,9 +44,10 @@ export const chartCompanyAliases=[
 ];
 const escapeRE=text=>text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const boundary='[\\p{L}\\p{N}_]';
-function termRE(term){return new RegExp('(?<!'+boundary+')(?:ו|ב|ל|של)?'+escapeRE(term)+'(?!'+boundary+')','iu')}
+// Crypto names also take the Hebrew article ("הביטקוין"); company names do not.
+function termRE(term,article=false){return new RegExp('(?<!'+boundary+')(?:ו|ב|ל|של)?'+(article&&/^[\u0590-\u05ff]/u.test(term)?'(?:ה)?':'')+escapeRE(term)+'(?!'+boundary+')','iu')}
 const companies=chartCompanyAliases;
-const companyMatchers=companies.map(([symbol,aliases])=>({symbol,matchers:aliases.map(termRE)}));
+const companyMatchers=companies.map(([symbol,aliases])=>({symbol,matchers:aliases.map(alias=>termRE(alias,symbol.startsWith('COINLORE:')))}));
 const normalize=text=>text.normalize('NFKC').replace(/[״“”]/g,'"').replace(/[׳’]/g,"'").replace(/\s+/g,' ').trim();
 // Expand an explicit list of average periods without inferring unsupported values.
 const expandAverageList=text=>text.replace(/ממוצע(?:ים)?(?:\s+נע(?:ים)?)?\s*(?:של\s*)?(\d+(?:\s*(?:,\s*ו?|ו|and)\s*\d+)+)/giu,(_,periods)=>[...periods.matchAll(/\d+/g)].map(match=>'ממוצע '+match[0]).join(' ו'));

@@ -44,12 +44,19 @@ function catalogueMentions(text){
  const words=nameKey(masked).split(' '),matches=[];
  for(let start=0;start<words.length;start++)for(let end=start+1;end<=Math.min(words.length,start+maxNameWords);end++){
   const name=words.slice(start,end).join(' '),plain=name.replace(/^(?:של|ו|ב|ל)(?=[\u0590-\u05ff])/u,'');
-  const entry=nameSymbols.get(name)||nameSymbols.get(plain),symbols=entry?.symbols;
+  // Crypto names take the Hebrew article ("הביטקוין", "על האתריום"). Only a
+  // crypto identity may match after removing it, so company names are unchanged.
+  const article=name.replace(/^(?:של|ש|ו|ב|ל|כ|מ)?ה(?=[\u0590-\u05ff]{2})/u,''),cryptoEntry=article!==name?nameSymbols.get(article):null;
+  const entry=nameSymbols.get(name)||nameSymbols.get(plain)||(cryptoEntry&&[...cryptoEntry.symbols].every(symbol=>symbol.startsWith('COINLORE:'))?cryptoEntry:null),symbols=entry?.symbols;
   if(symbols)matches.push({name,index:start,end,symbols:[...symbols]});
  }
  return matches;
 }
 const followupAssetRE=/^(?:ו?מה|ואיפה|איפה|ומה לגבי|ומה עם|what|and what|where|and where).{0,100}(?:שלה|שלו|שלהם|הסטופ|התמיכה|ההתנגדות|המגמה|\b(?:its|her|it|stop|support|resistance|trend)\b)/iu;
+// A pronoun-only analysis request ("תנתח לי אותה") refers to the asset of the
+// latest resolved user turn, so a follow-up keeps that asset and its data source.
+const pronounAnalysisRE=/^(?:ו?(?:ת?נתח|תבדוק|בדוק)|(?:and\s+)?(?:analy[sz]e|check))\s+(?:לי\s+|for\s+me\s+)?(?:את\s+)?(?:אותה|אותו|אותם|אותן|זה|זאת|it|this|that)(?:\s+(?:בבקשה|עכשיו|please|now))?\s*[?!.]*$/iu;
+const followupQuestion=text=>followupAssetRE.test(text)||pronounAnalysisRE.test(text);
 export function questionAssetResolution(value,{history=[]}={}){
  const text=String(value||'').normalize('NFKC').trim();
  if(!text||text.length>6000||isLearningQuestion(text))return {status:'none',symbol:null,candidates:[]};
@@ -87,12 +94,12 @@ export function questionAssetResolution(value,{history=[]}={}){
  if(needsSeries)return {status:'ambiguous',symbol:null,candidates:candidates.slice(0,8)};
  if(found.size===1){const symbol=candidates[0].symbol,identity=assetIdentity(symbol);if(symbol.startsWith('TASE:')&&!identity)return {status:'unknown',symbol:null,candidates:[]};return {status:'resolved',symbol,candidates,...(identity?.researchOnly?{researchOnly:true,market:identity.market}: {})};}
  if(found.size>1)return {status:'ambiguous',symbol:null,candidates:candidates.slice(0,8)};
- if(followupAssetRE.test(text)&&Array.isArray(history)){
+ if(followupQuestion(text)&&Array.isArray(history)){
   for(const turn of history.slice(-40).reverse()){
    if(turn?.role!=='user'||typeof turn.content!=='string')continue;
    const prior=questionAssetResolution(turn.content);
    if(prior.status==='resolved')return {...prior,followup:true};
-   if(prior.status!=='none'||!followupAssetRE.test(turn.content))break;
+   if(prior.status!=='none'||!followupQuestion(turn.content))break;
   }
  }
  const namedRequest=/^(?:מה (?:דעתך|אתה חושב) על|ו?מה (?:עם|לגבי)|(?:ת?נתח)(?: את)?(?: מניית)?|what (?:do you think|is your (?:opinion|take)) (?:of|about)|what about|analy[sz]e(?: the stock)?|stock)\s+([^?!,;]+)[?!.,;]*$/iu.exec(text);

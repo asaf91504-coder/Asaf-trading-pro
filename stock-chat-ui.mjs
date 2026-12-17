@@ -68,7 +68,9 @@ const cryptoIntervals=new Set(['1day']);
 function cryptoResearchSymbol(value){
  const symbol=String(value||'').toUpperCase();
  if(symbol.startsWith('COINLORE:'))return symbol;
- if(/^(?:BTC|ETH)-?USD$/.test(symbol))return 'COINLORE:'+symbol.replace('-','');
+ // Bare BTC/ETH and their USD pairs are the supported CoinLore research
+ // assets; exchange-qualified tickers such as NYSEARCA:BTC remain stocks.
+ const pair=/^(BTC|ETH)(?:[-/]?USD)?$/.exec(symbol);if(pair)return 'COINLORE:'+pair[1]+'USD';
  return null;
 }
 function datasetContext(symbol,bars,meta){
@@ -583,7 +585,7 @@ async function loadMarketData({fromChat=false,signal,isCurrent=()=>true,scannerC
   let markedRequest;
   if(scannerContext){const selection=JSON.stringify({symbol,interval,scannerContext,language:globalThis.document?.documentElement?.lang||'he'});if(loadMarketData.pendingMarked?.selection!==selection)loadMarketData.pendingMarked={selection,requestId:globalThis.crypto.randomUUID()};markedRequest=loadMarketData.pendingMarked;}
   const response=await fetch(crypto?'/.netlify/functions/crypto-research':intrinio?'/.netlify/functions/intrinio-research':memberMode?'/.netlify/functions/public-market':'/.netlify/functions/market',{
-   method:'POST',signal,credentials:'same-origin',headers:{'Content-Type':'application/json',...(!crypto&&!memberMode?{'x-asaf-market-access':passcode}:{})},body:JSON.stringify({symbol,interval,language:globalThis.document?.documentElement?.lang||'he',...(scannerContext?{scannerContext,cachedOnly:true,requestId:markedRequest.requestId}:{}),...(cachedOnly?{cachedOnly:true}:{})})
+   method:'POST',signal,credentials:'same-origin',headers:{'Content-Type':'application/json',...(!crypto&&!memberMode?{'x-asaf-market-access':passcode}:{})},body:JSON.stringify({symbol,interval,...(crypto||intrinio?{}:{language:globalThis.document?.documentElement?.lang||'he'}),...(scannerContext?{scannerContext,cachedOnly:true,requestId:markedRequest.requestId}:{}),...(cachedOnly?{cachedOnly:true}:{})})
   });
   let result;try{result=await response.json()}catch{throw Error('פונקציית הנתונים החזירה תשובה לא תקינה.');}
   if(markedRequest&&(response.ok||result.request?.state==='failed')&&loadMarketData.pendingMarked===markedRequest)loadMarketData.pendingMarked=null;

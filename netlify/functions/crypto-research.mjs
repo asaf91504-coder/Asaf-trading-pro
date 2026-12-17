@@ -14,7 +14,7 @@ export function createCryptoResearchHandler({env=process.env,run=command,fetcher
   if(!(env.ASAF_ADMIN_MEMBER_IDS||'').split(',').map(value=>value.trim()).includes(user.id))return reply({error:'מחקר הקריפטו זמין למנהל בלבד.'},403);
   const raw=await request.text();if(Buffer.byteLength(raw,'utf8')>1024)return reply({error:'Request too large'},413);
   let body;try{body=JSON.parse(raw)}catch{return reply({error:'Invalid JSON'},400)}
-  if(!body||Array.isArray(body)||typeof body.symbol!=='string'||Object.keys(body).some(key=>!['symbol','interval'].includes(key)))return reply({error:'Invalid request'},400);
+  if(!body||Array.isArray(body)||typeof body.symbol!=='string'||body.language!==undefined&&(typeof body.language!=='string'||body.language.length>16)||Object.keys(body).some(key=>!['symbol','interval','language'].includes(key)))return reply({error:'Invalid request'},400);
   cryptoResearchSelection(body.symbol,body.interval??'1day');
   return reply(await readCryptoSnapshot({selected:body.symbol,interval:body.interval??'1day',env,run,fetcher,now:now()}));
  }catch(error){return reply({error:error instanceof CryptoResearchError?error.message:'חיבור מחקר הקריפטו אינו זמין.'},error instanceof CryptoResearchError?error.status:503)}

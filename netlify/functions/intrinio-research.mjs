@@ -14,7 +14,7 @@ export function createIntrinioHandler({env=process.env,run=command,fetcher=fetch
   if(!(env.ASAF_ADMIN_MEMBER_IDS||'').split(',').map(s=>s.trim()).includes(user.id))return reply({error:'ניסיון Intrinio זמין לבעל הפרויקט בלבד.'},403);
   const raw=await request.text();if(Buffer.byteLength(raw)>1024)return reply({error:'Request too large'},413);
   let body;try{body=JSON.parse(raw)}catch{return reply({error:'Invalid JSON'},400)}
-  if(!body||Array.isArray(body)||typeof body.symbol!=='string'||Object.keys(body).some(k=>!['symbol','interval'].includes(k)))return reply({error:'Invalid request'},400);
+  if(!body||Array.isArray(body)||typeof body.symbol!=='string'||body.language!==undefined&&(typeof body.language!=='string'||body.language.length>16)||Object.keys(body).some(k=>!['symbol','interval','language'].includes(k)))return reply({error:'Invalid request'},400);
   return reply(await readIntrinioSnapshot({selected:body.symbol,interval:body.interval??'1day',env,run,fetcher,now:now()}));
  }catch(e){return reply({error:e instanceof IntrinioError?e.message:'שירות נתוני Intrinio אינו זמין.'},e instanceof IntrinioError?e.status:503)}
 };}

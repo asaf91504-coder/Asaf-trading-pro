@@ -12,7 +12,7 @@ export function cryptoResearchSelection(selected,interval='1day'){
  if(typeof selected!=='string'||typeof interval!=='string'||!Object.hasOwn(periods,interval))throw new CryptoResearchError('סימול קריפטו או טווח זמן אינם נתמכים.',400);
  const value=selected.trim().toUpperCase(),parts=value.split(':');
  if(parts.length>2||parts.length===2&&parts[0]!=='COINLORE')throw new CryptoResearchError('מחקר הקריפטו תומך ב־CoinLore בלבד.',400);
- const ticker=parts.at(-1).replace(/^BTC-USD$/,'BTCUSD').replace(/^ETH-USD$/,'ETHUSD');
+ const ticker=parts.at(-1).replace(/^(BTC|ETH)(?:[-/]?USD)?$/,'$1USD');
  if(!Object.hasOwn(products,ticker))throw new CryptoResearchError('מחקר הקריפטו תומך ב־BTC-USD וב־ETH-USD בלבד.',400);
  return {symbol:'COINLORE:'+ticker,product:products[ticker],interval,granularity:periods[interval]};
 }
