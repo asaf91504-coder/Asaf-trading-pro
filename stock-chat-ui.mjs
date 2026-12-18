@@ -553,7 +553,9 @@ async function ask(q,extra={}){
    if(response.status===401)sessionStorage.removeItem(freeAiAccessKey);
    const creditError=data?.code==='credits_exhausted'&&typeof data.error==='string'?window.asafTranslate?.(data.error):null;
    if(response.status>=400&&response.status<500&&!data?.request&&response.status!==409)chatRequests.resolve(preparedPayload.requestId,authState.memberId);
-   if(data?.error?.includes?.('עותק הנתונים בשרת השתנה')&&activeData===loaded&&loaded?.source==='Twelve Data'&&epoch===conversationEpoch&&!preparedPayload.requestStatusOnly){
+   if(data?.error?.includes?.('עותק הנתונים בשרת השתנה')&&!recovery&&preparedPayload?.useServerMarket===true&&loaded?.source==='Twelve Data'
+     &&preparedPayload.symbol===loaded.symbol&&preparedPayload.interval===loaded.interval&&preparedPayload.chartRevision===chartRevision
+     &&normSymbol()===loaded.symbol&&$('marketInterval').value===loaded.interval&&epoch===conversationEpoch&&!preparedPayload.requestStatusOnly){
     // Restore only the chart. Never repeat a paid chat request automatically.
     await loadMarketData({fromChat:true,cachedOnly:true,signal:activeController.signal,isCurrent:()=>epoch===conversationEpoch});
     chatRequests.resolve(preparedPayload.requestId,authState.memberId);
