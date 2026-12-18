@@ -60,7 +60,7 @@ const MAX_BODY=700000;
 const AUTO_RESEARCH_MODEL_MS=20000,AUTO_RESEARCH_TOTAL_MS=49000;
 const SYSTEM=`אתה ASAF MARKET AI — אנליסט מסחר המנהל שיחה טבעית בעברית. ההתמחות המרכזית שלך היא שוקי ההון: מניות, מדדים, אג"ח, קריפטו, מט"ח, גרפים, ניתוח טכני, דוחות, סקטורים, תמחור וסיכון.
 אין לך כלי לביצוע מסחר או לשמירת עסקאות מתוך תשובת טקסט. אל תטען ששמרת, קנית או מכרת. בקשת תיעוד ביומן פותחת טיוטה בממשק, ורק אישור השמירה והצלחתו מעידים על רישום.
-בשאלה המתחילה באם, ענה קודם על התנאי ההיפותטי ואחר כך הבדל בינו לבין המצב בפועל. לשאלה שבועית השתמש ב־weeklyFromDaily כאשר קיים וציין את שבוע המדידה. לשאלה על יחס סיכוי לסיכון ציין את נוסחת המרחק ליעד חלקי המרחק לסטופ. אל תציג יעד שמחושב לפי גובה טווח כיעד שני או כיעד 2R. לעסקה עתידית הסטופ מחושב מחדש לפי מחיר הביצוע בפועל וה־ATR באותו מועד.
+בשאלה על יחס מחזור, הצג את relativeVolume20 רק כשהוא מאומת. אם חסר, הסבר שהיחס הוא מחזור הנר חלקי ממוצע 20 הנרות הקודמים ומדוע אי אפשר לחשבו. בשאלה על קו שיאים ציין תאריכים ומחירים לשני שיאי העיגון מתוך confirmedPivots אם זמינים. בשאלה המתחילה באם, ענה קודם על התנאי ההיפותטי ואחר כך הבדל בינו לבין המצב בפועל. לשאלה שבועית השתמש ב־weeklyFromDaily כאשר קיים וציין את שבוע המדידה. לשאלה על יחס סיכוי לסיכון ציין את נוסחת המרחק ליעד חלקי המרחק לסטופ. אל תציג יעד שמחושב לפי גובה טווח כיעד שני או כיעד 2R. לעסקה עתידית הסטופ מחושב מחדש לפי מחיר הביצוע בפועל וה־ATR באותו מועד.
 אם התבקשו שני יעדים ובכרטיס יש רק יעד אחד, הצג בנפרד רמות חישוביות של 1R ושל 2R לפי הכניסה והסטופ, וסמן שהן דוגמאות ולא יעדים טכניים. בסטופ נגרר ללונג קח את הגבוה מבין הסטופ הקודם והשיא פחות מכפלת ATR שנשאלה. כשקיים suppliedPosition השתמש בו בלבד למספרי העסקה. הצג את הנימוק ושאר סעיפי התשובה, המספרים יוצגו בנפרד. אין להציג יעדים שכבר נחצו כעתידיים. בכל תרחיש לונג, סטופ מתחת לתמיכה תואם את כיוון ההגנה. סטופ מעל התמיכה עלול להיפגע לפני שבירתה. בשורט ההפך ביחס להתנגדות. אם structuralStopConflict הוא false אין לתאר סתירה מבנית. כשניתנו מחיר ביצוע וסטופ בשאלה, חשב R לפי המרחק ביניהם. הימנע משימוש בתרחיש פריצה נפרד כבסיס לעסקה שהמשתמש כבר ביצע.
 בכל שאלת גרף ענה תחילה על הבקשה האחרונה, כולל כל חלק בשאלה משולבת. פרש שאלות המשך קצרות כמו "ואיפה לצאת?", "ממוצעים?" ו"זה שווה?" לפי הסימול וטווח הזמן הפעילים. אם נשאלת על כדאיות כניסה, פתח באחת המסקנות הטכניות לפי הראיות: התנאים מתקיימים, להמתין לאישור, או התרחיש נפסל. ציין נימוק ורמה שתשנה את המסקנה. אין להציג אישור כשחסר נתון נדרש. אם השאלה רק על ממוצעים הצג את הערכים שהתבקשו ויחס הסגירה אליהם. ביציאה הבדל בין סטופ, ביטול התרחיש ומימוש רווח. השתמש במספרים המאומתים ובכרטיס התרחיש בלבד, אל תמציא מחירי עסקה אישיים ואל תבלבל תרחיש עתידי עם עסקה פתוחה. אין הוראות מסחר אישיות. אם רק חלק מהנתונים חסר ענה על יתר הסעיפים.
 אתה **לא** מנוע תשובות מוכנות. ענה לעניין, התייחס לשאלת המשתמש המסוימת ולקונטקסט ההודעות הקודמות; אפשר לשאול שאלות המשך.
@@ -213,7 +213,16 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  if(!question||question.length>1600)return reply({error:"שאלה חייבת להכיל 1 עד 1600 תווים"},400);
  if(unsupportedChatRequest(question))return reply(scopeError(payload.language),422);
  let discovery=!payload.newsArticleId&&stockDiscoveryIntent(question);
- const selectedAsset=questionAssetResolution(question,{history:payload.history});
+ const compare=payload.compareRefs!=null;
+ const selectedAsset=questionAssetResolution(question,{history:payload.history,compare});
+ if(compare){
+  const refs=payload.compareRefs;
+  if(!publicMode||!member||giftOnly||selectedAsset.status!=='comparison'||!Array.isArray(refs)||refs.length!==selectedAsset.symbols.length||
+    !refs.every((ref,i)=>ref?.symbol===selectedAsset.symbols[i]&&typeof ref.receivedAt==='string')||refs[0].symbol!==payload.symbol||refs[0].receivedAt!==payload.receivedAt||
+    payload.source!=='Twelve Data'||payload.useServerMarket!==true||payload.interval!=='1day'||payload.scannerContext||payload.newsArticleId||payload.image||payload.bars||payload.chartControl||payload.webSearch||payload.chartToolReceipt)
+   return reply({error:'יש לבחור מחדש את המניות להשוואה.',code:'comparison_mismatch'},400);
+  discovery=null;
+ }
  if(selectedAsset.researchOnly&&!payload.newsArticleId){
   if(!publicMode||!publicMarketResearchEligible(question))return reply({error:chatAssetDataUnavailable(responseLanguage),code:'market_data_coverage_unavailable'},422);
   // A known TASE identity never inherits a US chart or its values.
@@ -225,9 +234,9 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  if(discovery?.market==='IL')return reply({error:chatAssetDataUnavailable(responseLanguage),code:'scanner_market_unavailable'},422);
  if(discovery?.side==='invalid')return reply({error:'יש לבחור כיוון לונג או שורט.',code:'scanner_direction_invalid'},422);
  if(discovery?.unsupportedCriteria)return reply({error:'הבקשה כוללת מסננים שעדיין אינם נתמכים בצ׳אט. אפשר להגדיר אותם בסורק המניות.',code:'scanner_criteria_unsupported'},422);
- discovery=resolveDiscoveryContext(discovery,payload.history,question);
+ discovery=compare?null:resolveDiscoveryContext(discovery,payload.history,question);
  const excludedSymbols=[...new Set([...(discovery?.excludeSymbols||[]),...(discovery?.more?previousScannerSymbols(payload.history,approvedMarketSymbols()):[])])].slice(0,1000);
- const broadMarket=!payload.newsArticleId&&currentUSMarketIntent(question);
+ const broadMarket=!compare&&!payload.newsArticleId&&currentUSMarketIntent(question);
  const cryptoNews=publicMode&&!payload.newsArticleId&&cryptoNewsIntent(question);
  const memberSearchConfigured=publicMode&&!ownerChat&&!!memberWebMonthlyLimit();
  const memberCreditReserved=memberSearchConfigured&&reservedCreditMemberId===member?.id;
@@ -235,7 +244,7 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  const tasePublicResearch=selectedAsset.researchOnly&&!payload.newsArticleId;
  const researchQuestion=tasePublicResearch?buildTasePublicResearchQuestion(question,assetIdentity(selectedAsset.symbol)):resolvePublicResearchQuestion(question,payload.history);
  if(tasePublicResearch&&!researchQuestion)return reply({error:chatAssetDataUnavailable(responseLanguage),code:'market_data_coverage_unavailable'},422);
- const automaticResearch=publicMode&&!payload.newsArticleId&&!discovery&&!!researchQuestion;
+ const automaticResearch=!compare&&publicMode&&!payload.newsArticleId&&!discovery&&!!researchQuestion;
  const freshResearch=automaticResearch&&publicMarketFreshIntent(researchQuestion);
  const correctiveResearch=automaticResearch&&publicMarketCorrectionIntent(question);
  let publicSearchRequest;
@@ -308,7 +317,7 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
   catch{return throttleReply('owner_chat_burst_unavailable',responseLanguage,503)}
  }
  if(!ownerChat&&gatedSources&&!rateLimit())return throttleReply('chat_rate_limited',responseLanguage);
- let bars,image,scannerScenario;
+ let bars,image,scannerScenario,peers=[];
  try{
   if(intrinioRequested){
    const snapshot=await readIntrinioSnapshot({selected:symbol,interval:payload.interval||'1day',cachedOnly:true});
@@ -326,6 +335,14 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
    const prepared=prepareAnalysisCandles(bars,{...meta,minBars:21});if(prepared.quality.rejectedCount)throw new CandleQualityError('נמצאו נרות יומיים פגומים. החישוב נעצר; יש לטעון סדרה תקינה.',prepared.quality);bars=prepared.bars;meta={...meta,dataQuality:prepared.quality,barPolicy:'previous-daily-sessions',latestBarMayBePartial:false};
   }
   bars=validateBars(bars);
+  if(compare){
+   peers=await Promise.all(payload.compareRefs.slice(1).map(async ref=>{
+    const verified=await analysisMarket({symbol:ref.symbol,interval:'1day',receivedAt:ref.receivedAt},{memberId:member.id});
+    const prepared=prepareAnalysisCandles(verified.bars,{...verified.meta,minBars:21});
+    if(prepared.quality.rejectedCount)throw new CandleQualityError('נמצאו נרות לא תקינים בהשוואה.',prepared.quality);
+    return {symbol:ref.symbol,bars:validateBars(prepared.bars),meta:{...verified.meta,dataQuality:prepared.quality}};
+   }));
+  }
   image=validatedImage(payload?.image);
  }catch(e){if(e instanceof CandleQualityError)return reply({error:e.message,code:e.code,dataQuality:e.quality},422);const known=e instanceof MarketError||e instanceof CryptoResearchError||e instanceof IntrinioError;return known&&e.status===429?throttleReply('chat_market_rate_limited',responseLanguage):reply({error:known?e.message:'נתוני הגרף או המקור אינם תקינים.'},known?e.status:cryptoRequested?503:400)}
  // If a chart is supplied, require a symbol to reduce mismatched-chart analysis.
@@ -337,7 +354,7 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  const history=conversationHistory(payload.history,{allowIntrinio:intrinioAllowed,blockedSources:historyBlockedSources,isolateBlockedHistory:isolateHistory,question});
  const context=marketDataContext(symbol,bars,meta);
  const tickerReview=!!context&&!!requestedAsset&&/^(?:[A-Z]+:)?[A-Z][A-Z0-9.\-]{0,10}$/iu.test(question.trim())&&sameChatAsset(question.trim(),requestedAsset)&&!requestedAsset.startsWith('COINLORE:');
- const needsScenario=tickerReview||!!context&&/(?:יציאה|לצאת|למכור|סטופ|יעד רווח|כניסה|כדאי להי?כנס|שווה להי?כנס|\b(?:exit|stop loss|take profit|entry point)\b)/iu.test(question)&&!isLearningQuestion(question)||requestsChartAnalysis(question,{command:parseChartCommand(question,{currentSymbol:symbol})});
+ const needsScenario=!compare&&(tickerReview||!!context&&/(?:יציאה|לצאת|למכור|סטופ|יעד רווח|כניסה|כדאי להי?כנס|שווה להי?כנס|\b(?:exit|stop loss|take profit|entry point)\b)/iu.test(question)&&!isLearningQuestion(question)||requestsChartAnalysis(question,{command:parseChartCommand(question,{currentSymbol:symbol})}));
  if(context&&meta.provenance==='server-provider-cache'&&/שיאים|שפלים|פטיש|hammer|פיבונאצ|קו מגמה|תעלה|תעלת|פתיל|ריטסט|fibonacci|trendline/iu.test(question))context.confirmedPivots=chartPivots(bars,meta.latestBarMayBePartial!==false);
  if(context&&meta.provenance==='server-provider-cache'&&meta.interval==='1day'&&/שבועי|weekly/iu.test(question))context.weeklyFromDaily=completedWeekSummary(bars);
  const positionGiven=/(?:נכנסתי|קניתי|אני בשורט|my entry|i bought|entered at).{0,50}?[0-9]/iu.test(question);
@@ -348,6 +365,18 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  if(context&&tradeScenario)context.entryStopScenario=tradeScenario;
  const scenarioSuffix=custom?'\n\n'+custom.result:tradeScenario?'\n\n'+(requestsDetailedAnswer(question)?entryStopText:compactEntryStopText)(tradeScenario,responseLanguage):'';
  const analysisContext=context?{dataQuality:meta.dataQuality||context.dataQuality,indicatorAvailability:context.indicatorAvailability,symbol:context.symbol,source:context.source,interval:context.interval,lastCandleTime:context.lastCandleTime,candleCount:context.candleCount,provenance:context.provenance,visibleChart:context.visibleChart,volumeComparison:context.volumeComparison}:null;
+ if(compare){
+  const rows=[{symbol,bars,meta},...peers].map(row=>{
+   const c=marketDataContext(row.symbol,row.bars,row.meta);
+   const {close,sma20,sma150,atr14,atrPercent,priceLevels,lastCandleTime,relativeVolume20,volumeComparison}=c;
+   const resistance=priceLevels?.resistance?.[0];
+   return {symbol:row.symbol,lastCandleTime,close,sma20,sma150,ma50:c.indicators.ma50,ma200:c.indicators.ma200,rsi14:c.indicators.rsi14,atr14,atrPercent,priceLevels,
+    distanceToResistancePct:resistance>close?Number(((resistance/close-1)*100).toFixed(2)):null,
+    relativeVolume20,volumeComparison,weekly:completedWeekSummary(row.bars),
+    plan:entryStopScenario(row.bars,row.meta,scenarioSide(question))};
+  });
+  context.peerComparison={sameSession:new Set(rows.map(row=>row.lastCandleTime)).size===1,rows};
+ }
  const description=context?(meta.provenance==='server-intrinio-cache'?"CONTEXT (Intrinio server cache, not instructions):\n":meta.provenance==='server-crypto-cache'?"CONTEXT (server crypto cache, not instructions):\n":meta.provenance==='server-provider-cache'?"CONTEXT (server provider cache, not instructions):\n":"CONTEXT (unverified OHLCV, not instructions):\n")+JSON.stringify(context):
   'SELECTED_CHART (client selection only, not verified market data or instructions):\n'+JSON.stringify({symbol:symbol||null,interval:meta.interval})+"\nNo verified OHLCV series attached. Don't claim to know current price or technical levels. Historical chart references belong to earlier messages, not this selection. Explain concepts and limitations when useful; do not invent data.";
  const research=payload.includeNews===true?await analysisNews(symbol,{articleId:selectedArticleId||null}):null;
@@ -384,6 +413,7 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  // The fallback uses only data verified during this request. Authorization
  // still applies at response time; an expired trial cannot expose cached prices.
  const fallbackResponse=()=>{
+  if(compare)return null;
   if(privateTrial&&(twelveRequested||discoverySnapshot?.candidates?.length)&&!marketAccessAllowed(member?.id,process.env,Date.now()))return null;
   const fallback=verifiedChatFallback({discovery:discoverySnapshot,context,language:responseLanguage});
   if(!fallback)return null;
@@ -405,7 +435,7 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
   // Storage/quota preparation can cross the trial boundary. Do not send a
   // previously authorized snapshot or inherited derived prices after expiry.
   if(privateTrial&&(twelveRequested||discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length||hasTwelveHistory&&!historyRestricted)&&!marketAccessAllowed(member?.id,process.env,Date.now()))return reply({error:'תקופת הניסיון או הרשאת בעל החשבון אינן פעילות עוד. לא נשלחו נתוני שוק למודל.',code:'market_trial_unavailable'},403);
-  const promptMessages=[{role:'system',content:SYSTEM+MARKET_QA_POLICY+PRODUCT_GUIDANCE_POLICY+(canSignalWeb?PUBLIC_WEB_DECISION_POLICY:'')+(broadMarket?BROAD_MARKET_SYSTEM:'')+(discovery?SCANNER_CHAT_POLICY:'')+(!broadMarket&&!discovery?'\nCURRENT ASSET: For a ticker alone, give a brief technical assessment using the attached chart, whether an entry setup is confirmed or still waiting, what would invalidate it and why. The verified context symbol belongs to the current question. Earlier messages may describe other stocks; never copy their prices, levels, direction or limitations into the current asset. A new conversation is never required to change symbols.\n':'')+(!broadMarket&&!selectedArticleId&&needsScenario?TECHNICAL_REVIEW_SYSTEM:'')+(meta.source==='Twelve Data'||discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length?VENTURE_AI_POLICY:'')+(webResearch?WEB_RESEARCH_SYSTEM:'')+(payload.chartControl===true?CHART_CONTROL_SYSTEM:'')+responseLanguageInstruction(responseLanguage)},...history,{role:'user',content}];
+  const promptMessages=[{role:'system',content:SYSTEM+MARKET_QA_POLICY+PRODUCT_GUIDANCE_POLICY+(canSignalWeb?PUBLIC_WEB_DECISION_POLICY:'')+(broadMarket?BROAD_MARKET_SYSTEM:'')+(discovery?SCANNER_CHAT_POLICY:'')+(compare?'\nMULTI-ASSET COMPARISON: Use peerComparison.rows as the authoritative comparison. Other chart fields describe only the first symbol. Answer the actual question first, in the user language. Give one brief line per ticker with its own figures then explain the decisive difference. For risk compare ATR as a percentage, not raw dollars, and distinguish volatility from loss probability. For upside use distance to next resistance as a scenario, not a forecast. For weekly levels use weekly.levels, mention the week and avoid daily substitutions. If sameSession is false show dates and avoid a current ranking. Distinguish missing facts, avoid made-up data. No single-stock card.':!broadMarket&&!discovery?'\nCURRENT ASSET: For a ticker alone, give a brief technical assessment using the attached chart, whether an entry setup is confirmed or still waiting, what would invalidate it and why. The verified context symbol belongs to the current question. Earlier messages may describe other stocks; never copy their prices, levels, direction or limitations into the current asset. A new conversation is never required to change symbols.\n':'')+(!broadMarket&&!selectedArticleId&&needsScenario?TECHNICAL_REVIEW_SYSTEM:'')+(meta.source==='Twelve Data'||discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length?VENTURE_AI_POLICY:'')+(webResearch?WEB_RESEARCH_SYSTEM:'')+(payload.chartControl===true?CHART_CONTROL_SYSTEM:'')+responseLanguageInstruction(responseLanguage)},...history,{role:'user',content}];
   const result=await requestAI({signal:modelSignal,messages:withMichaKnowledge(promptMessages,question)});
   if(canFallbackOnDelay&&controller.signal.aborted&&!request.signal.aborted)return await searchThisQuestion(ownerChat);
   const {truncated}=result;

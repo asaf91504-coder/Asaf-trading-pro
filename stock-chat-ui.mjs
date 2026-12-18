@@ -121,6 +121,10 @@ function localCryptoReadout(data,lang,question=""){
   out.push(values.join(' · '),say('↑ הסגירה מעל הממוצע, ↓ מתחתיו','↑ close above average, ↓ below'));
  }
  if(full||wantLevels||short)out.push(say('שפל ושיא ב־20 נרות כנקודות ייחוס','20-bar range')+' $'+n(lo)+' – $'+n(hi));
+ if(wantLevels){
+  if(/תמיכ|support/iu.test(question))out.push(say('תמיכה אפשרית בשפל $','Potential support at the low $')+n(lo)+say('. חזרה לרמה וסגירה מעליה יחזקו אותה. סגירה יומית מתחתיה מבטלת את התמיכה.','. A retest closing above strengthens it. A daily close below invalidates it.'));
+  if(/התנגדו|resistance/iu.test(question))out.push(say('התנגדות אפשרית בשיא $','Potential resistance at the high $')+n(hi)+say('. דחייה משם תחזק אותה. סגירה יומית מעליה תחליש אותה.','. Rejection strengthens it. A daily close above weakens it.'));
+ }
  if(full||wantVol||wantEntry)out.push(validVolume?say('מחזור ביחס לממוצע 20 הימים הקודמים ×','Volume vs prior 20-day average ×')+n(last.volume/volume):say('חסר מחזור להשוואה.','Volume comparison unavailable.'));
  if(full||wantATR||wantExit||wantEntry)out.push('ATR(14) SMA $'+n(atr)+' ('+n(100*atr/p)+'%)');
  if(wantMacd){
@@ -344,6 +348,30 @@ async function ask(q,extra={}){
   }else{
   const giftOnly=authState.giftChatOnly===true;
   const intentQuestion=window.asafCanonicalPrompt?.(question)||question;
+  const group=authState.enabled&&!giftOnly&&!extra.image&&!extra.newsArticleId&&questionAssetResolution(question,{history:conversation,compare:true});
+  if(group?.status==='comparison'&&!extra.retryPayload?.requestId){
+   ask.pendingAssetChoice=null;
+   if(!authState.authenticated)throw Error('יש להיכנס לחשבון כדי להשוות מניות.');
+   const english=requestLanguage!=='he';
+   const description=group.symbols.map(s=>s.split(':').at(-1)).join(' / ');
+   waiting.textContent=(english?'Checking daily data for ':'בודק נתונים יומיים עבור ')+description;
+   const refs=await Promise.all(group.symbols.map(async symbol=>{
+    const response=await fetch('/.netlify/functions/public-market',{method:'POST',credentials:'same-origin',signal:activeController.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,interval:'1day',language:requestLanguage})});
+    const snapshot=await response.json();
+    if(!response.ok)throw subscriptionAccessError(response,snapshot)||Error(symbol+' · '+(snapshot.error||'Chart unavailable'));
+    if(snapshot.presentation!=='server-raster'||snapshot.symbol!==symbol.split(':').at(-1)||snapshot.source!=='Twelve Data'||snapshot.interval!=='1day'||!Number.isInteger(snapshot.candleCount)||snapshot.candleCount<21||!snapshot.receivedAt)throw Error(symbol+' · '+(english?'Missing verified daily chart':'חסר גרף יומי מאומת'));
+    return {symbol,receivedAt:snapshot.receivedAt};
+   }));
+   if(epoch!==conversationEpoch||activeController.signal.aborted)return;
+   localReceipt=(english?'Comparison · ':'השוואה · ')+description;
+   preparedPayload={requestId:extra.requestId,message:question,language:requestLanguage,source:'Twelve Data',interval:'1day',useServerMarket:true,...refs[0],compareRefs:refs,chartRevision,history:selectConversationMessages(historyForModel(conversation),question)};
+   freshResearch=false;
+   clearTimeout(requestTimeout);
+   requestTimeout=setTimeout(()=>{timedOut=true;activeController.abort()},65000);
+  }else{
+  if(group?.status==='ambiguous'&&!extra.retryPayload&&/שלה|שלו|אותה|אותו|\bits?\b/iu.test(question)){
+   waiting.textContent=chatAssetClarification(group,requestLanguage);return;
+  }
   const topicText=intentQuestion.trim();
   const tradeTopic=/(?:תחתית כפולה|פסגה כפולה|כוס וידית|ראש וכתפיים|קו הצוואר|תבנית נרות|תעלת (?:ה?מחיר|מסחר)|שיאים יורדים|שפלים עולים|ריטסט|בולינגר|פיבונאצ|נר(?:ות)? (?:היפוך|פטיש|בולע|דוג[׳\x27]?י)|פער (?:ה?מחיר|פתיחה)|גאפ|\b(?:ADX|DI|OBV|VWAP|BBANDS|BOLLINGER|STOCH|FIBONACCI|ICHIMOKU|SUPERTREND)\b|מומנטום|מקדי|MACD|נכנסתי|קניתי|my entry|bought|entered|כניס[הת]|להי?כנס|להיכנס|יציא[הת]|לצאת|למכור|לקנות|קני[יה]|סטופ|עצירת הפסד|מימוש|יעד|מטרת מחיר|ממוצע|סיכו[ין]|שווה|כדאי|תמיכ|התנגדו|מחזור|נפח מסחר|מגמה|תנודתיות|תוחלת|יחס סיכוי|פריצה|לונג|שורט|\b(?:(?:sma|ema|ma|rsi|atr)\s*\d*|stop(?:loss)?|risk|reward|exit|entry|buy|sell|enter|targets?|take profit|moving averages?|support|resistance|volume|trend|breakout)\b)/iu.test(topicText)
    &&!/(?:מה זה(?! אומר)|מהו המושג|איך מחשבים|איך לחשב|איך משתמשים|אל תנתח|לא לנתח|מה המשמעות של|הגדרה של|what is an? |how to calculate|define |חדשות|דוחות|קרדיט|מנוי|סיסמה|כניסה לאתר|כניסה לחשבון)/iu.test(topicText)
@@ -525,6 +553,7 @@ async function ask(q,extra={}){
    preparedPayload={requestId:extra.requestId,message:question,language:requestLanguage,webSearch:ownerWeb&&!freshResearch,...(assetHistory.length?{history:assetHistory}:correctionResearch?{history:correctionHistory}:discovery?.more?{history:selectConversationMessages(historyForModel(conversation),question)}:{})};
    localReceipt='';
   }
+  }
   if(requestState)requestState.textContent=preparedPayload.webSearch?'מחפש מקורות באינטרנט ומכין תשובה…':'הנתונים נשלחו — ממתין לניתוח…';
   slowNotice=setTimeout(()=>{if(epoch===conversationEpoch&&!activeController.signal.aborted&&requestState)requestState.textContent='המודל עדיין מעבד את הבקשה. אפשר להמתין או לבטל; אין צורך לשלוח שוב.'},20000);
   chatRequests.remember(preparedPayload,authState.memberId);
@@ -575,7 +604,7 @@ async function ask(q,extra={}){
   if(!authState.enabled)sessionStorage.setItem(freeAiAccessKey,code);
   const followAnswer=isChatNearBottom(log);
   waiting.translate=false;waiting.dir='auto';
-  const chartChanged=!!recovery||data.request?.replayed===true||!freshResearch&&!textResearch&&!broadMarket&&!discovery&&(preparedPayload.symbol!==normSymbol()||preparedPayload.chartRevision!==chartRevision);
+  const chartChanged=!preparedPayload.compareRefs&&(!!recovery||data.request?.replayed===true||!freshResearch&&!textResearch&&!broadMarket&&!discovery&&(preparedPayload.symbol!==normSymbol()||preparedPayload.chartRevision!==chartRevision));
   let suffix='';
   if(data.historyRestricted)suffix+='\n\nהשיחה הקודמת לא צורפה לתשובה זו כי היא כוללת נתוני ספק שטרם אושרו לשימוש ב-OpenAI. אפשר לפתוח שיחה חדשה.';
   if(chartChanged)suffix+='\n\nשים לב: זו תשובה על צילום הנתונים שנשלח. הגרף השתנה בזמן ההמתנה; הניתוח אינו מתייחס לתצוגה החדשה.';

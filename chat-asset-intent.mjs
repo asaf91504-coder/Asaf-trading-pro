@@ -62,7 +62,8 @@ const tradeFollowup=text=>!/(?:מה זה|מהו המושג|איך מחשבים|�
  !/\b(?!(?:ATR|RSI|MACD|EMA|SMA|MA|USD|FCF|PEG|EPS|PE|P|E|EV|EBITDA)\b)[a-z]{2,8}\b/iu.test(text)&&
  /(?:נקוד[תה] (?:ל)?(?:כניסה|יציאה)|סטופ|יעד (?:ראשון|שני|רווח)|להי?כנס|איפה לצאת|למכור|לקנות|ממוצע(?:ים)?|יחס סיכו|תמיכה|התנגדות|שלה[םן]?|שלו|מחזור|תנודתיות|פריצה|\b(?:ATR|RSI|MACD|EMA|SMA|MA|FCF|PEG|EPS)\d*\b)/iu.test(text);
 const followupQuestion=text=>followupAssetRE.test(text)||pronounAnalysisRE.test(text)||tradeFollowup(text);
-export function questionAssetResolution(value,{history=[]}={}){
+export function questionAssetResolution(value,{history=[],compare=false}={}){
+ if(compare&&typeof value==="string"&&value.length<=1600){const group=comparisonResolution(value,history);if(group)return group;}
  const input=String(value||'').normalize('NFKC').trim();
  // Do not parse the letters of P/E or common metrics as other issuers.
  // Keep bare, cashtag and explicit exchange symbols available.
@@ -214,3 +215,30 @@ export function stockDiscoveryIntent(value){
  return {side:noLong&&noShort?'invalid':long===short?'any':short?'short':'long',limit:Math.max(1,Math.min(12,n?Number(n[1]):words.find(([re])=>re.test(text))?.[1]||(single?1:3))),...(Object.keys(filters).length?{filters}:{}),...(exclusions.symbols.length?{excludeSymbols:exclusions.symbols}:{}),...(unsupported?{unsupportedCriteria:true}:{}),...(israelScope?{market:'IL'}:{}),...(/(?:עוד|אחרות|אחרים|\b(?:more|other|different|another)\b)/iu.test(text)?{more:true}:{})};
 }
 
+
+// Only an explicit comparison creates a group. A later single-symbol request
+// leaves it. Neither an assistant's prose nor UI chart receipts select assets.
+function comparisonResolution(text,history){
+ const single=questionAssetResolution(text);
+ const groupIntent=/(?:השוו|השוה|תשוו|להשוות| או | or |הבדל|מול|לעומת|עדיפ|עדיף|מבין|סיכון|מסוכנ|אפסייד|תמיכ|התנגדו|ממוצע|משתלמ|חזקה יותר|שתיהן|שניהם|לכל אחת|\b(?:compare|versus|vs|difference|both|risk|upside|support|resistance|stronger|better)\b)/iu;
+ const explicit=q=>{
+  if(!groupIntent.test(q)||/צייר|סמן|הוסף|\b(?:draw|plot)\b/iu.test(q))return null;
+  const r=questionAssetResolution(q);
+  if(r.status!=='ambiguous'||r.candidates.length<2||r.candidates.length>3)return null;
+  const symbols=r.candidates.map(c=>c.symbol);
+  if(!symbols.every(s=>knownChatAsset(s)&&!s.startsWith('TASE:')&&!s.startsWith('COINLORE:')))return null;
+  return {...r,status:'comparison',symbols};
+ };
+ if(single.status==='ambiguous')return explicit(text);
+ if(single.symbol||!Array.isArray(history))return null;
+ const plural=/מהן|מהם|מבינ|לכל מניה|מי עדיפה|מי עדיף|איזו עדיפה|איזו יותר|ביניה|שתיה|שניהם|לכל אחת|לכל אחד|מי יותר|מי פחות|מה לגבי המחזור|ומה לגבי|ומי |^ו?מה עם (?:ה?סיכון|ה?מחזור|ה?ממוצעים)|^ו?ב(?:גרף )?שבועי|\b(?:which one|which is|which has|of them|both|their|what about the|and weekly)\b/iu;
+ const singular=/(?:שלה|שלו|אותה|אותו|\bits\b|\bit\b)/iu;
+ if(!plural.test(text)&&!singular.test(text))return null;
+ for(const turn of history.slice(-24).reverse()){
+  if(turn?.role!=='user'||typeof turn.content!=='string')continue;
+  const group=explicit(turn.content);
+  if(group)return plural.test(text)?{...group,followup:true}:{status:'ambiguous',symbol:null,candidates:group.candidates};
+  if(!plural.test(turn.content)||questionAssetResolution(turn.content).symbol)break;
+ }
+ return null;
+}
