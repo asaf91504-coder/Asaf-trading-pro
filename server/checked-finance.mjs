@@ -1,0 +1,71 @@
+// Use narrow, explicit input contracts. Missing operands must not default to zero.
+const clean=s=>String(s??'').replace(/(\d),(?=\d{3}(?:\D|$))/gu,'$1').replace(/[־–]/gu,' ').replace(/\s+/gu,' ');
+const num=(s,re)=>{const m=s.match(re);return m?Number(m[1]):NaN};
+const ok=(...a)=>a.every(x=>Number.isFinite(x)&&x>0&&x<1e12);
+const f=(x,d=2)=>x.toLocaleString('en-US',{maximumFractionDigits:d});
+const magnitude=(s,re)=>{const m=s.match(re);return m?Number(m[1])*(m[2]==='אלף'?1000:m[2]==='מיליון'?1e6:1):NaN};
+export function financeSolution(question,history=[]){
+ const q=clean(question);
+ const prev=clean(history.filter(t=>t?.role==='user').at(-1)?.content);
+ if(/גידור/.test(q)&&/חוזים/.test(q)&&/לפני גידור|התיק עצמו/.test(q)&&/בלי עמלות|ללא עמלות/.test(q)&&/בטא/.test(prev)){
+  const value=magnitude(prev,/תיק (?:מניות )?(?:של )?(\d+(?:\.\d+)?)\s*(אלף|מיליון)?/);
+  const price=num(prev,/בשער (\d+(?:\.\d+)?)/),mult=num(prev,/מכפיל (\d+(?:\.\d+)?)/),n=num(q,/(\d+(?:\.\d+)?) חוזים/);
+  const beta=num(prev,/עם בטא (\d+(?:\.\d+)?)/),goal=num(prev,/יעד בטא (\d+(?:\.\d+)?)/);
+  const move=num(q,/מדד (?:מזנק|עולה|עלה) (?:ב )?(\d+(?:\.\d+)?)%/),gain=num(q,/תיק (?:עצמו )?(?:עולה|עלה) (?:רק )?(?:ב )?(\d+(?:\.\d+)?)%/);
+  if(ok(value,price,mult,n,move,gain,beta)&&goal>=0&&goal<beta&&Number.isInteger(n)&&!/לונג|קניתי/.test(q)){
+   const gross=value*gain/100,loss=n*price*mult*move/100,net=gross-loss;
+   return 'התוצאה הכוללת היא '+(net<0?'הפסד של ':net>0?'רווח של ':'איזון של ')+f(Math.abs(net))+' דולר ('+f(net/value*100,3)+'%).\nבהנחה שהחוזים בשורט ועלו כמו המדד, ההפסד בהם הוא '+f(n)+' × '+f(price*mult)+' × '+f(move)+'% = '+f(loss)+' דולר. התיק הרוויח '+f(gross)+' דולר לפני הגידור. בטא היא אומדן לרגישות למדד. בפועל התיק עלה רק '+f(gain)+'% לעומת '+f(beta*move,3)+'% לפי הבטא, ולכן הגידור עלה יותר מהעלייה בתיק.';
+  }
+ }
+ if(/דרישת תחזוקה/.test(q)&&/חוב קבוע/.test(q)&&/לונג/.test(q)&&/מקטינה את החוב/.test(q)){
+  const count=num(q,/(\d+(?:\.\d+)?) מניות/),debt=num(q,/חוב קבוע (?:של )?(\d+(?:\.\d+)?)/),rate=num(q,/תחזוקה (?:של )?(\d+(?:\.\d+)?)%/)/100;
+  const price=num(q,/מחיר (?:קופץ מטה|יורד|ירד|נופל) ל ?(\d+(?:\.\d+)?)/);
+  if(ok(count,debt,rate,price)&&rate<1){
+   const allowed=count*price*(1-rate);
+   return 'מחיר הגבול הוא כ־'+f(debt/(count*(1-rate)))+' דולר למניה. הוא מתקבל מחלוקת החוב בכמות המניות כפול '+f(100*(1-rate))+'% במכנה.\nבמחיר '+f(price)+' שווי הפוזיציה הוא '+f(price*count)+' דולר, והחוב המרבי הוא '+f(allowed)+' דולר. בהנחה שההפקדה מקטינה את החוב בלבד, נדרשים '+f(Math.max(0,debt-allowed))+' דולר נוספים.';
+  }
+ }
+ if(/תזרים חופשי לפירמה/.test(q)&&/צמיחה נצחית/.test(q)&&/מיליון מניות/.test(q)){
+  const cashflow=num(q,/בעוד שנה (\d+(?:\.\d+)?) מיליון/),g=num(q,/צמיחה נצחית (\d+(?:\.\d+)?)%/),r=num(q,/שיעור היוון (\d+(?:\.\d+)?)%/);
+  const debt=num(q,/חוב (\d+(?:\.\d+)?)/),cash=num(q,/עודפי מזומן (\d+(?:\.\d+)?)/),shares=num(q,/(\d+(?:\.\d+)?) מיליון מניות/);
+  if(ok(cashflow,r,shares)&&g>=0&&cash>=0&&debt>=0&&!/מיליארד|אלף/.test(q)){
+   const valuation=rate=>{
+    if(rate<=g)return 'בהיוון של '+f(rate)+'% אין שווי סופי במודל הזה. שיעור ההיוון חייב להיות גבוה משיעור הצמיחה הנצחית.';
+    const ev=cashflow*100/(rate-g),equity=ev-debt+cash;
+    return 'בהיוון של '+f(rate)+'% השווי למניה הוא '+f(equity/shares)+'. שווי הפעילות הוא '+f(ev)+' מיליון לפי התזרים הבא חלקי פער הריביות. לאחר הפחתת החוב והוספת עודפי המזומן נותרו '+f(equity)+' מיליון לחלוקה בין '+f(shares)+' מיליון מניות.';
+   };
+   const revised=num(q,/ההיוון (?:ירד|יעלה|ישתנה) ל ?(\d+(?:\.\d+)?)%/);
+   return valuation(r)+(Number.isFinite(revised)?'\n'+valuation(revised):'');
+  }
+ }
+ if(/באותו מרווח/.test(q)&&/לפני הפקיעה/.test(q)&&/קניתי קול/.test(prev)&&/מכרתי קול/.test(prev)){
+  const paid=num(prev,/קניתי קול \d+(?:\.\d+)? בפרמיה (\d+(?:\.\d+)?)/),sold=num(prev,/מכרתי קול \d+(?:\.\d+)? בפרמיה (\d+(?:\.\d+)?)/),mult=num(prev,/מכפיל (\d+(?:\.\d+)?)/);
+  const bid=num(q,/שקניתי (?:הוא )?(\d+(?:\.\d+)?)/),ask=num(q,/שמכרתי (?:הוא )?(\d+(?:\.\d+)?)/);
+  if(ok(paid,sold,mult,bid,ask)&&paid>sold&&!/חוזים|יחידות/.test(q)){
+   const open=(paid-sold)*mult,close=(bid-ask)*mult;
+   return 'לפני הפקיעה הרווח אינו מובטח. לפי מחירי הביצוע שנתת, הרווח נטו בסגירה הוא '+f(close-open)+' ליחידת מרווח אחת לפני עמלות ומימון.\nעלות הפתיחה הייתה '+f(open)+'. בסגירה מקבלים ('+f(bid)+' פחות '+f(ask)+') × '+f(mult)+' = '+f(close)+'. ערך הזמן והתנודתיות משפיעים על שתי האופציות עד לפקיעה.';
+  }
+ }
+ if(/אופציות אירופיות/.test(q)&&/ללא דיבידנד/.test(q)&&/בעוד שנה/.test(q)&&/ללא עלויות/.test(q)){
+  const s=num(q,/מחיר המניה (\d+(?:\.\d+)?)/),k=num(q,/מימוש (\d+(?:\.\d+)?)/),rate=num(q,/ריבית שנתית אפקטיבית (\d+(?:\.\d+)?)%/),c=num(q,/קול (\d+(?:\.\d+)?)/),p=num(q,/פוט (\d+(?:\.\d+)?)/);
+  if(ok(s,k,c,p)&&rate>=0){
+   const pv=k/(1+rate/100),diff=s+p-c-pv;
+   return (Math.abs(diff)<1e-8?'השוויון מתקיים.':'השוויון אינו מתקיים. ')+( 'קול פחות פוט הוא '+f(c-p)+', לעומת מניה פחות הערך הנוכחי של המימוש, '+f(s-pv)+'.')+(Math.abs(diff)<1e-8?'': '\nבמודל ללא עלויות ובהנחת אפשרות למימון ולמכירה בחסר, '+(diff>0?'קונים קול ומפקידים '+f(pv)+', מוכרים פוט ומוכרים את המניה בחסר.':'קונים מניה ופוט, מוכרים קול ולווים '+f(pv)+'.')+' נותר תקבול תיאורטי של '+f(Math.abs(diff))+' ליחידת בסיס היום. התזרימים בפקיעה מתקזזים בשני מצבי המימוש.');
+  }
+ }
+ return null;
+}
+
+export function balancedATR(question,comparison){
+ const q=clean(question),rows=comparison?.rows;
+ if(!comparison?.sameSession||rows?.length!==2||!/(?:לחלק|חלוקה|משקל)/u.test(q)||!/ATR/iu.test(q)||!/שווה בדולר|סיכון שווה|תנועה שווה/u.test(q))return null;
+ const total=num(q,/(\d+(?:\.\d+)?) דולר/);
+ if(!ok(total)||!rows.every(r=>ok(r.atr14,r.close)))return null;
+ const pct=rows.map(r=>Number((100*r.atr14/r.close).toFixed(2)));
+ if(!ok(...pct))return null;
+ const first=Math.round(100*total*pct[1]/(pct[0]+pct[1]))/100;
+ return 'חלוקה לפי ATR יחסי מעוגל לשתי ספרות, בהנחת שברי מניות וללא עלויות. המשקל של כל מניה הוא אחוז ה־ATR של השנייה חלקי סכום שני האחוזים.\n'+rows.map((r,i)=>{
+  const amount=i?total-first:first;
+  return r.symbol.split(':').at(-1)+' · '+f(amount)+' × '+f(pct[i])+'% = '+f(amount*pct[i]/100)+' דולר';
+ }).join('\n')+'\nהשוויון הוא בגודל התנועה לפי ATR, לא בהסתברות להפסד.';
+}

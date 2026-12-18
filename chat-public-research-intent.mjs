@@ -11,6 +11,7 @@ const finance=/(?:\b(?:financial markets?|stock markets?|stocks?|equities|securi
 const timely=/(?:לאחרונה|נכון לעכשיו|כרגע|ברבעון (?:הבא|החולף)|יום האקס הבא|מתי .{0,50}(?:מדווח|תדווח|תפרסם)|(?:תחזית|הנחיות).{0,40}לשנת 20[0-9]{2}|\b(?:today|yesterday|latest|recent(?:ly)?|breaking|right now|this (?:week|month|quarter)|what happened|what caused|why (?:did|is|are|has|have)|just announced)\b|מה (?:קרה|קורה|חדש)|למה (?:.{0,55})(?:ירד|קרס|קורס|זינק|עלה|נפל|צנח|עולה)|היום|אתמול|העדכני|האחרו|השבוע|החודש|פרסם עכשיו|חדשות|dernièr|heute|noticias|últim[oa]|сегодня|اليوم|今日|今天)/iu;
 const isIndicatorDefinition=value=>/^(?:what is|define|מה זה|מהו)\s+(?:the\s+)?(?:ADX|OBV|RSI|ATR|MACD|VWAP|EMA|SMA)\s*[?.!]?$/iu.test(value.trim());
 export function publicMarketResearchEligible(value){
+ if(typeof value==='string'&&value.length<=1600&&questionAssetResolution(value).exercise)return false;
  if(typeof value!=='string'||!value.trim()||value.length>500||sensitive.test(value)||(technical.test(value)&&!isIndicatorDefinition(value)))return false;
  const selected=questionAssetResolution(value);
  if(selected.researchOnly)return !/(?:הוסף|תוסיף|סמן|תסמן|צייר|תצייר|\b(?:draw|plot|add|MA\s*\d|SMA\s*\d|EMA\s*\d)\b)/iu.test(value);

@@ -1,3 +1,4 @@
+import {financeExercise} from './finance-exercise.mjs';
 import {assets,assetIdentity,resolveAssetQuery} from './asset-search.mjs';
 import {chartCompanyAliases} from './chat-chart-actions.mjs';
 import {isLearningQuestion} from './chat-request-intent.mjs';
@@ -63,6 +64,7 @@ const tradeFollowup=text=>!/(?:מה זה|מהו המושג|איך מחשבים|�
  /(?:נקוד[תה] (?:ל)?(?:כניסה|יציאה)|סטופ|יעד (?:ראשון|שני|רווח)|להי?כנס|איפה לצאת|למכור|לקנות|ממוצע(?:ים)?|יחס סיכו|תמיכה|התנגדות|שלה[םן]?|שלו|מחזור|תנודתיות|פריצה|\b(?:ATR|RSI|MACD|EMA|SMA|MA|FCF|PEG|EPS)\d*\b)/iu.test(text);
 const followupQuestion=text=>followupAssetRE.test(text)||pronounAnalysisRE.test(text)||tradeFollowup(text);
 export function questionAssetResolution(value,{history=[],compare=false}={}){
+ if(financeExercise(value))return {status:'none',symbol:null,candidates:[],exercise:true};
  if(compare&&typeof value==="string"&&value.length<=1600){const group=comparisonResolution(value,history);if(group)return group;}
  const input=String(value||'').normalize('NFKC').trim();
  // Do not parse the letters of P/E or common metrics as other issuers.
@@ -185,6 +187,7 @@ function discoveryExclusions(text){
  return {symbols,invalid};
 }
 export function stockDiscoveryIntent(value){
+ if(financeExercise(value))return null;
  const text=String(value||'').normalize('NFKC');
  if(isLearningQuestion(text)||/^(?:הסבר|תסביר|איך|כיצד|מה ההבדל|explain|how to|what is)/iu.test(text))return null;
  if(/(?:^|\s)(?:תן|תתן|תיתן|תביא|תציג|הצג|ת?כתוב|ת?רשום|give|show|write|list)\s+(?:לי\s+|me\s+(?:an?\s+)?|an?\s+)?(?:צ[׳'’]?ק[־\s]*ליסט|checklist|מדריך|הסבר|מאמר|כתבה|סיכום|guide|article|explanation|summary)(?![\p{L}\p{N}_])/iu.test(text))return null;
@@ -230,15 +233,31 @@ function comparisonResolution(text,history){
   return {...r,status:'comparison',symbols};
  };
  if(single.status==='ambiguous')return explicit(text);
- if(single.symbol||!Array.isArray(history))return null;
+ const replacement=q=>/תחליף|החלף|החליפי|replace/iu.test(q)&&/ראשו|שני|שלישי|\b(first|second|third)\b/iu.test(q);
+ if(!Array.isArray(history)||(single.symbol&&!replacement(text)))return null;
  const plural=/מהן|מהם|מבינ|לכל מניה|מי עדיפה|מי עדיף|איזו עדיפה|איזו יותר|ביניה|שתיה|שניהם|לכל אחת|לכל אחד|מי יותר|מי פחות|מה לגבי המחזור|ומה לגבי|ומי |^ו?מה עם (?:ה?סיכון|ה?מחזור|ה?ממוצעים)|^ו?ב(?:גרף )?שבועי|\b(?:which one|which is|which has|of them|both|their|what about the|and weekly)\b/iu;
  const singular=/(?:שלה|שלו|אותה|אותו|\bits\b|\bit\b)/iu;
- if(!plural.test(text)&&!singular.test(text))return null;
- for(const turn of history.slice(-24).reverse()){
-  if(turn?.role!=='user'||typeof turn.content!=='string')continue;
-  const group=explicit(turn.content);
-  if(group)return plural.test(text)?{...group,followup:true}:{status:'ambiguous',symbol:null,candidates:group.candidates};
-  if(!plural.test(turn.content)||questionAssetResolution(turn.content).symbol)break;
+ if(!plural.test(text)&&!singular.test(text)&&!replacement(text))return null;
+ let current=null;
+ function swap(q,group){
+  if(!group)return null;
+  const symbol=questionAssetResolution(q).symbol;
+  const ordinal=q.match(/(?:תחליף|החלף|החליפי|replace).{0,35}?(ראשו|שני|שלישי|\bfirst\b|\bsecond\b|\bthird\b)/iu)?.[1]||'';
+  const index=[/ראשו|\bfirst\b/iu,/שני|\bsecond\b/iu,/שלישי|\bthird\b/iu].findIndex(re=>re.test(ordinal));
+  if(!symbol||index<0||index>=group.symbols.length||!knownChatAsset(symbol)||/^(?:TASE|COINLORE):/u.test(symbol)||group.symbols.some(s=>sameChatAsset(s,symbol)))return null;
+  const symbols=group.symbols.slice(),removed=symbols[index];
+  symbols[index]=symbol;
+  return {...group,symbols,candidates:symbols.map(s=>({symbol:s,name:assetIdentity(s)?.name||ticker(s)})),removed,followup:true};
  }
- return null;
+ for(const turn of history.slice(-24)){
+  if(turn?.role!=='user'||typeof turn.content!=='string')continue;
+  const q=turn.content;
+  if(replacement(q)){current=swap(q,current);continue}
+  const group=explicit(q);
+  if(group)current=group;
+  else if(!plural.test(q)||questionAssetResolution(q).symbol)current=null;
+ }
+ if(replacement(text))return swap(text,current);
+ if(!current)return null;
+ return plural.test(text)?{...current,followup:true}:{status:'ambiguous',symbol:null,candidates:current.candidates};
 }

@@ -360,7 +360,14 @@ async function ask(q,extra={}){
   const giftOnly=authState.giftChatOnly===true;
   const intentQuestion=window.asafCanonicalPrompt?.(question)||question;
   const group=authState.enabled&&!giftOnly&&!extra.image&&!extra.newsArticleId&&questionAssetResolution(question,{history:conversation,compare:true});
-  if(group?.status==='comparison'&&!extra.retryPayload?.requestId){
+  if(group?.exercise&&!extra.retryPayload){
+   if(!authState.authenticated)throw Error('יש להיכנס לחשבון כדי לקבל תשובה.');
+   preparedPayload={requestId:extra.requestId,message:question,language:requestLanguage,source:'none',symbol:'',chartRevision,exercise:true,history:selectConversationMessages(historyForModel(conversation),question)};
+   textResearch=true;
+   freshResearch=false;
+   clearTimeout(requestTimeout);
+   requestTimeout=setTimeout(()=>{timedOut=true;activeController.abort()},65000);
+  }else if(group?.status==='comparison'&&!extra.retryPayload?.requestId){
    ask.pendingAssetChoice=null;
    if(!authState.authenticated)throw Error('יש להיכנס לחשבון כדי להשוות מניות.');
    const english=requestLanguage!=='he';
