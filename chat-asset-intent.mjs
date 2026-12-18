@@ -222,7 +222,7 @@ function comparisonResolution(text,history){
  const single=questionAssetResolution(text);
  const groupIntent=/(?:השוו|השוה|תשוו|להשוות| או | or |הבדל|מול|לעומת|עדיפ|עדיף|מבין|סיכון|מסוכנ|אפסייד|תמיכ|התנגדו|ממוצע|משתלמ|חזקה יותר|שתיהן|שניהם|לכל אחת|\b(?:compare|versus|vs|difference|both|risk|upside|support|resistance|stronger|better)\b)/iu;
  const explicit=q=>{
-  if(!groupIntent.test(q)||/צייר|סמן|הוסף|\b(?:draw|plot)\b/iu.test(q))return null;
+  if(!groupIntent.test(q)||/אל (?:תנתח|תשווה)|לא (?:לנתח|להשוות)|\b(?:do not|don't) (?:compare|analy[sz]e)\b|צייר|סמן|הוסף|\b(?:draw|plot)\b/iu.test(q))return null;
   const r=questionAssetResolution(q);
   if(r.status!=='ambiguous'||r.candidates.length<2||r.candidates.length>3)return null;
   const symbols=r.candidates.map(c=>c.symbol);

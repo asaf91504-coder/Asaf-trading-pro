@@ -633,7 +633,7 @@ test('scanner answers do not show stale-chart warnings and retain licensed histo
 });
 
 test('ambiguous or negated asset requests do not switch the chart before clarification',async()=>{
- for(const question of ['מה דעתך על אפל לעומת TSLA?','אל תנתח TSLA']){
+ for(const question of ['אפל TSLA','אל תנתח TSLA','אל תשווה בין META לבין NVDA']){
   const s=setup();s.ctx.parseChartCommand=parseChartCommand;s.ctx.chartSymbol=s.ctx.$('symbol');s.ctx.chartSymbol.value='AAPL';s.ctx.normSymbol=()=>s.ctx.chartSymbol.value;s.ctx.loaded=analysisData('AAPL');let switched=0;s.ctx.runChatActions=async()=>{switched++;throw Error('must not switch')};
   await s.ctx.ask(question);assert.equal(switched,0);assert.equal(s.ctx.chartSymbol.value,'AAPL');assert.equal(s.calls(),0);
  }
@@ -858,4 +858,31 @@ test('Israeli stock levels and chart screenshots explain the missing market cove
   const s=setup();s.ctx.loadMarketData=()=>assert.fail('no unsupported chart fetch');
   await s.ctx.ask(question,extra);assert.equal(s.calls(),0);assert.match(s.bubbles.at(-1).textContent,/תל אביב/);
  }
+});
+
+test('Explicit comparisons load both server snapshots without switching the chart and retain group context',async()=>{
+ const s=setup(),seen=[],asks=[];
+ const initial=s.ctx.chartSymbol.value;
+ s.ctx.runChatActions=async()=>{throw Error('should not switch charts')};
+ s.ctx.fetch=async(url,options)=>{
+  const p=JSON.parse(options.body);
+  if(url.endsWith('/public-market')){
+   seen.push(p.symbol);
+   return {ok:true,json:async()=>({source:'Twelve Data',presentation:'server-raster',symbol:p.symbol.split(':').at(-1),interval:'1day',candleCount:200,receivedAt:'2026-12-17T21:15:00Z'})};
+  }
+  asks.push(p);
+  return {ok:true,json:async()=>({answer:'AAPL vs TSLA',source:'Twelve Data'})};
+ };
+ await s.ctx.ask('מה דעתך על אפל לעומת TSLA?');
+ assert.deepEqual(seen,['NASDAQ:AAPL','NASDAQ:TSLA']);
+ assert.equal(asks.length,1);
+ assert.equal(asks[0].compareRefs.length,2);
+ assert.equal(asks[0].bars,undefined);
+ await s.ctx.ask('ומי מהן פחות מסוכנת?');
+ assert.equal(asks.length,2,s.bubbles.at(-1).textContent);
+ assert.deepEqual(asks[1].compareRefs,asks[0].compareRefs);
+ await s.ctx.ask('ומה הסטופ שלה?');
+ assert.equal(asks.length,2);
+ assert.equal(seen.length,4);
+ assert.equal(s.ctx.chartSymbol.value,initial);
 });
