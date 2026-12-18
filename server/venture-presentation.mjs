@@ -9,6 +9,7 @@ import {executeChartActions,chartAnnotationReceipt} from '../chart-command-contr
 import {validateChartActions} from '../chat-chart-actions.mjs';
 import {MarketError} from './market-feed.mjs';
 import {entryStopScenario} from '../entry-stop-scenario.mjs';
+import {prepareAnalysisCandles} from '../candle-quality.mjs';
 
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 const number=value=>Number(value).toLocaleString('en-US',{maximumFractionDigits:2});
@@ -16,6 +17,7 @@ const number=value=>Number(value).toLocaleString('en-US',{maximumFractionDigits:
 export function rasterFontOptions(){return {loadSystemFonts:false,fontFiles:['chart-sans.ttf','chart-cjk.ttf'].map(file=>resolve(process.env.LAMBDA_TASK_ROOT||process.cwd(),'server-assets',file)),defaultFontFamily:'DejaVu Sans'}}
 // This SVG stays on the server. Only rasterized PNG pixels cross the boundary.
 export async function ventureChart(snapshot,input=[],options={}){
+ try{const checked=prepareAnalysisCandles(snapshot.bars,{...snapshot,minBars:21});snapshot={...snapshot,bars:checked.bars,dataQuality:snapshot.dataQuality||checked.quality,latestBarTime:checked.bars.at(-1).date};}catch(e){throw new MarketError(e.message,422);}
  const imageLanguage=chartLabelLanguage(options.language),label=key=>chartLabel(imageLanguage,key),rtl=['he','ar'].includes(imageLanguage);
  const text=(value,x,y,size=14,color='#d9e8fa',directional=true)=>`<text x="${x}" y="${y}" font-size="${size}" fill="${color}"${directional?` direction="${rtl?'rtl':'ltr'}" text-anchor="${rtl?'end':'start'}"`:' direction="ltr" text-anchor="end"'}>${escape(value)}</text>`;
  const actions=validateChartActions(input);
@@ -73,7 +75,7 @@ export async function ventureChart(snapshot,input=[],options={}){
  // Historical endpoints can fall outside this image's visible window. The
  // receipt must count the same rendered marks as annotationCount.
  const messages=receipt.messages.map(message=>message===chartAnnotationReceipt(annotations.length)?chartAnnotationReceipt(marks.length):message);
- return {...(israel?{market:'IL',currency:'ILS',priceUnit:'major',instrumentType:snapshot.instrumentType}:{}),imageLanguage,readingSummary:chartReadingSummary(snapshot),presentation:'server-raster',source:'Twelve Data',symbol:snapshot.symbol,interval:snapshot.interval,receivedAt:snapshot.receivedAt,latestBarTime:snapshot.latestBarTime,candleCount:bars.length,chartSettings:{style,indicators:[...indicators],visibleRange:{start:visible[0].date,end:snapshot.latestBarTime}},indicatorLegend:[...indicators].map((id,i)=>({id,color:colors[i],available:series[id].slice(start).some(Number.isFinite)})),researchLegend:[...new Map(marks.map(m=>[m.kind,m])).values()],accessibleLevels,annotationCount:marks.length,firstVisibleBarTime:visible[0].date,exchangeTimezone:snapshot.exchangeTimezone,coverage:israel?snapshot.coverage:marketCoverage(snapshot.interval,chartVolumeCoverage),barPolicy:snapshot.barPolicy,latestBarMayBePartial:snapshot.latestBarMayBePartial,delayMinutes:snapshot.delayMinutes,cached:snapshot.cached===true,image:'data:image/png;base64,'+Buffer.from(png).toString('base64'),messages};
+ return {dataQuality:snapshot.dataQuality,indicatorAvailability:snapshot.dataQuality?.indicators,...(israel?{market:'IL',currency:'ILS',priceUnit:'major',instrumentType:snapshot.instrumentType}:{}),imageLanguage,readingSummary:chartReadingSummary(snapshot),presentation:'server-raster',source:'Twelve Data',symbol:snapshot.symbol,interval:snapshot.interval,receivedAt:snapshot.receivedAt,latestBarTime:snapshot.latestBarTime,candleCount:bars.length,chartSettings:{style,indicators:[...indicators],visibleRange:{start:visible[0].date,end:snapshot.latestBarTime}},indicatorLegend:[...indicators].map((id,i)=>({id,color:colors[i],available:series[id].slice(start).some(Number.isFinite)})),researchLegend:[...new Map(marks.map(m=>[m.kind,m])).values()],accessibleLevels,annotationCount:marks.length,firstVisibleBarTime:visible[0].date,exchangeTimezone:snapshot.exchangeTimezone,coverage:israel?snapshot.coverage:marketCoverage(snapshot.interval,chartVolumeCoverage),barPolicy:snapshot.barPolicy,latestBarMayBePartial:snapshot.latestBarMayBePartial,delayMinutes:snapshot.delayMinutes,cached:snapshot.cached===true,image:'data:image/png;base64,'+Buffer.from(png).toString('base64'),messages};
 }
 
 // Explicit allowlist: never spread a scan record, summary or pattern candidate.
@@ -82,7 +84,7 @@ export function ventureScanRecord(record,screen,methodology,opportunities=[],now
  const last=record.bars?.at(-1),previous=record.bars?.at(-2);
  const comparable=record.latestBarMayBePartial!==true&&last?.date===s.date&&/^\d{4}-\d{2}-\d{2}$/.test(last?.date||'')&&/^\d{4}-\d{2}-\d{2}$/.test(previous?.date||'')&&previous.date<last.date&&Number.isFinite(last.close)&&last.close>0&&Number.isFinite(previous.close)&&previous.close>0;
  const dailyChangePercent=comparable?(last.close/previous.close-1)*100:null;
- return {presentation:'derived-only',source:'Twelve Data',symbol:record.symbol,receivedAt:record.receivedAt,asOf:s.date,coverage:record.coverage,barPolicy:record.barPolicy,
+ return {dataQuality:record.dataQuality,indicatorAvailability:record.summary?.indicatorAvailability,presentation:'derived-only',source:'Twelve Data',symbol:record.symbol,receivedAt:record.receivedAt,asOf:s.date,coverage:record.coverage,barPolicy:record.barPolicy,
   previousAsOf:comparable?previous.date:null,
   metrics:{dailyChangePercent:Number.isFinite(dailyChangePercent)?dailyChangePercent:null,aboveMA20:s.aboveMA20,aboveMA150:s.aboveMA150,atrPercent:s.atrPercent,relativeVolume:record.volumeComparison?.status==='verified'?s.volumeRatio:null,volumeComparison:record.volumeComparison?.status||'unverifiable',volumeCoverage:record.volumeComparison?.coverage||null,rsi14:s.rsi14,adx14:s.adx14,supertrendDirection:s.supertrendDirection},
   marketCapStatus:marketCapAvailable(record,now)?'available':'unavailable',

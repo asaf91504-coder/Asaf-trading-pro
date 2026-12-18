@@ -12,7 +12,7 @@ function setup(){
  const f=fixture(),owner=seed(f),now=Date.now();
  const env={...authEnv,ASAF_ADMIN_MEMBER_IDS:owner.record.id,ASAF_CHAT_OWNER_MEMBER_ID:owner.record.id,ASAF_SETUPS_REVIEWER_MEMBER_ID:owner.record.id,ASAF_HOURLY_SCANNER_ENABLED:'true',ASAF_MARKET_ENABLED:'true',ASAF_MARKET_DISPLAY_LICENSE_CONFIRMED:'true',ASAF_MARKET_PUBLIC_LICENSE_CONFIRMED:'true',ASAF_MARKET_DELAY_MINUTES:'0',ASAF_MARKET_ALLOWED_SYMBOLS:'AAPL',TWELVE_DATA_API_KEY:'mock'};
  const sessionKey=prefix+'auth:session:'+digest('d'.repeat(64)),memberKey=prefix+'auth:member:'+owner.record.id,key=sharedScannerKey(env);
- const bars=Array.from({length:15},(_,i)=>({date:new Date(Date.UTC(2026,10,i+2)).toISOString().slice(0,10),high:112,low:105,close:108}));
+ const bars=Array.from({length:15},(_,i)=>({date:new Date(Date.UTC(2026,10,i+2)).toISOString().slice(0,10),open:108,high:112,low:105,close:108}));
  const snapshot={startedAt:new Date(now-60000).toISOString(),completedAt:new Date(now).toISOString(),nextUpdateAt:now+SCAN_PERIOD_MS,errors:[],records:[{symbol:'AAPL',source:'Twelve Data',receivedAt:new Date(now).toISOString(),summary:{date:'2026-11-16'},bars,interval:'1day',barPolicy:'previous-daily-sessions',latestBarMayBePartial:false,research:{candidates:[{kind:'breakout',label:'Breakout',stage:'confirmed',scenario:{side:'long',entry:110,stop:100,target:130}}]}}]};
  f.db.set(key+':snapshot',JSON.stringify(snapshot));
  let race='none',calls=0,expectedBook,bookKey;

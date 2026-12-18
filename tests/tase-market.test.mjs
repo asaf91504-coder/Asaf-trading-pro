@@ -30,8 +30,8 @@ test('a TASE symbol never fetches its US listing; bonds/intraday/unknown are rej
  const s=setup();for(const [symbol,interval] of [['TASE:TEVA','1min'],['TASE:LUM.B402','1day'],['TASE:ZZZZZZ','1day']]){const r=await s.handler(request('public-market',{symbol,interval},s.owner.cookie));assert.ok(r.status>=400);}
  assert.equal(s.calls.length,0);assert.ok(approvedTaseSymbols().length>800);assert.throws(()=>taseSelection('TEVA'));
 });
-test('foreign exchange identity, missing currency, wrong interval, partial/conflicting candles all fail closed',async()=>{
- for(const mutate of [data=>data.meta.mic_code='XNYS',data=>data.meta.exchange='NYSE',data=>data.meta.exchange_timezone='America/New_York',data=>data.meta.symbol='NICE',data=>data.meta.currency=null,data=>data.meta.currency='USD',data=>data.meta.interval='1min',data=>data.values[0].is_partial=true,data=>data.values.push({...data.values[0],close:2400})]){
+test('foreign exchange identity, missing currency, wrong interval, conflicting candles all fail closed',async()=>{
+ for(const mutate of [data=>data.meta.mic_code='XNYS',data=>data.meta.exchange='NYSE',data=>data.meta.exchange_timezone='America/New_York',data=>data.meta.symbol='NICE',data=>data.meta.currency=null,data=>data.meta.currency='USD',data=>data.meta.interval='1min',data=>data.values.push({...data.values[0],close:2400})]){
   const s=setup(),data=sample();mutate(data);let calls=0;
   await assert.rejects(readMarketSnapshot({selected:'TASE:TEVA',memberId:ownerId,env:s.config,run:s.state.run,now,fetcher:async()=>{calls++;return Response.json(data);}}));assert.equal(calls,1);assert.equal(s.state.db.has(taseSnapshotKey('TASE:TEVA',s.config)),false);
  }

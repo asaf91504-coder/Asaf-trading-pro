@@ -77,18 +77,14 @@ test('unknown volume does not disable an explicitly price-only screen',()=>{
  assert.equal(screenResult(record,{minMarketCap:0,minVolume:0,risingVolume:false,obvRising:false}).matches,true);
  assert.equal(record.volumeComparison.status,'unverifiable');
 });
-test('provider-declared conflict/partial/duplicate bars preserve price chart but downgrade comparable volume',async()=>{
- for(const modify of [
-  v=>v.push({...v.at(-1),volume:2500}),
-  v=>{v.at(-1).is_partial=true;},
-  v=>{v.at(-1).volumeBasis={...basis,basis:'different-venues'};},
- ]){
-  const values=sample().map(b=>({...b,datetime:b.date}));modify(values);
-  const f=fixture(),snapshot=await readMarketSnapshot({selected:'AAPL',env,run:f.run,now:Date.parse(meta.receivedAt),
-   fetcher:async()=>Response.json({meta:{symbol:'AAPL',interval:'1day'},values})});
-  assert.equal(snapshot.bars.length,25);assert.equal(snapshot.bars.at(-1).close,125);
-  assert.equal(snapshot.volumeCoverage,'unconfirmed');assert.deepEqual(snapshot.volumeConflictDates,['2026-10-25']);
-  assert.equal(comparableDailyVolume(snapshot.bars,snapshot).status,'unverifiable');
+test('conflicting provider duplicates stop calculations; an incomplete daily candle is excluded',async()=>{
+ const state=fixture(),values=sample().map(b=>({...b,datetime:b.date}));values.push({...values.at(-1),volume:2500});
+ await assert.rejects(readMarketSnapshot({selected:'AAPL',env,run:state.run,now:Date.parse(meta.receivedAt),fetcher:async()=>Response.json({meta:{symbol:'AAPL',interval:'1day'},values})}),/סותרים/);
+ for(const partial of [true,false]){
+  const values=sample().map(b=>({...b,datetime:b.date}));if(partial)values.at(-1).is_partial=true;else values.at(-1).volumeBasis={...basis,basis:'different-venues'};
+  const f=fixture(),snapshot=await readMarketSnapshot({selected:'AAPL',env,run:f.run,now:Date.parse(meta.receivedAt),fetcher:async()=>Response.json({meta:{symbol:'AAPL',interval:'1day'},values})});
+  assert.equal(snapshot.bars.length,partial?24:25);assert.equal(snapshot.bars.at(-1).close,partial?124:125);assert.equal(snapshot.volumeCoverage,'unconfirmed');
+  assert.equal(comparableDailyVolume(snapshot.bars,snapshot).status,'unverifiable');if(partial)assert.equal(snapshot.dataQuality.excludedOpenCount,1);else assert.deepEqual(snapshot.volumeConflictDates,['2026-10-25']);
  }
 });
 test('legacy shared scanner/review key is stable; old records cannot reintroduce volume',async()=>{
@@ -102,4 +98,17 @@ test('legacy shared scanner/review key is stable; old records cannot reintroduce
  assert.equal(result.records[0].summary.volumeRatio,null);
  assert.equal(result.records[0].volumeComparison.status,'unverifiable');
  assert.equal(f.db.get(key+':reviews'),'unchanged');
+});
+test('cached daily conflicts are rejected before scanner summaries or model context can be reused',async()=>{
+ const now=Date.parse(meta.receivedAt),key=sharedScannerKey(env);
+ for(const legacy of [false,true]){
+  const f=fixture(),record={...scanBars('AAPL',sample(),meta),receivedAt:meta.receivedAt,...meta};
+  if(legacy){delete record.dataQuality;record.volumeConflictDates=[sample()[0].date];}
+  else record.bars.push({...record.bars[0],close:record.bars[0].close+.5});
+  f.db.set(key+':snapshot',JSON.stringify({records:[record],completedAt:meta.receivedAt,nextUpdateAt:now+3600000,errors:[]}));
+  const result=await readSharedScan({env,run:f.run,now});assert.deepEqual(result.records,[]);assert.equal(result.errors[0].symbol,'AAPL');assert.match(result.errors[0].error,/סותר|סתירה/);
+ }
+ const f=fixture(),record={symbol:'AAPL',interval:'1day',bars:[...sample(),{...sample()[0],close:101.5}],receivedAt:meta.receivedAt,exchangeTimezone:'America/New_York'};
+ f.db.set(marketSnapshotKey('AAPL','1day',env),JSON.stringify(record));
+ await assert.rejects(readMarketSnapshot({selected:'AAPL',env,run:f.run,now,cachedOnly:true,fetcher:async()=>assert.fail('cached validation must never fetch')}),e=>e.status===422&&/סותרים/.test(e.message));
 });

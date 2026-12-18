@@ -1,7 +1,19 @@
 // Indicators are calculated once per loaded dataset, never per pointer movement.
 import {advancedIndicators} from './advanced-indicators.mjs';
 import {trendIndicators} from './trend-indicators.mjs';
+import {prepareDailyCandles,candlePriceIssue} from './candle-quality.mjs';
 export function chartIndicators(bars){
+ if(Array.isArray(bars)&&bars.some(b=>typeof b?.date==='string'&&b.date.length===10)&&!bars.some(b=>typeof b?.date==='string'&&b.date.length>10)){
+  // Ingestion owns the exchange-local session cutoff; this arithmetic kernel
+  // checks structure without guessing a timezone for an already-closed series.
+  let closed;try{closed=prepareDailyCandles(bars,{requireOpen:false,minBars:0,excludeCurrent:false}).bars;}catch{closed=[];}
+  const values=calculateIndicators(closed),positions=new Map(closed.map((bar,i)=>[bar.date,i]));
+  // Keep drawing indices aligned: excluded candles never contribute to averages.
+  return Object.fromEntries(Object.entries(values).map(([key,series])=>[key,bars.map(bar=>positions.has(bar?.date)&&!candlePriceIssue(bar,{requireOpen:false})&&bar.complete!==false&&bar.is_final!==false&&bar.is_partial!==true&&bar.intraperiod!==true?series[positions.get(bar.date)]:null)]));
+ }
+ return calculateIndicators(bars);
+}
+function calculateIndicators(bars){
  const closes=bars.map(b=>b.close),length=closes.length;
  function sma(period){let sum=0;return closes.map((value,i)=>{sum+=value;if(i>=period)sum-=closes[i-period];return i<period-1?null:sum/period})}
  function ema(period){const values=Array(length).fill(null);if(length<period)return values;let value=closes.slice(0,period).reduce((a,b)=>a+b,0)/period;values[period-1]=value;const alpha=2/(period+1);for(let i=period;i<length;i++){value+=(closes[i]-value)*alpha;values[i]=value}return values}

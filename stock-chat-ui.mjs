@@ -1,3 +1,4 @@
+import {prepareAnalysisCandles} from './candle-quality.mjs';
 import {subscriptionAccessError} from './subscription-access.mjs';
 import {resumeWorkspaceChart} from './workspace-chart-resume.mjs';
 import {createChatRequestTracker} from './chat-request-client.mjs';
@@ -194,7 +195,7 @@ function renderStatus(){
  if(!loaded){badge.textContent="אין נתוני גרף מחוברים. כשהפיד יחובר, הנרות יוצגו בגרף וישמשו לניתוח אוטומטי בעת שליחת שאלה.";return;}
  const now=normSymbol();
  badge.textContent=now===loaded.symbol?
- "✓ "+(loaded.source==="CoinLore"?"CoinLore בלבד · ניסוי מחקר פנימי · רענון REST לכל היותר פעם בדקה, לא פיד עסקאות":loaded.source==="Twelve Data"?"ספק Twelve Data (ייתכן עיכוב)":loaded.source==="Intrinio"?"Intrinio · נרות יומיים · ניסיון פנימי":"מקור לא מאומת")+" | "+loaded.symbol+" | "+loaded.interval+" | נר אחרון: "+loaded.context.date+" | "+loaded.context.bars+" נרות"+(loaded.source==="CoinLore"?" | סגירת הנר: $"+loaded.context.close+" | "+quoteSummary(loaded)+" | "+dataFreshness(loaded)+" | הנר האחרון עשוי להיות חלקי":" | "+dataFreshness(loaded)):
+ "✓ "+(loaded.source==="CoinLore"?"CoinLore בלבד · ניסוי מחקר פנימי · רענון REST לכל היותר פעם בדקה, לא פיד עסקאות":loaded.source==="Twelve Data"?"ספק Twelve Data (ייתכן עיכוב)":loaded.source==="Intrinio"?"Intrinio · נרות יומיים · ניסיון פנימי":"מקור לא מאומת")+" | "+loaded.symbol+" | "+loaded.interval+" | נר אחרון: "+loaded.context.date+" | "+loaded.context.bars+" נרות"+(loaded.source==="CoinLore"?" | סגירת הנר: $"+loaded.context.close+" | "+quoteSummary(loaded)+" | "+dataFreshness(loaded)+" | נרות יומיים שהושלמו בלבד":" | "+dataFreshness(loaded)):
  "⚠️ הנתונים שייכים לסימול "+loaded.symbol+" שהוזן, אבל הגרף הנבחר הוא "+now+". הנתונים לא ישמשו לניתוח הסימול האחר.";
 }
 // Update receipt age even when automatic provider refresh is disabled.
@@ -205,7 +206,7 @@ function restore(){
   if(saved?.source==='Twelve Data'){sessionStorage.removeItem(key);return;}
   if(saved&&(saved.source==="Twelve Data"||saved.source==='CoinLore'&&saved.internalResearchOnly===true&&cryptoResearchSymbol(saved.symbol)===saved.symbol&&cryptoIntervals.has(saved.interval))&&Array.isArray(saved.bars)&&typeof saved.symbol==="string"&&/^[A-Z0-9:._-]{1,30}$/.test(saved.symbol)){
     saved.bars=saved.bars.slice(-CHART_HISTORY_LIMIT); // The page default or explicit link owns selection; cached candles never override it.
-    chartRevision++;const meta={source:saved.source,interval:saved.interval||"1day",receivedAt:saved.receivedAt||null,...marketSnapshotMetadata(saved),...(saved.source==='CoinLore'?{internalResearchOnly:true,coverage:saved.coverage||'CoinLore aggregated crypto data',quote:saved.quote,latestBarMayBePartial:saved.latestBarMayBePartial===true}:{})};loaded={symbol:saved.symbol,bars:saved.bars,...meta,context:datasetContext(saved.symbol,saved.bars,meta)};
+    chartRevision++;const meta={source:saved.source,interval:saved.interval||"1day",receivedAt:saved.receivedAt||null,...marketSnapshotMetadata(saved),...(saved.source==='CoinLore'?{internalResearchOnly:true,coverage:saved.coverage||'CoinLore aggregated crypto data',quote:saved.quote,latestBarMayBePartial:saved.latestBarMayBePartial===true}:{})};const checked=prepareAnalysisCandles(saved.bars,{...meta,minBars:21});saved.bars=checked.bars;if(checked.quality)Object.assign(meta,{dataQuality:checked.quality,barPolicy:'previous-daily-sessions',latestBarMayBePartial:false});loaded={symbol:saved.symbol,bars:saved.bars,...meta,context:datasetContext(saved.symbol,saved.bars,meta)};
     if(normSymbol()===saved.symbol){
       const selector=$('marketInterval');
       if(Array.from(selector.options||[]).some(option=>option.value===loaded.interval))selector.value=loaded.interval;
@@ -656,8 +657,8 @@ window.addEventListener('asaf:open-provider-chart',event=>{const symbol=String(e
 window.addEventListener('asaf:load-dataset',event=>{
  const data=event.detail;if(data?.source==='Twelve Data')return;if(!data||!['Twelve Data','CoinLore'].includes(data.source)||data.source==='CoinLore'&&data.internalResearchOnly!==true||!Array.isArray(data.bars))return;
  const symbol=String(data.symbol||'').toUpperCase().replace(/[^A-Z0-9:._-]/g,'').slice(0,30);
- try{const bars=data.bars.slice(-CHART_HISTORY_LIMIT);if(data.source==='CoinLore'&&(cryptoResearchSymbol(symbol)!==symbol||!cryptoIntervals.has(data.interval)))throw Error('סימול הקריפטו או טווח הזמן אינם נתמכים.');
- const interval=['intraday','1min','5min','15min','30min','1h','1day','1week','1month'].includes(data.interval)?data.interval:'1day',meta={source:data.source,interval,receivedAt:data.receivedAt||null,...marketSnapshotMetadata(data),...(data.source==='CoinLore'?{internalResearchOnly:true,coverage:data.coverage||'CoinLore aggregated crypto data',quote:data.quote,latestBarMayBePartial:data.latestBarMayBePartial===true}:{})},context=datasetContext(symbol,bars,meta);
+ try{let bars=data.bars.slice(-CHART_HISTORY_LIMIT);if(data.source==='CoinLore'&&(cryptoResearchSymbol(symbol)!==symbol||!cryptoIntervals.has(data.interval)))throw Error('סימול הקריפטו או טווח הזמן אינם נתמכים.');
+ const interval=['intraday','1min','5min','15min','30min','1h','1day','1week','1month'].includes(data.interval)?data.interval:'1day',meta={source:data.source,interval,receivedAt:data.receivedAt||null,...marketSnapshotMetadata(data),...(data.source==='CoinLore'?{internalResearchOnly:true,coverage:data.coverage||'CoinLore aggregated crypto data',quote:data.quote,latestBarMayBePartial:data.latestBarMayBePartial===true}:{})};const checked=prepareAnalysisCandles(bars,{...meta,minBars:21});bars=checked.bars;if(checked.quality)Object.assign(meta,{dataQuality:checked.quality,barPolicy:'previous-daily-sessions',latestBarMayBePartial:false});const context=datasetContext(symbol,bars,meta);
  chartRevision++;resetRequest();chartSymbol.value=symbol;$('activeSymbol').textContent=symbol;loaded={symbol,bars,context,...meta};if(Array.from($('marketInterval').options||[]).some(option=>option.value===interval))$('marketInterval').value=interval;localChart.setData(symbol,bars);try{if(data.source==='Intrinio')sessionStorage.removeItem(key);else sessionStorage.setItem(key,JSON.stringify({symbol,bars,...meta}))}catch{}
  renderStatus();datasetReady();status.textContent='נתוני '+symbol+' נטענו לגרף ולצ׳אט.';
  }catch(e){status.textContent=e.message}
@@ -749,7 +750,8 @@ async function loadMarketData({fromChat=false,signal,isCurrent=()=>true,scannerC
    if(!fromChat){if(!scannerContext)say('bot','נפתחה תמונת המחקר של '+symbol+'. ניתוח וסימונים מחושבים בשרת.');document.querySelector('[data-tab="charts"]').click();}
    return loaded;
   }
-  const bars=result.bars.slice(-CHART_HISTORY_LIMIT),meta={source:crypto?'CoinLore':intrinio?'Intrinio':'Twelve Data',...(intrinio?{internalResearchOnly:true}:{} ),interval,receivedAt:result.receivedAt,...marketSnapshotMetadata(result),...(crypto?{internalResearchOnly:true,coverage:result.coverage||'CoinLore aggregated crypto data',quote:result.quote,latestBarMayBePartial:result.latestBarMayBePartial===true}:{})};
+  let bars=result.bars.slice(-CHART_HISTORY_LIMIT),meta={source:crypto?'CoinLore':intrinio?'Intrinio':'Twelve Data',...(intrinio?{internalResearchOnly:true}:{} ),interval,receivedAt:result.receivedAt,...marketSnapshotMetadata(result),...(crypto?{internalResearchOnly:true,coverage:result.coverage||'CoinLore aggregated crypto data',quote:result.quote,latestBarMayBePartial:result.latestBarMayBePartial===true}:{})};
+  const checked=prepareAnalysisCandles(bars,{...meta,minBars:21});bars=checked.bars;if(checked.quality)Object.assign(meta,{dataQuality:checked.quality,barPolicy:'previous-daily-sessions',latestBarMayBePartial:false});
   const context=datasetContext(symbol,bars,meta);
   chartRevision++;lastVisibleChart=null;loaded={symbol,bars,context,...meta};if(crypto)verifiedCrypto={data:loaded,id:authState.memberId};localChart.setData(symbol,bars);
   if(!crypto&&!memberMode)sessionStorage.setItem(privateAccessKey,passcode);

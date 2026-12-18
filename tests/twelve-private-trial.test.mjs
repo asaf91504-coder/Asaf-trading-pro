@@ -25,7 +25,7 @@ test('private market GET is per-account; anonymous and other accounts cannot fet
  const scan=createScanMarketHandler({env,run:f.run,now:()=>now});assert.equal((await(await scan(get(a.cookie))).json()).enabled,true);
 });
 test('private cache isolation and cached AI reads require owner on every call',async()=>{
- const f=fixture(),receivedAt=new Date(now).toISOString(),snapshot={symbol:'AAPL',interval:'1day',receivedAt,bars:Array.from({length:21},()=>({close:1})),volumeCoverage:'partial'};
+ const f=fixture(),receivedAt=new Date(now).toISOString(),snapshot={symbol:'AAPL',interval:'1day',receivedAt,bars:Array.from({length:21},(_,i)=>({date:new Date(now-(22-i)*86400000).toISOString().slice(0,10),open:1,high:2,low:.5,close:1,volume:1000})),volumeCoverage:'partial'};
  f.db.set(marketSnapshotKey('AAPL','1day',env),JSON.stringify(snapshot));
  const result=await analysisMarket({symbol:'AAPL',receivedAt},{env,now,memberId:owner,run:f.run});assert.equal(result.bars.length,21);
  await assert.rejects(analysisMarket({symbol:'AAPL',receivedAt},{env,now:Date.parse(end),memberId:owner,run:f.run}));

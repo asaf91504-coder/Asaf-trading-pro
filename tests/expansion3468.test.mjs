@@ -54,7 +54,7 @@ test('MACD alerts trigger on a real new crossover from equality without replay o
  const event=alertCandidate(rule(),input,now);assert.ok(event);assert.equal(event.kind,'macd-up');assert.equal(alertCandidate({...rule(),enabled:false},input,now),null);assert.equal(alertCandidate(rule('macd-down'),input,now),null);assert.equal(alertCandidate(rule(),input.slice(0,-1),now),null);
 });
 test('Supertrend alerts use flips, not repeated above-band status; bad calendars never fire',()=>{
- const input=bars(21).map(b=>({...b,high:101,low:99,open:100,close:100}));input.at(-1).high=111;input.at(-1).low=109;input.at(-1).close=110;const now=Date.parse(input.at(-1).date)+86400000+1000;
+ const input=bars(21).map(b=>({...b,high:101,low:99,open:100,close:100}));input.at(-1).high=111;input.at(-1).low=109;input.at(-1).open=110;input.at(-1).close=110;const now=Date.parse(input.at(-1).date)+86400000+1000;
  assert.ok(alertCandidate(rule('supertrend-up'),input,now));assert.equal(alertCandidate(rule('supertrend-down'),input,now),null);input[1].date='2026-02-30';assert.equal(alertCandidate(rule('supertrend-up'),input,now),null);
 });
 test('expanded alert kinds validate bounded ADX levels and normalize indicator-only levels',()=>{
