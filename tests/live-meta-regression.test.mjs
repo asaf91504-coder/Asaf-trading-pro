@@ -46,3 +46,19 @@ test('Partial next candle cannot confirm a hammer',()=>{
  assert.equal(closed.peaks.length,2);
  assert.ok(closed.peaks.every(p=>Number.isFinite(p.rsi14)));
 });
+test('ATR baseline requires 20 observations and excludes the latest move',()=>{
+ const bars=Array.from({length:35},(_,i)=>({date:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),open:50,low:49,close:50,high:i===34?80:51}));
+ assert.equal(indicatorSnapshot(bars.slice(0,34)).atr14Previous20,null);
+ const snapshot=indicatorSnapshot(bars);
+ assert.deepEqual(snapshot.atr14Previous20,{min:2,max:2,mean:2});
+ assert.ok(snapshot.atr14>2);
+});
+test('A completed search with two output records still requires real citations',async()=>{
+ const {hostedAnswer}=await import('../server/owner-web-pilot.mjs');
+ const search={type:'web_search_call',status:'completed'};
+ const part={type:'output_text',text:'Report',annotations:[{type:'url_citation',url:'https://www.sec.gov/Archives/',start_index:0,end_index:6}]};
+ const result={status:'completed',output:[search,{...search},{type:'message',role:'assistant',content:[part]}]};
+ assert.equal(hostedAnswer(result).answer,'Report [1]');
+ part.annotations=[];
+ assert.equal(hostedAnswer(result),null);
+});
