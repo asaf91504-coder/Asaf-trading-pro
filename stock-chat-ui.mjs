@@ -362,7 +362,9 @@ async function ask(q,extra={}){
   const selectedAsset=entryFollow?{symbol:loaded.symbol,followup:true,status:'resolved'}:tradeTopic?resolved:questionAssetResolution(intentQuestion,{history:conversation});
   const cryptoEntry=tradeTopic&&(entryFollow||/^COINLORE:/.test(selectedAsset.symbol||''))&&(!extra.retryPayload||entryFollow)&&!extra.newsArticleId&&!extra.image&&!giftOnly;
   if(selectedAsset.researchOnly&&!extra.newsArticleId&&!extra.retryPayload&&(extra.image||!publicMarketResearchEligible(intentQuestion))){waiting.textContent=chatAssetDataUnavailable(requestLanguage);return;}
-  const technicalRequest=tradeTopic&&(cryptoEntry||selectedAsset.symbol||loaded&&loaded.symbol===normSymbol())&&!extra.retryPayload;
+  const bareEquity=!!selectedAsset.symbol&&!selectedAsset.researchOnly&&!giftOnly&&!extra.retryPayload&&!extra.newsArticleId&&!extra.image&&
+   /^(?:[A-Z]+:)?[A-Z][A-Z0-9.\-]{0,10}$/iu.test(topicText)&&!selectedAsset.symbol.startsWith('COINLORE:')&&sameChatAsset(topicText,selectedAsset.symbol);
+  const technicalRequest=bareEquity||tradeTopic&&(cryptoEntry||selectedAsset.symbol||loaded&&loaded.symbol===normSymbol())&&!extra.retryPayload;
   const assetHistory=selectedAsset.researchOnly&&selectedAsset.followup?conversation.filter(turn=>turn?.role==='user'&&typeof turn.content==='string'&&questionAssetResolution(turn.content).symbol===selectedAsset.symbol&&publicMarketResearchEligible(turn.content)).slice(-1).map(({role,content})=>({role,content})):[];
   const correctionResearch=!extra.newsArticleId&&!extra.image&&publicMarketCorrectionIntent(question)&&!!resolvePublicResearchQuestion(question,conversation);
   // Only public user text is needed to resolve a factual correction. Keep
