@@ -886,3 +886,20 @@ test('Explicit comparisons load both server snapshots without switching the char
  assert.equal(seen.length,4);
  assert.equal(s.ctx.chartSymbol.value,initial);
 });
+
+test('A short clarification continues the stop question and expires with the conversation',async()=>{
+ for(const choice of ['אפל','AAPL','הראשונה']){
+  const s=setup();
+  s.ctx.conversation=[{role:'user',content:'AAPL מול META'}];
+  await s.ctx.ask('ומה הסטופ שלה?');
+  assert.equal(s.calls(),0);
+  await s.ctx.ask(choice);
+  assert.equal(s.payloads.at(-1)?.message,'ומה הסטופ של AAPL?',s.bubbles.at(-1).textContent);
+ }
+ const s=setup();
+ s.ctx.conversation=[{role:'user',content:'AAPL מול META'}];
+ await s.ctx.ask('ומה הסטופ שלה?');
+ s.ctx.conversationEpoch++;s.ctx.conversation=[];
+ await s.ctx.ask('AAPL');
+ assert.equal(s.payloads.at(-1)?.message,'AAPL');
+});

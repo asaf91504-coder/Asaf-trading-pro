@@ -309,8 +309,19 @@ async function runChatActions(actions,{signal,epoch}={}){
 }
 async function ask(q,extra={}){
  if(chatBusy)return;
- const question=String(q||"").trim();
+ let question=String(q||"").trim();
  if(!question)return;
+ const pending=ask.comparisonClarification;
+ ask.comparisonClarification=null;
+ if(pending&&pending.epoch===conversationEpoch&&!extra.retryPayload&&!extra.newsArticleId&&!extra.image&&!extra.checkRequest){
+  const short=question.replace(/^(?:התכוונתי ל|התכוונתי |אני מתכוון ל|I meant )/iu,'').replace(/(?: בבקשה| please)?[.!]?$/iu,'').trim();
+  const index=[/^(?:ה?ראשו(?:ן|נה)|first|1)$/iu,/^(?:ה?שני(?:י?ה)?|second|2)$/iu,/^(?:ה?שלישי(?:ת)?|third|3)$/iu].findIndex(re=>re.test(short));
+  const selected=pending.candidates.find((c,i)=>i===index||c.symbol===short.toUpperCase()||c.symbol.split(':').at(-1)===short.toUpperCase().replace(/^\$/,'')||c.name.split(/\s+/).some(n=>n.toLowerCase()===short.toLowerCase()));
+  if(selected){
+   const ticker=selected.symbol.split(':').at(-1);
+   question=/שלה|שלו/u.test(pending.question)?pending.question.replace(/שלה|שלו/u,'של '+ticker):ticker+' · '+pending.question;
+  }
+ }
  chatBusy=true;
  const epoch=conversationEpoch;
  let requestLanguage=languageCode(document.documentElement?.lang);
@@ -370,6 +381,7 @@ async function ask(q,extra={}){
    requestTimeout=setTimeout(()=>{timedOut=true;activeController.abort()},65000);
   }else{
   if(group?.status==='ambiguous'&&!extra.retryPayload&&/שלה|שלו|אותה|אותו|\bits?\b/iu.test(question)){
+   ask.comparisonClarification={epoch,candidates:group.candidates,question};
    waiting.textContent=chatAssetClarification(group,requestLanguage);return;
   }
   const topicText=intentQuestion.trim();
