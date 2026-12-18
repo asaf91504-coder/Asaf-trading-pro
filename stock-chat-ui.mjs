@@ -546,6 +546,13 @@ async function ask(q,extra={}){
    if(response.status===401)sessionStorage.removeItem(freeAiAccessKey);
    const creditError=data?.code==='credits_exhausted'&&typeof data.error==='string'?window.asafTranslate?.(data.error):null;
    if(response.status>=400&&response.status<500&&!data?.request&&response.status!==409)chatRequests.resolve(preparedPayload.requestId,authState.memberId);
+   if(data?.error?.includes?.('עותק הנתונים בשרת השתנה')&&activeData===loaded&&loaded?.source==='Twelve Data'&&epoch===conversationEpoch&&!preparedPayload.requestStatusOnly){
+    // Restore only the chart. Never repeat a paid chat request automatically.
+    await loadMarketData({fromChat:true,cachedOnly:true,signal:activeController.signal,isCurrent:()=>epoch===conversationEpoch});
+    chatRequests.resolve(preparedPayload.requestId,authState.memberId);
+    preparedPayload=null;
+    throw Error('הגרף התעדכן מהשרת. בדוק את הגרף ושלח שוב את השאלה לניתוח לפי הנתונים החדשים.');
+   }
    const failure=Object.assign(Error(chatThrottleDisplay(response.status,data?.code,preparedPayload.language)||creditError||data?.error||"חיבור ה-AI נכשל (HTTP "+response.status+")"),{requestState:data?.request?.state});
    if(failure.requestState==='failed')preparedPayload={...preparedPayload,requestId:undefined};
    throw failure;
@@ -559,7 +566,7 @@ async function ask(q,extra={}){
   waiting.translate=false;waiting.dir='auto';
   const chartChanged=!!recovery||data.request?.replayed===true||!freshResearch&&!textResearch&&!broadMarket&&!discovery&&(preparedPayload.symbol!==normSymbol()||preparedPayload.chartRevision!==chartRevision);
   let suffix='';
-  if(data.historyRestricted)suffix+='\n\nהשיחה הקודמת לא צורפה לתשובה זו כי היא כוללת נתוני ספק שטרם אושרו לשימוש ב-OpenAI. אפשר לפתוח שיחה חדשה.';
+  if(data.historyRestricted)suffix+='\n\nחלק מההיסטוריה הושמט בגלל מגבלות שימוש בנתוני הספק. אפשר להמשיך כאן.';
   if(chartChanged)suffix+='\n\nשים לב: זו תשובה על צילום הנתונים שנשלח. הגרף השתנה בזמן ההמתנה; הניתוח אינו מתייחס לתצוגה החדשה.';
   if(Array.isArray(data.actions)&&data.actions.length){
    if(chartChanged)suffix+='\nלא בוצעו כלים: המניה או נתוני הגרף השתנו מאז שליחת הבקשה. שלח בקשה חדשה על הגרף הנוכחי.';
@@ -715,7 +722,10 @@ async function loadMarketData({fromChat=false,signal,isCurrent=()=>true,scannerC
  }
  if(!current()||signal?.aborted)throw new DOMException('Cancelled','AbortError');
  if(crypto&&symbol!==requested){chartSymbol.value=symbol;$('activeSymbol').textContent=symbol;rememberSymbol();}
- if(!scannerContext&&Date.now()-(lastFetchBySymbol.get(fetchKey)||0)<(crypto||memberMode?60000:300000))throw Error('הרענון עדיין בהמתנה למכסה. אפשר לרענן בחיבור חשבון לכל היותר פעם בדקה; בחיבור פרטי פעם ב־5 דקות.');
+ const coolingDown=Date.now()-(lastFetchBySymbol.get(fetchKey)||0)<(crypto||memberMode?60000:300000);
+ // Restore the server's authorized snapshot when switching back, without a provider refresh.
+ if(coolingDown&&fromChat&&!scannerContext&&memberMode&&feed.enabled&&!crypto&&!intrinio)cachedOnly=true;
+ if(!scannerContext&&!cachedOnly&&coolingDown)throw Error('הרענון עדיין בהמתנה למכסה. אפשר לרענן בחיבור חשבון לכל היותר פעם בדקה; בחיבור פרטי פעם ב־5 דקות.');
  let passcode=crypto||memberMode?'':sessionStorage.getItem(privateAccessKey);
  if(!crypto&&!memberMode&&!passcode){
   passcode=window.prompt('קוד הגישה הפרטי לנתוני השוק (לא מפתח API):')||'';
@@ -744,7 +754,7 @@ async function loadMarketData({fromChat=false,signal,isCurrent=()=>true,scannerC
   if(crypto&&(result.source!=='CoinLore'||result.interval!==interval||result.internalResearchOnly!==true))throw Error('מקור הקריפטו או תחום הניסוי לא אומתו.');
   if(intrinio&&(result.source!=='Intrinio'||result.internalResearchOnly!==true))throw Error('מקור Intrinio לא אומת.');
   if(!crypto&&!intrinio){
-   installVentureSnapshot(result,symbol);ventureActions=result.researchActions||[];lastFetchBySymbol.set(fetchKey,Date.now());
+   installVentureSnapshot(result,symbol);ventureActions=result.researchActions||[];if(!cachedOnly)lastFetchBySymbol.set(fetchKey,Date.now());
    marketStatus.textContent='תמונת גרף מהשרת · '+symbol+' · '+interval+' · נר אחרון '+result.latestBarTime+' · '+(result.coverage||'');
    status.textContent=symbol.startsWith('TASE:')?'תל אביב · סוף יום · מחירים בשקלים (ILS). ניתוח AI של נתוני ישראל ממתין לאישור הספק.':result.scannerContext?'הגרף מסומן אוטומטית לפי נתוני הסריקה.':'נתוני Twelve Data נשארים בשרת. אפשר לבקש ניתוח וסימונים בצ׳אט.';
    if(!fromChat){if(!scannerContext)say('bot','נפתחה תמונת המחקר של '+symbol+'. ניתוח וסימונים מחושבים בשרת.');document.querySelector('[data-tab="charts"]').click();}
