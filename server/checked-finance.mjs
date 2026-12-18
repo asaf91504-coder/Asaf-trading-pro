@@ -69,3 +69,13 @@ export function balancedATR(question,comparison){
   return r.symbol.split(':').at(-1)+' · '+f(amount)+' × '+f(pct[i])+'% = '+f(amount*pct[i]/100)+' דולר';
  }).join('\n')+'\nהשוויון הוא בגודל התנועה לפי ATR, לא בהסתברות להפסד.';
 }
+
+export function distanceLeaders(q,c){
+ if(!c?.sameSession||c.rows?.length!==2||!/התנגדות/.test(q)||!/(?:ממוצע יומי |MA)20(?!\d)/i.test(q)||!/מובילה בשניהם/.test(q)||/ATR|קרובה יותר|מעל הממוצע|רחוקה יותר|שבועי/i.test(q))return null;
+ if(!c.rows.every(r=>ok(r.close,r.sma20)&&Number.isFinite(r.distanceToResistancePct)&&r.distanceToResistancePct>=0))return null;
+ const data=c.rows.map(r=>({name:r.symbol.split(':').at(-1),res:r.distanceToResistancePct,gap:Number((100*(r.close/r.sma20-1)).toFixed(2))}));
+ const rank=fn=>Math.sign(fn(data[0])-fn(data[1]));
+ const a=rank(x=>x.res),b=rank(x=>Math.abs(x.gap));
+ const winner=n=>n===0?'שוויון':data[n>0?0:1].name;
+ return (a*b===0?'יש שוויון לפחות במדד אחד.':a===b?'כן.':'לא.')+' בהשוואת מרחקים מוחלטים, המובילה במרחק להתנגדות היא '+winner(a)+', והמובילה בפער מממוצע 20 היא '+winner(b)+'.\n'+data.map(x=>x.name+' · עד להתנגדות '+f(x.res)+'% · מול ממוצע 20 '+f(x.gap)+'%').join('\n')+'\nפער שלילי מציין סגירה מתחת לממוצע. לפי קרבה לממוצע התוצאה היא '+winner(-b)+'.';
+}

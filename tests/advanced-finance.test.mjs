@@ -45,3 +45,12 @@ test('Equal ATR dollars use rounded percentages, respect order and refuse mismat
  }
  assert.equal(balancedATR(q,{sameSession:false,rows}),null);
 });
+import {distanceLeaders} from '../server/checked-finance.mjs';
+test('absolute distance versus proximity',()=>{
+ const q='התנגדות ממוצע יומי 20 מובילה בשניהם?',c={sameSession:true,rows:[{symbol:'AAA',close:96,sma20:100,distanceToResistancePct:3},{symbol:'BBB',close:99,sma20:100,distanceToResistancePct:4}]};
+ assert.match(distanceLeaders(q,c),/^לא.*BBB.*AAA/);
+ c.rows[0].close=100;
+ assert.match(distanceLeaders(q,c),/^כן.*BBB.*BBB/);
+ c.rows[0].distanceToResistancePct=null;
+ assert.equal(distanceLeaders(q,c),null);
+});
