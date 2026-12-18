@@ -1,4 +1,5 @@
 import {analyze, parseCSV} from "./analyzer.mjs";
+import {prepareAnalysisCandles} from './candle-quality.mjs';
 
 export {parseCSV};
 
@@ -7,15 +8,16 @@ const yes=v=>v===null?"לא ניתן לחשב":v?"כן":"לא";
 const fmt=v=>v===null?"אין נתונים":n(v);
 const includes=(q,list)=>list.some(s=>q.includes(s));
 export function stockContext(symbol,bars,meta={}) {
+  const prepared=prepareAnalysisCandles(bars,meta);bars=prepared.bars;
   if (!Array.isArray(bars)||bars.length<21) throw Error("נדרשים 21 נרות לפחות");
-  const m=analyze(bars),last=bars.at(-1),prev=bars.at(-2);
+  const m=analyze(bars,meta),last=bars.at(-1),prev=bars.at(-2);
   const last20=bars.slice(-20),prior20=bars.slice(-21,-1);
   const rangeLow=Math.min(...last20.map(b=>b.low)),priorHigh=Math.max(...prior20.map(b=>b.high));
   const last50=bars.slice(-50),rangeHigh50=Math.max(...last50.map(b=>b.high)),rangeLow50=Math.min(...last50.map(b=>b.low));
   const changePct=prev.close>0?(last.close-prev.close)/prev.close*100:null;
   const candleRange=last.high-last.low,body=Math.abs(last.close-(last.open??last.close));
   return {
-    ...m,symbol:String(symbol||"לא ידוע").slice(0,30),lastBar:last,source:["Twelve Data","CoinLore","Intrinio"].includes(meta.source)?meta.source:"CSV",interval:typeof meta.interval==="string"?meta.interval:"1day",receivedAt:meta.receivedAt||null,exchangeTimezone:meta.exchangeTimezone||null,
+    ...m,...(prepared.quality?{dataQuality:prepared.quality}:{}),symbol:String(symbol||"לא ידוע").slice(0,30),lastBar:last,source:["Twelve Data","CoinLore","Intrinio"].includes(meta.source)?meta.source:"CSV",interval:typeof meta.interval==="string"?meta.interval:"1day",receivedAt:meta.receivedAt||null,exchangeTimezone:meta.exchangeTimezone||null,
     dailyChangePercent:changePct===null?null:Math.round(changePct*100)/100,
     rangeLow20:rangeLow,priorHigh20:priorHigh,rangeHigh50,rangeLow50,
     candleDirection:last.open==null?"לא ידוע":last.close>last.open?"עולה":last.close<last.open?"יורד":"דוג'י",

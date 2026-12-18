@@ -34,7 +34,7 @@ same('latest zero daily range does not invent a body fraction',()=>prepare(withB
 same('timezone offset maps candle to UTC on the next calendar day',()=>prepare(withBar(21,{0:'2024-01-22T23:45:00-02:00'})).bars.at(-1).date,'2024-01-23 01:45:00');
 same('invalid February date never becomes March candle',()=>prepare(withBar(21,{0:'2024-02-30'})).bars.at(-1).date,'2024-01-21');
 same('multiple points on one day remain distinct intraday candles',()=>prepare(bars(21,i=>['2024-02-03 10:'+String(i).padStart(2,'0'),100,104,98,101,1000,'AAPL'])).interval,'intraday');
-same('same-symbol duplicate uses latest supplied revision',()=>prepare([...bars(),[date(21),101,105,98,103,1500,'AAPL']]).bars.at(-1).close,103);
+rejects('same-symbol conflicting duplicate stops the calculation',()=>prepare([...bars(),[date(21),101,105,98,103,1500,'AAPL']]),/סותרים/);
 rejects('duplicate timestamp cannot hide a second ticker in chart import',()=>prepare([...bars(),[date(0),100,104,98,101,1000,'MSFT'],bars()[0]]),/כמה מניות/);
 same('selected ticker trims and uppercases before rendering',()=>prepare(undefined,'  nasdaq:aapl ').symbol,'NASDAQ:AAPL');
 rejects('ticker with whitespace inside is not accepted',()=>prepare(undefined,'N ASDAQ:AAPL'),/סימול/);

@@ -8,6 +8,8 @@ import {fundamentalsConfigured,readMarketFundamentals} from './market-fundamenta
 import {readScannerSnapshot,scannerDailyVolumeBasis,scannerDailyVolumeEnabled} from './scanner-market-data.mjs';
 import {scannerBatchPlan} from './scanner-budget.mjs';
 import {scanBars} from '../scanner-core.mjs';
+import {prepareDailyCandles} from '../candle-quality.mjs';
+import {analyze} from '../analyzer.mjs';
 import {twelveSettings} from './twelve-config.mjs';
 import {isScannerManifest,readScannerManifest,refreshLargeScanner} from './scanner-large-cache.mjs';
 import {scannerUniverse} from './scanner-universe.mjs';
@@ -28,16 +30,22 @@ export async function readSharedScan({env=process.env,run=command,now=Date.now()
  const selected=new Set(symbols||approvedMarketSymbols(env)),basis=scannerDailyVolumeBasis(env)||twelveSettings(env).dailyVolumeBasis;
  const available=isScannerManifest(snapshot)?null:snapshot.records.filter(r=>selected.has(r.symbol));
  const loaded=isScannerManifest(snapshot)?await readScannerManifest(snapshot,{symbols:[...selected],run,env,now,page}):{records:page?available.slice(page.offset,page.offset+page.limit):available,errors:[],...(page?{pagination:{nextOffset:Math.min(available.length,page.offset+page.limit),hasMore:page.offset+page.limit<available.length,total:available.length}}:{})};
- const records=loaded.records.filter(r=>selected.has(r.symbol)).map(r=>{
+ const qualityErrors=[];
+ const records=loaded.records.filter(r=>selected.has(r.symbol)).flatMap(r=>{
+  try{
+  if(!r.dataQuality?.version&&r.volumeConflictDates?.length)throw Error('נתוני המטמון כוללים סתירה ישנה. נדרשת סדרה חדשה לפני חישוב.');
+  const checked=prepareDailyCandles(r.bars,{...r,now,minBars:1});
+  r=checked.quality.status==='filtered'?{...r,...scanBars(r.symbol,checked.bars,{...r,now}),dataQuality:checked.quality}:{...r,bars:checked.bars,dataQuality:r.dataQuality||checked.quality,summary:{...r.summary,...analyze(checked.bars,{...r,now})}};
   // A cycle assembled before deployment or a basis change may still be readable
   // for price and existing setup reviews, but it cannot testify about volume.
-  const meta={...r,volumeBasis:JSON.stringify(r.volumeBasis??null)===JSON.stringify(basis)?basis:null};
+  const meta={...r,volumeBasis:!checked.quality.rejectedCount&&!checked.quality.excludedIncompleteCount&&JSON.stringify(r.volumeBasis??null)===JSON.stringify(basis)?basis:null};
   const comparison=comparableDailyVolume(r.bars,meta);
   const obvSafe=r.volumeComparison?.status==='verified'&&comparableDailyVolume(r.bars,meta,{verifyWholeSeries:true}).status==='verified';
-  return {...r,coverage:marketCoverage(r.interval||'1day',comparison.coverage),volumeComparison:comparison,summary:{...r.summary,volumeRatio:comparison.ratio,...(!obvSafe?{obv:null,obvPrevious:null}:{})}};
+  return [{...r,coverage:marketCoverage(r.interval||'1day',comparison.coverage),volumeComparison:comparison,summary:{...r.summary,volumeRatio:comparison.ratio,...(!obvSafe?{obv:null,obvPrevious:null}:{})}}];
+  }catch(e){qualityErrors.push({symbol:r.symbol,error:e.message});return [];}
  });
  const {rows,format,...metadata}=snapshot;
- return {...metadata,records,errors:[...snapshot.errors.filter(e=>selected.has(e.symbol)),...loaded.errors],...(loaded.pagination?{pagination:loaded.pagination}:{}),shared:true,stale:now>=snapshot.nextUpdateAt,scope:'סריקה משותפת של המניות המורשות בלבד, לפי נרות יומיים קודמים. הבקשה לא פנתה לספק הנתונים.'};
+ return {...metadata,records,errors:[...snapshot.errors.filter(e=>selected.has(e.symbol)),...loaded.errors,...qualityErrors],...(loaded.pagination?{pagination:loaded.pagination}:{}),shared:true,stale:now>=snapshot.nextUpdateAt,scope:'סריקה משותפת של המניות המורשות בלבד, לפי נרות יומיים קודמים. הבקשה לא פנתה לספק הנתונים.'};
 }
 // A fencing token prevents an expired worker from overwriting a newer cycle.
 export const SCANNER_COMMIT=`-- scanner-hourly-commit

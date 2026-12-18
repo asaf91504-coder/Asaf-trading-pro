@@ -10,6 +10,7 @@ import {previousDailyBars,marketCoverage} from '../market-quality.mjs';
 import {validateBar} from '../netlify/functions/market.mjs';
 import {scannerUniverse} from './scanner-universe.mjs';
 import {readProviderQuota} from './provider-quota.mjs';
+import {prepareDailyCandles} from '../candle-quality.mjs';
 import {isTaseSymbol,readTaseSnapshot} from './tase-market.mjs';
 export const marketIntervals=twelveIntervals;
 export const configuredMarketIntervals=(env=process.env)=>twelveSettings(env).intervals;
@@ -75,7 +76,9 @@ export async function readMarketSnapshot({selected,interval='1day',env=process.e
  if(!marketAccessAllowed(memberId,env,now))throw new MarketError('נתוני השוק ממתינים למנוי, רישוי והפעלה.');
  if(unadjustedVolume&&interval!=='1day')throw new MarketError('Unadjusted volume requires daily bars.',400);
  const {symbol}=marketSelection(selected,interval,env),cacheKey=marketSnapshotKey(symbol,interval,env)+(unadjustedVolume?':unadjusted-volume-v1':''),raw=await run(['GET',cacheKey],{env});
- if(raw){try{const data=JSON.parse(raw),age=now-Date.parse(data.receivedAt);if(data.symbol===symbol&&data.interval===interval&&Array.isArray(data.bars)&&data.bars.length>=21&&age>=0&&age<maxAgeMs)return {...data,cached:true}}catch{/* An invalid cache entry is never sent to the chart or AI. */}}
+ if(raw){let data;try{data=JSON.parse(raw)}catch{}const age=now-Date.parse(data?.receivedAt);if(data?.symbol===symbol&&data.interval===interval&&Array.isArray(data.bars)&&data.bars.length>=21&&age>=0&&age<maxAgeMs){
+  if(interval==='1day'){try{if(!data.dataQuality?.version&&data.volumeConflictDates?.length)throw Error('נתוני המטמון כוללים סתירה ישנה. נדרשת סדרה חדשה לפני חישוב.');const checked=prepareDailyCandles(data.bars,{now,exchangeTimezone:data.exchangeTimezone||'America/New_York',minBars:21});return {...data,bars:checked.bars,dataQuality:checked.quality.status==='filtered'?checked.quality:data.dataQuality||checked.quality,...(checked.quality.rejectedCount||checked.quality.excludedIncompleteCount?{volumeBasis:null}:{}),latestBarTime:checked.bars.at(-1).date,cached:true};}catch(e){throw new MarketError(e.message,422);}}
+  return {...data,cached:true};}}
  if(cachedOnly)throw new MarketError('אין נתוני ספק טריים במטמון. רענן את הגרף.',409);
  const lock=cacheKey+':lock',token=randomUUID();if(await run(['SET',lock,token,'NX','EX','15'],{env})!=='OK')throw new MarketError('הנתונים מתעדכנים כרגע. נסה בעוד כמה שניות.',429);
  try{
@@ -86,9 +89,11 @@ export async function readMarketSnapshot({selected,interval='1day',env=process.e
   const data=await response.json();if(data.status==='error'||!Array.isArray(data.values))throw new MarketError(Number(data.code)===429?'מכסת הספק נוצלה.':'הספק אינו מאפשר גישה לנתונים.',Number(data.code)===429?429:422);
   if(data.meta?.symbol&&String(data.meta.symbol).toUpperCase()!==symbol)throw new MarketError('הספק החזיר סימול שאינו תואם לבקשה.',502);
   if(data.meta?.interval&&data.meta.interval!==interval)throw new MarketError('הספק החזיר טווח זמן שאינו תואם לבקשה.',502);
-  const parsed=data.values.map(validateBar);
+  const parsed=data.values.map((row)=>{const bar=validateBar(row);return bar?{...bar,...Object.fromEntries(['complete','is_final','is_partial'].filter(key=>row[key]!==undefined).map(key=>[key,row[key]]))}:null});
   if(parsed.some(b=>!b))throw new MarketError('הספק החזיר נרות לא תקינים. הגרף הקיים לא שונה.',502);
-  const settings=twelveSettings(env),daily=interval==='1day',volumeBasis=daily&&!unadjustedVolume?settings.dailyVolumeBasis:null;
+  const settings=twelveSettings(env),daily=interval==='1day';let volumeBasis=daily&&!unadjustedVolume?settings.dailyVolumeBasis:null;
+ let dailyPrepared;try{dailyPrepared=daily?prepareDailyCandles(parsed,{now,exchangeTimezone:data.meta?.exchange_timezone||'America/New_York',minBars:21}):null;}catch(e){throw new MarketError(e.message,422);}
+ if(dailyPrepared?.quality.rejectedCount||dailyPrepared?.quality.excludedIncompleteCount)volumeBasis=null;
  const unique=new Map(),conflicts=new Set();
  for(const [i,bar] of parsed.entries()){
   const rawBar=data.values[i],prior=unique.get(bar.date);
@@ -97,7 +102,7 @@ export async function readMarketSnapshot({selected,interval='1day',env=process.e
     (rawBar.volumeBasis!==undefined&&!sameVolumeBasis(rawBar.volumeBasis,volumeBasis)))conflicts.add(bar.date);
   unique.set(bar.date,bar);
  }
- const ordered=[...unique.values()].sort((a,b)=>a.date.localeCompare(b.date));
+ const ordered=dailyPrepared?dailyPrepared.bars:[...unique.values()].sort((a,b)=>a.date.localeCompare(b.date));
   const eligible=daily?previousDailyBars(ordered,now):ordered,bars=applyMarketDelay(eligible,interval,Number(env.ASAF_MARKET_DELAY_MINUTES),now).slice(-twelveSettings(env).historyBars);
   if(bars.length<21)throw new MarketError('הספק החזיר פחות מ־21 נרות תקינים לאחר החלת העיכוב.',422);
   const volumeConflictDates=bars.filter(b=>conflicts.has(b.date)).map(b=>b.date);
@@ -105,7 +110,7 @@ export async function readMarketSnapshot({selected,interval='1day',env=process.e
   const volumeCoverage=daily?(comparableDailyVolume(bars,{interval,barPolicy:'previous-daily-sessions',latestBarMayBePartial:false,
     volumeBasis,volumeConflictDates,receivedAt}).coverage||'unconfirmed'):settings.volumeCoverage;
   const coverage=marketCoverage(interval,volumeCoverage);
-  const result={source:'Twelve Data',symbol,interval,bars,currency:typeof data.meta?.currency==='string'?data.meta.currency:null,exchange:typeof data.meta?.exchange==='string'?data.meta.exchange:null,exchangeTimezone:['1day','1week'].includes(interval)?(data.meta?.exchange_timezone||'America/New_York'):'UTC',barPolicy:daily?'previous-daily-sessions':'may-include-open-candle',latestBarMayBePartial:!daily,excludedCurrentBars:ordered.length-eligible.length,receivedAt,latestBarTime:bars.at(-1).date,delayMinutes:Number(env.ASAF_MARKET_DELAY_MINUTES),expires:now+60000,coverage,volumeCoverage,volumeBasis,volumeConflictDates,priceAdjustment:!unadjustedVolume&&['1day','1week'].includes(interval)?'splits':'unadjusted',extendedHours:false,disclaimer:'רענון עד דקה; זמן הנר אינו זמן הקבלה. בנרות יומיים יום המסחר הנוכחי מוחרג; נתוני הספק עשויים להתעדכן בדיעבד. השימוש הוא להצגה באתר, ללא הפצת נתונים גולמיים.'};
+  const result={...(dailyPrepared?{dataQuality:dailyPrepared.quality}:{}),source:'Twelve Data',symbol,interval,bars,currency:typeof data.meta?.currency==='string'?data.meta.currency:null,exchange:typeof data.meta?.exchange==='string'?data.meta.exchange:null,exchangeTimezone:['1day','1week'].includes(interval)?(data.meta?.exchange_timezone||'America/New_York'):'UTC',barPolicy:daily?'previous-daily-sessions':'may-include-open-candle',latestBarMayBePartial:!daily,excludedCurrentBars:dailyPrepared?dailyPrepared.quality.excludedOpenCount:ordered.length-eligible.length,receivedAt,latestBarTime:bars.at(-1).date,delayMinutes:Number(env.ASAF_MARKET_DELAY_MINUTES),expires:now+60000,coverage,volumeCoverage,volumeBasis,volumeConflictDates,priceAdjustment:!unadjustedVolume&&['1day','1week'].includes(interval)?'splits':'unadjusted',extendedHours:false,disclaimer:'רענון עד דקה; זמן הנר אינו זמן הקבלה. בנרות יומיים יום המסחר הנוכחי מוחרג; נתוני הספק עשויים להתעדכן בדיעבד. השימוש הוא להצגה באתר, ללא הפצת נתונים גולמיים.'};
   await run(['SET',cacheKey,JSON.stringify(result),'EX',String(privateMarketTrial(env)?Math.max(1,Math.min(172800,Math.floor((Date.parse(env.ASAF_TWELVE_TRIAL_ENDS_AT)-now)/1000))):172800)],{env});return {...result,cached:false};
  }finally{try{await run(['EVAL',"if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0",'1',lock,token],{env})}catch{}}
 }

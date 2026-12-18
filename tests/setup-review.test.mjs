@@ -5,7 +5,7 @@ import {createSetupsHandler} from '../netlify/functions/setups.mjs';
 import {sharedScannerKey,SCAN_PERIOD_MS} from '../server/shared-scanner.mjs';
 import {REVIEW_COMMIT} from '../server/setup-review.mjs';
 import {fixture,seed,env as authEnv,request} from './identity-fixture.mjs';
-const dailyBars=Array.from({length:15},(_,i)=>({date:new Date(Date.UTC(2026,10,i+2)).toISOString().slice(0,10),high:112,low:105,close:108}));
+const dailyBars=Array.from({length:15},(_,i)=>({date:new Date(Date.UTC(2026,10,i+2)).toISOString().slice(0,10),open:108,high:112,low:105,close:108}));
 function setup(){const f=fixture(),owner=seed(f),other=seed(f,'other@test.test','87654321-4321-4321-4321-cba987654321','e'.repeat(64));const now=Date.now();
  const env={...authEnv,ASAF_HOURLY_SCANNER_ENABLED:'true',ASAF_MARKET_ENABLED:'true',ASAF_MARKET_DISPLAY_LICENSE_CONFIRMED:'true',ASAF_MARKET_PUBLIC_LICENSE_CONFIRMED:'true',ASAF_MARKET_DELAY_MINUTES:'0',ASAF_MARKET_ALLOWED_SYMBOLS:'AAPL',TWELVE_DATA_API_KEY:'mock',ASAF_SETUPS_REVIEWER_MEMBER_ID:owner.record.id};
  const snapshot={startedAt:new Date(now-60000).toISOString(),completedAt:new Date(now).toISOString(),nextUpdateAt:now+SCAN_PERIOD_MS,errors:[],records:[{symbol:'AAPL',source:'Twelve Data',receivedAt:new Date(now).toISOString(),summary:{date:'2026-11-16'},bars:dailyBars,interval:'1day',barPolicy:'previous-daily-sessions',latestBarMayBePartial:false,research:{candidates:[{kind:'breakout',label:'פריצה',stage:'confirmed',scenario:{side:'long',entry:110,stop:100,target:130}}]}}]};

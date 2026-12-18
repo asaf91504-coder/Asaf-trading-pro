@@ -60,14 +60,14 @@ test("invalid chart bars are rejected",async()=>{
  await simulate(enabled,async calls=>{
   const data=source();data[4].high=0;
   const result=await handler(req({message:"תנתח לי",bars:data,symbol:"NASDAQ:NVDA"}));
-  assert.equal(result.status,400);assert.equal(calls.length,0);
+  assert.equal(result.status,422);assert.equal((await result.json()).code,'daily_candle_quality');assert.equal(calls.length,0);
  });
 });
 test('impossible candle dates are rejected before any model request',async()=>{
  await simulate(enabled,async calls=>{
   const bars=source();bars[4].date='2026-02-30';
   const result=await handler(req({message:'בדוק',bars,symbol:'QA.TEST'}));
-  assert.equal(result.status,400);assert.equal(calls.length,0);
+  assert.equal(result.status,422);assert.equal((await result.json()).code,'daily_candle_quality');assert.equal(calls.length,0);
  });
 });
 test("real context and follow-ups reach only free model",async()=>{
