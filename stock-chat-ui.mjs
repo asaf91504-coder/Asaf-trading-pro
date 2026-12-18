@@ -372,7 +372,14 @@ async function ask(q,extra={}){
   const ownerWeb=authState.ownerHostedSearch===true&&(preparedPayload?preparedPayload.webSearch===true:$("chatWebSearch")?.checked===true);
   discovery=!cryptoEntry&&!correctionResearch&&!extra.newsArticleId&&resolveDiscoveryContext(stockDiscoveryIntent(intentQuestion),conversation,intentQuestion);
   if(!discovery&&!extra.newsArticleId&&!extra.retryPayload&&['ambiguous','unknown'].includes(selectedAsset.status)){
+   ask.pendingAssetChoice=selectedAsset.status==='ambiguous'?{...selectedAsset,epoch}:null;
    waiting.textContent=chatAssetClarification(selectedAsset,requestLanguage);return;
+  }
+  if(ask.pendingAssetChoice?.epoch===epoch&&ask.pendingAssetChoice&&!extra.retryPayload&&!extra.newsArticleId){
+   if(/שלה|שלו|שלוֹ|\bits\b/iu.test(topicText)&&!questionAssetResolution(topicText).symbol){
+    waiting.textContent=chatAssetClarification(ask.pendingAssetChoice,requestLanguage);return;
+   }
+   ask.pendingAssetChoice=null;
   }
   broadMarket=selectedAsset.researchOnly===true||correctionResearch||ownerWeb&&!cryptoEntry||!technicalRequest&&!cryptoEntry&&!discovery&&(freshResearch||!extra.newsArticleId&&currentUSMarketIntent(question));
   const stockOpinion=!!selectedAsset.symbol&&/(?:מה דעתך|מה אתה חושב|ו?מה (?:עם|לגבי)|\b(?:what do you think|what about|your opinion|your take)\b)/iu.test(intentQuestion);
@@ -566,7 +573,7 @@ async function ask(q,extra={}){
   waiting.translate=false;waiting.dir='auto';
   const chartChanged=!!recovery||data.request?.replayed===true||!freshResearch&&!textResearch&&!broadMarket&&!discovery&&(preparedPayload.symbol!==normSymbol()||preparedPayload.chartRevision!==chartRevision);
   let suffix='';
-  if(data.historyRestricted)suffix+='\n\nחלק מההיסטוריה הושמט בגלל מגבלות שימוש בנתוני הספק. אפשר להמשיך כאן.';
+  if(data.historyRestricted)suffix+='\n\nהשיחה הקודמת לא צורפה לתשובה זו כי היא כוללת נתוני ספק שטרם אושרו לשימוש ב-OpenAI. אפשר לפתוח שיחה חדשה.';
   if(chartChanged)suffix+='\n\nשים לב: זו תשובה על צילום הנתונים שנשלח. הגרף השתנה בזמן ההמתנה; הניתוח אינו מתייחס לתצוגה החדשה.';
   if(Array.isArray(data.actions)&&data.actions.length){
    if(chartChanged)suffix+='\nלא בוצעו כלים: המניה או נתוני הגרף השתנו מאז שליחת הבקשה. שלח בקשה חדשה על הגרף הנוכחי.';

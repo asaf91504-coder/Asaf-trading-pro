@@ -9,8 +9,9 @@ const sensitive=/(?:https?:\/\/|[\p{L}\p{N}_.+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}|\
 const technical=/(?:פיבונאצ|נר (?:ה?שבועי|ה?יומי|היפוך)|תעלת המחיר|טווח הדשדוש|רמת הפריצה|פריצה ומחזור|אם המחזור חלש|נפח (?:חלקי|נמדד)|שיא (?:של )?\d+ (?:ה?ימים|נרות)|מחזור חריג|פריצת שווא|קו הצוואר|בולינגר|קו שיאים|תחתית כפולה|כוס וידית|פער המחיר|\b(?:ADX|OBV|RSI|ATR|MACD|VWAP|EMA|SMA)\s*\d*\b|\bMA\s*\d+\b|גרף|נרות|סטופ|נקודת כניסה|מחיר יעד|תמיכ(?:ה|ות)|התנגדו(?:ת|יות)|שינוי באחוזים|(?:מה|כמה) (?:ה[ -]?)?(?:RSI|ATR|VWAP|MACD) (?:של|ב)|\b(?:chart|candles?|ohlcv|price target|stop.loss|entry level|trade setup|support and resistance|percentage changes|RSI of|ATR of|VWAP of|MACD of)\b)/iu;
 const finance=/(?:\b(?:financial markets?|stock markets?|stocks?|equities|securities|earnings|filings?|revenue|SEC|FOMC|Fed|CPI|inflation|GDP|bonds?|treasur(?:y|ies)|interest rates?|central bank|ETFs?|mutual funds?|crypto(?:currency)?|bitcoin|ethereum|forex|invest(?:ment|ing)|short interest|ATR|RSI|VWAP|MACD|dividends?|split-adjusted)\b|שוק ההון|שוק המניות|(?:מה (?:קרה|קורה|המצב) בשוק|מה מצב השוק)|שוק הקריפטו|מני(?:יה|ה|ות)|קריפטו|ביטקוין|אתריום|דוחות?|דו[״"׳']ח|רווח למניה|אינפלציה|הפד|ריבית|אג[״"׳']?ח|א(?:י)?גר(?:ת|ות) חוב|קרן סל|דיבידנד|מסחר|bolsa de valores|mercados financieros|marché boursier|Aktienmarkt|mercado de ações|фондов(?:ый|ого) рын|سوق الأسهم|股市|株式市場)/iu;
 const timely=/(?:לאחרונה|נכון לעכשיו|כרגע|ברבעון (?:הבא|החולף)|יום האקס הבא|מתי .{0,50}(?:מדווח|תדווח|תפרסם)|(?:תחזית|הנחיות).{0,40}לשנת 20[0-9]{2}|\b(?:today|yesterday|latest|recent(?:ly)?|breaking|right now|this (?:week|month|quarter)|what happened|what caused|why (?:did|is|are|has|have)|just announced)\b|מה (?:קרה|קורה|חדש)|למה (?:.{0,55})(?:ירד|קרס|קורס|זינק|עלה|נפל|צנח|עולה)|היום|אתמול|העדכני|האחרו|השבוע|החודש|פרסם עכשיו|חדשות|dernièr|heute|noticias|últim[oa]|сегодня|اليوم|今日|今天)/iu;
+const isIndicatorDefinition=value=>/^(?:what is|define|מה זה|מהו)\s+(?:the\s+)?(?:ADX|OBV|RSI|ATR|MACD|VWAP|EMA|SMA)\s*[?.!]?$/iu.test(value.trim());
 export function publicMarketResearchEligible(value){
- if(typeof value!=='string'||!value.trim()||value.length>500||sensitive.test(value)||technical.test(value))return false;
+ if(typeof value!=='string'||!value.trim()||value.length>500||sensitive.test(value)||(technical.test(value)&&!isIndicatorDefinition(value)))return false;
  const selected=questionAssetResolution(value);
  if(selected.researchOnly)return !/(?:הוסף|תוסיף|סמן|תסמן|צייר|תצייר|\b(?:draw|plot|add|MA\s*\d|SMA\s*\d|EMA\s*\d)\b)/iu.test(value);
  const command=parseChartCommand(value);
@@ -42,7 +43,7 @@ export function publicMarketCorrectionIntent(value){
  return typeof value==='string'&&/(?:לא\s+נכון|אינ[הו]?\s+נכון|אתה\s+טועה|טעית|יש\s+(?:כאן\s+)?טעות|התשובה\s+(?:שגויה|מבלבלת|לא\s+(?:ברורה|טובה))|(?:לא\s+תשובה\s+טובה|תשובה\s+(?:מבלבלת|לא\s+ברורה)|אין\s+תשובה\s+ברורה)|תבדוק\s+שוב|בדוק\s+שוב|(?:בדוק|תבדוק|חפש|תחפש)\s+(?:בגוגל|באינטרנט)|\b(?:(?:that|this)(?:'s| is)\s+(?:wrong|incorrect|unclear)|you(?:'re| are)\s+wrong|not\s+(?:correct|clear)|check\s+again|verify\s+(?:this|that|your answer|online|with reliable public sources)|search\s+(?:google|the web)|fact[- ]check|corrige|incorrect[oa]?|vérifie|falsch)\b|проверь|غير\s+صحيح|تحقق|不正确|核实|間違い|確認して)/iu.test(value);
 }
 export function resolvePublicResearchQuestion(value,history=[]){
- if(typeof value!=='string'||!value.trim()||value.length>500||sensitive.test(value)||technical.test(value))return null;
+ if(typeof value!=='string'||!value.trim()||value.length>500||sensitive.test(value)||(technical.test(value)&&!isIndicatorDefinition(value)))return null;
  if(publicMarketResearchEligible(value))return value.trim();
  if(!publicMarketCorrectionIntent(value)||!Array.isArray(history))return null;
  for(const message of history.slice(-12).reverse()){

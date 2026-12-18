@@ -43,7 +43,7 @@ function calculateIndicators(bars){
  return {ma20,ma50:sma(50),ma100:sma(100),ma150:sma(150),ma200:sma(200),ema21:ema(21),ema50:ema(50),rsi14,bbUpper,bbLower,macd,macdSignal,macdHistogram,atr14,stochasticK,stochasticD,obv,...trendIndicators(bars),...advancedIndicators(bars)};
 }
 
-export function indicatorSnapshot(bars){const all=chartIndicators(bars),last=key=>all[key].at(-1)??null;const compact=v=>Number.isFinite(v)?Number(v.toFixed(6)):null;
+export function indicatorSnapshot(bars){const all=chartIndicators(bars),last=key=>all[key].at(-1)??null;const compact=v=>Number.isFinite(v)?(Number(v.toFixed(6))||0):null;
  const at=(k,n)=>compact(all[k].at(-1-n));
  const recent=bars.slice(-4).map((b,i,a)=>{const n=a.length-1-i;return {date:b.date,macdHistogram:at('macdHistogram',n),rsi14:at('rsi14',n),adx14:at('adx14',n),plusDI14:at('plusDI14',n),minusDI14:at('minusDI14',n),bbWidth:at('bbUpper',n)!==null&&at('ma20',n)>0?compact((at('bbUpper',n)-at('bbLower',n))/at('ma20',n)):null}});
  const compare=n=>{const b=bars.at(-1-n);return b?{date:b.date,ma200:at('ma200',n),atr14:at('atr14',n),atrPercent:b.close>0&&at('atr14',n)!==null?compact(100*at('atr14',n)/b.close):null,obv:at('obv',n)}:null};
