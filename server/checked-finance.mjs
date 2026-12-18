@@ -71,7 +71,7 @@ export function balancedATR(question,comparison){
 }
 
 export function distanceLeaders(q,c){
- if(!c?.sameSession||c.rows?.length!==2||!/התנגדות/.test(q)||!/(?:ממוצע יומי |MA)20(?!\d)/i.test(q)||!/מובילה בשניהם/.test(q)||/ATR|קרובה יותר|מעל הממוצע|רחוקה יותר|שבועי/i.test(q))return null;
+ if(!c?.sameSession||c.rows?.length!==2||!/התנגדות/.test(q)||!/(?:ממוצע ה?יומי |MA)20(?!\d)/i.test(q)||!/מובילה בשניהם/.test(q)||/ATR|קרובה יותר|מעל הממוצע|רחוקה יותר|שבועי/i.test(q))return null;
  if(!c.rows.every(r=>ok(r.close,r.sma20)&&Number.isFinite(r.distanceToResistancePct)&&r.distanceToResistancePct>=0))return null;
  const data=c.rows.map(r=>({name:r.symbol.split(':').at(-1),res:r.distanceToResistancePct,gap:Number((100*(r.close/r.sma20-1)).toFixed(2))}));
  const rank=fn=>Math.sign(fn(data[0])-fn(data[1]));
