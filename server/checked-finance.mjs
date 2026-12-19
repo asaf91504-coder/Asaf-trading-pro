@@ -6,6 +6,24 @@ const f=(x,d=2)=>x.toLocaleString('en-US',{maximumFractionDigits:d});
 const magnitude=(s,re)=>{const m=s.match(re);return m?Number(m[1])*(m[2]==='אלף'?1000:m[2]==='מיליון'?1e6:1):NaN};
 export function financeSolution(question,history=[]){
  const q=clean(question);
+ if(/מתחת לממוצע/.test(q)&&/הממוצע קבוע/.test(q)){
+  const prices=q.match(/חשב לפי (\d+(?:\.\d+)?) ו ?(\d+(?:\.\d+)?)(?:\.(?!\d)|[? ]|$)/u);
+  const pct=num(q,/עלייה של (\d+(?:\.\d+)?)%/);
+  if(prices&&ok(+prices[1],+prices[2],pct)&&+prices[1]<+prices[2]){
+   const [,start,target]=prices.map(Number),after=start*(1+pct/100);
+   return (Math.abs(after-target)<1e-8?'כן. ':after<target?'לא. העלייה אינה מספיקה. ':'לא. העלייה תעבור את הממוצע. ')+'לפי המחירים שנתת, עלייה של '+f(pct,4)+'% מ־'+f(start,4)+' תביא את המחיר לכ־'+f(after,4)+'. כדי להגיע לממוצע הקבוע נדרשת עלייה של כ־'+f((target/start-1)*100)+'% לפי ('+f(target,4)+' ÷ '+f(start,4)+' − 1) × 100. בסיס העלייה הוא המחיר הנמוך יותר.';
+  }
+ }
+ if(/סטופ מקורי/.test(q)&&/הסיכון המקורי לפני עלויות/.test(q)&&/סכום הקנייה/.test(q)){
+  const legs=q.match(/(\d+) מניות בלונג ב ?([\d.]+), סטופ מקורי (\d+(?:\.\d+)?)\. נמכרו (\d+) ב ?([\d.]+), אחר כך (\d+) ב ?([\d.]+) והשאר ב ?(\d+(?:\.\d+)?)\. עלויות כוללות (\d+(?:\.\d+)?) דולר/);
+  if(legs){
+   const [n,entry,stop,a,x,b,y,z,cost]=legs.slice(1).map(Number),left=n-a-b;
+   if(ok(n,entry,stop,a,x,b,y,z,left)&&cost>=0&&stop<entry){
+    const net=a*(x-entry)+b*(y-entry)+left*(z-entry)-cost,risk=n*(entry-stop);
+    return 'התוצאה נטו היא '+f(net)+' דולר, כלומר '+f(net/risk)+'R או '+f(100*net/(n*entry))+'% מסכום הקנייה.\nתוצאות שלושת המימושים בדולרים הן '+[a*(x-entry),b*(y-entry),left*(z-entry)].map(v=>f(v)).join(', ')+'. מסכומן הופחתו עלויות של '+f(cost)+' דולר. הסיכון המקורי לפני עלויות הוא '+f(n)+' × ('+f(entry)+' − '+f(stop)+') = '+f(risk)+' דולר. סכום הקנייה היה '+f(n*entry)+' דולר.';
+   }
+  }
+ }
  const prev=clean(history.filter(t=>t?.role==='user').at(-1)?.content);
  if(/גידור/.test(q)&&/חוזים/.test(q)&&/לפני גידור|התיק עצמו/.test(q)&&/בלי עמלות|ללא עמלות/.test(q)&&/בטא/.test(prev)){
   const value=magnitude(prev,/תיק (?:מניות )?(?:של )?(\d+(?:\.\d+)?)\s*(אלף|מיליון)?/);

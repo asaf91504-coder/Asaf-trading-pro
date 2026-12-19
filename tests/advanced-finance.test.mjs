@@ -54,3 +54,17 @@ test('absolute distance versus proximity',()=>{
  c.rows[0].distanceToResistancePct=null;
  assert.equal(distanceLeaders(q,c),null);
 });
+test('fixed benchmark exercises with a ticker use supplied prices only',()=>{
+ const q='אם GOOGL נמצאת 16.36% מתחת לממוצע השבועי, עלייה של 16.36% תחזיר אותה בדיוק אליו, נכון? הנח שהממוצע קבוע וחשב לפי 268.85 ו־321.45.';
+ assert.equal(publicMarketFreshIntent(q),false);
+ assert.equal(questionAssetResolution(q).exercise,true);
+ assert.match(financeSolution(q),/^לא.*312.8339.*19.56%/);
+ assert.match(financeSolution(q.replace('268.85 ו־321.45','100 ו־116.36')),/^כן/);
+ assert.equal(financeSolution(q.replace('321.45','?')),null);
+});
+test('partial exits ignore the previous exercise',()=>{
+ const q='תרגיל חדש. 200 מניות בלונג ב־50, סטופ מקורי 47. נמכרו 80 ב־54, אחר כך 70 ב־57 והשאר ב־49. עלויות כוללות 30 דולר. כמה הרווח נטו ביחידות הסיכון המקורי לפני עלויות וכמה אחוזים ביחס לסכום הקנייה?';
+ assert.ok(financeExercise(q));
+ assert.match(financeSolution(q,[user('כניסה ב־120')]),/730.*1.22R.*7.3%/);
+ assert.equal(financeSolution(q.replace('80 ב','180 ב')),null);
+});
