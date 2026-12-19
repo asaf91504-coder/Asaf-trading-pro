@@ -1,6 +1,6 @@
 import {chartIndicators,indicatorSnapshot} from '../chart-indicators.mjs';
 import {priceResearchLevels} from '../price-research-levels.mjs';
-export function completedWeekSummary(bars){
+export function completedWeekSummary(bars,symbol="",now=Date.now()){
  const weeks=new Map();
  for(const b of bars){
   const date=new Date(b.date.slice(0,10)+'T00:00:00Z');
@@ -11,11 +11,15 @@ export function completedWeekSummary(bars){
   w.high=Math.max(w.high,b.high);w.low=Math.min(w.low,b.low);w.close=b.close;
   weeks.set(key,w);
  }
- // Conservatively omit both boundary weeks, which can be incomplete.
- const closed=Array.from(weeks.values()).slice(1,-1);
+ // For US equities a completed Friday closes the week even before Monday opens.
+ const tail=bars.at(-1),day=tail?.date?.slice(0,10);
+ const friday=new Date(day+'T00:00:00Z');
+ const includeFinal=/^(NASDAQ|NYSE|AMEX|NYSEARCA):/.test(symbol)&&friday.getUTCDay()===5&&
+  now>=friday.getTime()+86400000&&tail.complete!==false&&tail.is_final!==false&&!tail.is_partial&&!tail.intraperiod;
+ const closed=Array.from(weeks.values()).slice(1,includeFinal?undefined:-1);
  if(closed.length<21)return null;
  const last=closed.at(-1);
- return {method:'Weekly aggregation of daily bars. First and newest weeks omitted. Dates are Mondays.',last,atr14:indicatorSnapshot(closed).atr14,priorClose:closed.at(-2).close,sma20:closed.slice(-20).reduce((s,b)=>s+b.close,0)/20,levels:priceResearchLevels(closed),pivots:chartPivots(closed,false)};
+ return {method:includeFinal?'Daily bars through closed Friday '+day+'. Dates are Mondays.':'Weekly aggregation of daily bars. First and newest weeks omitted. Dates are Mondays.',last,atr14:indicatorSnapshot(closed).atr14,priorClose:closed.at(-2).close,sma20:closed.slice(-20).reduce((s,b)=>s+b.close,0)/20,levels:priceResearchLevels(closed),pivots:chartPivots(closed,false)};
 }
 export function chartPivots(bars,partial){
  const closed=partial?bars.slice(0,-1):bars;

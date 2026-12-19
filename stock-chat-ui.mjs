@@ -675,7 +675,7 @@ async function ask(q,extra={}){
   if(!message.value.trim()){message.value=question;message.dispatchEvent(new Event('input'))}
   const recovery=document.createElement('p');
   const pendingRequest=chatRequests.find(authState.memberId,question);
-  recovery.textContent=pendingRequest?chatRequestCopy('recovery',requestLanguage):!extra.newsArticleId&&publicMarketFreshIntent(question)?(requestLanguage==='he'?'השאלה נשמרה בטיוטה. אין צורך לטעון גרף כדי לחפש חדשות.':'Your question is saved. No chart is needed for news search.'):(extra.newsArticleId?'כדי לנסות שוב עם אותה כותרת, פתח אותה מחדש בלשונית החדשות. ':'')+'השאלה נשמרה כאן. לפני שליחה מחדש, בדוק את המניה, הגרף והנתונים המצורפים; ההודעה הבאה תשתמש בבחירה הנוכחית.';
+  recovery.textContent=pendingRequest?chatRequestCopy('recovery',requestLanguage):!extra.newsArticleId&&publicMarketFreshIntent(question)?(requestLanguage==='he'?'השאלה נשמרה בטיוטה. אפשר לנסות שוב מאוחר יותר.':'Your question is saved. You can try again later.'):(extra.newsArticleId?'כדי לנסות שוב עם אותה כותרת, פתח אותה מחדש בלשונית החדשות. ':'')+'השאלה נשמרה כאן. לפני שליחה מחדש, בדוק את המניה, הגרף והנתונים המצורפים; ההודעה הבאה תשתמש בבחירה הנוכחית.';
   waiting.append(recovery);
   const dailyRecovery=e.code==='chart_interval_unsupported'&&!preparedPayload&&!pendingRequest&&$('marketInterval').value!=='1day';
   if(dailyRecovery){
