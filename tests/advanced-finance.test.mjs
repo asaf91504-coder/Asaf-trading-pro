@@ -68,3 +68,9 @@ test('partial exits ignore the previous exercise',()=>{
  assert.match(financeSolution(q,[user('כניסה ב־120')]),/730.*1.22R.*7.3%/);
  assert.equal(financeSolution(q.replace('80 ב','180 ב')),null);
 });
+test('fund cash flows with time and money weighted return need no chart control',()=>{
+ const q='מנהל קרן מניות התחיל עם 100, הרוויח 25% בחצי שנה, קיבל הפקדה של 125 בדיוק באמצע השנה ומיד אחריה הפסיד 20% בחצי השני. מה השווי הסופי, התשואה משוקללת הזמן והתשואה השנתית משוקללת הכסף לפי תזרימי המשקיע?';
+ assert.equal(questionAssetResolution(q).exercise,true);
+ assert.equal(publicMarketFreshIntent(q),false);
+ assert.equal(financeExercise('הצג גרף '+q),false);
+});
