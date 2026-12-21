@@ -137,6 +137,8 @@ export function parseChartCommand(value,{currentSymbol='',requestedSymbol=''}={}
  if(clear)actions.push({type:'clear_annotations'});
  for(const [indicator,re] of indicatorMatchers)for(const match of text.matchAll(new RegExp(re.source,'giu'))){
   const context=controlContext(text,match.index);
+  // Asking for a numeric readout alongside a drawing is not a request to plot ATR.
+  if(indicator==='ATR14'&&!offRE.test(context)&&/(?:ערך|מהו?|כמה|כתוב|רשום|ציין|value of|report|quote)\s*(?:ה[־-]?|the\s+)?$/iu.test(text.slice(0,match.index)))continue;
   // A preserve clause is not another target of an earlier hide/remove verb.
   if(/(?:\bkeep\b|\bleave\b|השאר|תשאיר|השאיר)/iu.test(context))continue;
   actions.push({type:'indicator',indicator,enabled:!offRE.test(context)});

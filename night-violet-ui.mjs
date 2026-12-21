@@ -139,6 +139,7 @@ function chartLoadLabel(){
  const symbol=$('symbol').value.trim().toUpperCase();
  $('loadChart').textContent=(window.asafTranslate?.('טען גרף')||'טען גרף')+(symbol?' · '+symbol:'');
 }
+for(const event of ['asaf:chart-actions','asaf:dataset-cleared','asaf:tab'])window.addEventListener(event,chartLoadLabel);
 $('symbol').addEventListener('input',chartLoadLabel);window.addEventListener('asaf:language',chartLoadLabel);chartLoadLabel();
 // Three starting points keep the composer prominent. Suggestions still only
 // fill drafts, and the existing conversation-start rule hides the whole group.
