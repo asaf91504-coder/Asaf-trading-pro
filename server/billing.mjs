@@ -141,7 +141,7 @@ export async function createSubscription(identity,record,{env=process.env,run=co
     if(!sameContract(record.priceContract,contract))throw Error('Resolve an earlier checkout before starting a new one');
     promotion?validatePromotionPlan(await api('/v1/billing/plans/'+paypalPlanId),paypalPlanId,promotion):validatePlan(await api('/v1/billing/plans/'+paypalPlanId),paypalPlanId,price);
    }else if(record.planId||record.priceContract)throw Error('Resolve an earlier checkout before starting a new one');
-   return {approvalUrl:record.approvalUrl};
+   return {approvalUrl:record.approvalUrl,subscriptionId:record.subscriptionId};
   }
   if(!['CANCELLED','EXPIRED'].includes(record.subscriptionStatus))throw Error('Manage your existing subscription before creating another');
   if(entitlement(record,now).access)throw Error('Your paid period is still active');
@@ -157,7 +157,7 @@ export async function createSubscription(identity,record,{env=process.env,run=co
  const url=approvalLink(sub,env);if(!url)throw Error('PayPal approval unavailable');
  await run(['SET',storageKey('billing:subscription:'+sub.id,env),identity],{env});
  await saveBilling(identity,{...record,subscriptionId:sub.id,subscriptionStatus:sub.status,approvalUrl:url,revokedTransactionIds:[]},{env,run});
- return {approvalUrl:url};
+ return {approvalUrl:url,subscriptionId:sub.id};
 }
 
 export function eligibleSubscriptionPayments(transactions,sub,record,terms,now){
