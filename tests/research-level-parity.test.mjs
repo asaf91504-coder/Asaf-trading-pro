@@ -92,3 +92,10 @@ test('scanner receipt uses the selected pattern and the actual candle date',()=>
   assert.equal(withoutScenarioText('answer\n\n'+text,plan,language),'answer');
  }
 });
+test('nearby pivots share one observed price and open touches expire at close',()=>{
+ const b=sample();b[30].high=102.51;
+ assert.deepEqual(priceResearchLevels(b,meta).resistance,[102.47,110.78]);
+ Object.assign(b.at(-1),{high:111,close:110.78});
+ assert.deepEqual(priceResearchLevels(b).resistance,[110.78]);
+ assert.deepEqual(priceResearchLevels(b,meta).resistance,[]);
+});

@@ -39,7 +39,8 @@ export function entryStopText(plan,language='he'){
  if(plan?.available&&plan.scannerPattern){
   const direction=plan.side==='short'?'SHORT':'LONG';
   const formula=direction+' · '+researchPrice(plan.entry)+(plan.side==='short'?' + ':' − ')+'2 × ATR14 ≈ '+researchPrice(plan.stop);
-  return [compactEntryStopText(plan,language),formula].join('\n');
+  const labels=chatPresentationCopy[languageCode(language)]||chatPresentationCopy.en;
+  return [compactEntryStopText(plan,language),labels.date+' '+plan.asOf+' · '+plan.interval,formula].join('\n');
  }
  const code=languageCode(language),copy=scenarioLocales[code];
  if(copy){
@@ -71,14 +72,13 @@ export function compactEntryStopText(plan,language='he'){
  const number=researchPrice;
  const fill=(text,value)=>text.replace('{value}',number(value));
  const entry=labels.entry||'כניסה מותנית: {value}.',stop=labels.stop||'סטופ: {value}.';
- const basis=plan.asOf?[copy.date+' '+plan.asOf+(plan.interval?' · '+plan.interval:'')+(plan.atr14>0?' · ATR14 '+number(plan.atr14):'')]:[];
- return [...basis,fill(entry,plan.entry).replace(/\.$/,'')+' · '+fill(stop,plan.stop).replace(/\.$/,''),copy.target+': '+(Number.isFinite(plan.target)?number(plan.target):copy.unknown)+(Number.isFinite(plan.riskReward)?' · '+copy.rr+' '+Number(plan.riskReward).toLocaleString('en-US',{maximumFractionDigits:2})+':1':''),plan.stage==='already-crossed'?copy.crossed:copy.waiting,copy.caveat].join('\n');
+ return [fill(entry,plan.entry).replace(/\.$/,'')+' · '+fill(stop,plan.stop).replace(/\.$/,'')+(plan.atr14>0?' · ATR14 '+number(plan.atr14):''),copy.target+': '+(Number.isFinite(plan.target)?number(plan.target):copy.unknown)+(Number.isFinite(plan.riskReward)?' · '+copy.rr+' '+Number(plan.riskReward).toLocaleString('en-US',{maximumFractionDigits:2})+':1':''),plan.stage==='already-crossed'?copy.crossed:copy.waiting,copy.caveat].join('\n');
 }
 
 // Supports both legacy long receipts and the short default when reopening history.
 export function withoutScenarioText(answer,plan,language='he'){
  let text=String(answer||'');if(!plan)return text;
- for(const receipt of [entryStopText(plan,language),compactEntryStopText(plan,language)]){
+ for(const receipt of [entryStopText(plan,language),compactEntryStopText(plan,language),compactEntryStopText({...plan,atr14:null},language)]){
   const start=text.indexOf('\n\n'+receipt),end=start+receipt.length+2;
   if(start!==-1&&(end===text.length||text.startsWith('\n\n',end)))text=text.slice(0,start)+text.slice(end);
  }
