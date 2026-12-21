@@ -33,3 +33,8 @@ export const CONCISE_CHAT_POLICY=`\nRESPONSE STYLE: Default to a short, concrete
 export function responseDepthPolicy(query){
  return requestsDetailedAnswer(query)?'\nRESPONSE DEPTH: The current user explicitly requested detail. Give a structured, focused explanation with relevant reasoning or calculations. The default word and bullet limits do not apply; existing output and cost limits still apply. Keep factual uncertainty precise, and explain provenance or architecture only if asked.\n':'\nRESPONSE DEPTH: BRIEF. The current request does not ask for depth. Use the short default even if previous messages were long or the retrieved notes contain lengthy checklists.\n';
 }
+
+// A separate request for the closing price does not change the entry basis.
+export function requestsCustomEntryBasis(question){
+ return /(?:כניסה|נכנס|אקנה|קונה|entry|enter)[^.!?;\n]{0,40}(?:סגיר|שער אחרון|מחיר (?:השוק|הנוכחי)|close|market price)|(?:לפי|במחיר) (?:ה?סגירה|ה?פתיחה).{0,35}(?:סטופ|יעד)/iu.test(String(question).replace(/(?:כתוב|רשום|ציין|הצג|report|list|show)\s+(?:את\s+)?(?:מחיר\s+ה?סגירה|(?:the )?clos(?:e|ing price)\b)/giu,'.'));
+}

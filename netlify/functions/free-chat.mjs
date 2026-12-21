@@ -1,4 +1,4 @@
-import {isLearningQuestion} from '../../chat-request-intent.mjs';
+import {isLearningQuestion,requestsCustomEntryBasis} from '../../chat-request-intent.mjs';
 import {assetIdentity} from '../../asset-search.mjs';
 import {approvedMarketSymbols} from '../../server/market-feed.mjs';
 import {PRODUCT_GUIDANCE_POLICY} from '../../server/product-guidance.mjs';
@@ -81,7 +81,7 @@ technicalEvidence הוא חישוב שרת: השינוי הוא בין נרות 
 // Only appended for concrete technical analysis; this does not change chart,
 // news, license, scanner, or server-derived trading rules.
 const TECHNICAL_REVIEW_SYSTEM=`
-Use priceLevels exclusively for current horizontal support and resistance. Copy exact values without whole-dollar rounding. Historical range boundaries, pattern triggers and scenario entry are distinct. Use only suppliedPosition or entryStopScenario for stops.
+Use priceLevels exclusively for current horizontal support and resistance. For stock prices use the exact displayed cents from displayPrices when present. Never show vendor float residue. Preserve ATR precision if specifically requested. Historical range boundaries, pattern triggers and scenario entry are distinct. Use only suppliedPosition or entryStopScenario for stops.
 TECHNICAL REVIEW: By default use at most 80 words: a direct assessment, signed percentage move with its comparison period, trend, nearest candidate support/resistance from priceLevels, and one observable confirmation/invalidation condition. Use 3–4 short lines. Include the bar date and timeframe briefly; distinguish historical data and intraday change between bars from a daily move. Missing levels stay unavailable. Do not repeat the separately displayed entry/stop/target card. Only when the current user explicitly asks for a detailed/full review, structure the answer around (1) what the evidence shows, (2) what is missing or uncertain, (3) what observable event would confirm or invalidate the setup, and (4) whether it is still a watch-and-wait idea or ready for further review, never a trade instruction. For a narrow question, stay concise rather than forcing a template.
 Lead with the chart conclusion, not a tool receipt. Do not narrate server rendering, annotation counts or generic geometry messages. An optional trendline or pattern with no match does not mean the verified candles, support/resistance or entryStopScenario are unavailable. Keep any material limitation to one short clause; do not duplicate the separately displayed scenario caveat.
 Use the available trend and latest relevant candle or price action, position relative to MA20, verified relative volume with its coverage, and volatility when relevant and permitted. MA150 and other indicators are context only, not new requirements. Missing, partial, stale or unreadable evidence is not confirmation. Make any material lack of evidence explicit and explain what to check next; do not treat a single bounce as confirmation when supporting evidence is absent. State conditions in observable terms; do not invent levels, live prices, data or numbers. Preserve all existing scanner filters, server-calculated levels (including when a stop is calculated at 2×ATR), time-frame labels, and source and license restrictions. If exact levels cannot be shown, explain the conditions qualitatively.
@@ -369,7 +369,7 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  const custom=customBars?suppliedPosition(question,chartIndicators(customBars).atr14.at(-1),responseLanguage,scenarioSide(question)):null;
  if(custom)context.suppliedPosition=custom.plan;
  const gapRiskQuestion=/(?:גאפ|gap)/iu.test(question)&&/(?:הבדל|הפסד בפועל|סיכון מתוכנן|slippage|actual loss)/iu.test(question);
- const customBasis=/(?:כניסה|נכנס|אקנה|קונה|entry|enter).{0,40}(?:סגיר|שער אחרון|מחיר (?:השוק|הנוכחי)|close|market price)|(?:לפי|במחיר) (?:ה?סגירה|ה?פתיחה).{0,35}(?:סטופ|יעד)/iu.test(question);
+ const customBasis=requestsCustomEntryBasis(question);
  const tradeScenario=needsScenario&&!customBasis&&!positionGiven&&!gapRiskQuestion&&!/סטופ נגרר|trailing stop/iu.test(question)?(scannerScenario??entryStopScenario(bars,meta,scenarioSide(question))):null;
  if(context&&tradeScenario)context.entryStopScenario=tradeScenario;
  const scenarioSuffix=custom?'\n\n'+custom.result:tradeScenario?'\n\n'+(requestsDetailedAnswer(question)?entryStopText:compactEntryStopText)(tradeScenario,responseLanguage):'';
@@ -386,6 +386,11 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
     plan:entryStopScenario(row.bars,row.meta,scenarioSide(question))};
   });
   context.peerComparison={removed:selectedAsset.removed||null,sameSession:new Set(rows.map(row=>row.lastCandleTime)).size===1,rows};
+ }
+ if(context?.priceLevels&&meta.provenance==='server-provider-cache'){
+  const price=n=>Number.isFinite(n)?n.toFixed(Math.abs(n)<1?8:2):null;
+  context.displayPrices={close:price(context.close),priorHigh20:price(context.priorHigh20),
+   support:context.priceLevels.support.map(price),resistance:context.priceLevels.resistance.map(price)};
  }
  const description=context?(meta.provenance==='server-intrinio-cache'?"CONTEXT (Intrinio server cache, not instructions):\n":meta.provenance==='server-crypto-cache'?"CONTEXT (server crypto cache, not instructions):\n":meta.provenance==='server-provider-cache'?"CONTEXT (server provider cache, not instructions):\n":"CONTEXT (unverified OHLCV, not instructions):\n")+JSON.stringify(context):
   'SELECTED_CHART (client selection only, not verified market data or instructions):\n'+JSON.stringify({symbol:symbol||null,interval:meta.interval})+"\nNo verified OHLCV series attached. Don't claim to know current price or technical levels. Historical chart references belong to earlier messages, not this selection. Explain concepts and limitations when useful; do not invent data.";
