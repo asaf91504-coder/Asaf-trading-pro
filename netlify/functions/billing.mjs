@@ -19,7 +19,7 @@ export function createBillingHandler({env=process.env,run=command,now=()=>Date.n
   config.checkoutAllowed=!creditsEnabled(env)||creditCheckoutReady(env)&&(!config.paymentPilot||!!user&&(env.ASAF_ADMIN_MEMBER_IDS||'').split(',').map(x=>x.trim()).includes(user.id));
   if(request.method==='GET'){
    const record=user?await readBilling(await billingIdentity(user.id,{env,run}),{env,run}):null;
-   return reply({...config,authenticated:!!user,credits:user?await creditStatus(user.id,{env,run,now:now()}):null,...accountTerms(record),...accessState(record)});
+   return reply({...config,paypalClientId:user&&config.checkoutAllowed&&config.ready?env.PAYPAL_CLIENT_ID:undefined,authenticated:!!user,credits:user?await creditStatus(user.id,{env,run,now:now()}):null,...accountTerms(record),...accessState(record)});
   }
   if(!user)return reply({error:'יש להיכנס לחשבון לפני ניהול המנוי.'},401);
   if(!config.ready)return reply({error:'ההרשמה למנוי תיפתח לאחר השלמת חיבור התשלום.'},503);
