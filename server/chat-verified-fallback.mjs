@@ -1,3 +1,4 @@
+import {researchPrice} from '../research-price.mjs';
 import {languageCode} from '../interface-language.mjs';
 
 // An outage summary is calculated from this request's authorized server data.
@@ -15,7 +16,7 @@ const copy={
  ja:['AI分析は完了しませんでした。今回の依頼で利用できる検証済みデータ：','終値','足間の変化','支持線候補','抵抗線候補','MA20より上','MA20より下','ロング','ショート','監視候補・エントリー未確認','条件を満たす','AI分析ではなくデータの要約です。表示の日付と時間足の値であり、ライブ価格ではありません。']
 };
 const positive=n=>Number.isFinite(n)&&n>0;
-const number=n=>new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(n);
+const number=researchPrice;
 function priceRow(c,labels){
  if(typeof c.symbol!=='string'||!positive(c.close)||typeof c.asOf!=='string'||!c.interval)return null;
  const parts=[c.symbol+' · '+c.asOf+' · '+c.interval,labels[1]+' $'+number(c.close)];

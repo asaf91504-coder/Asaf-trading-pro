@@ -1,3 +1,4 @@
+import {researchPrice} from './research-price.mjs';
 import {chatPresentationCopy} from './chat-presentation-copy.mjs';
 import {scenarioLocales} from './entry-stop-locales.mjs';
 import {languageCode} from './interface-language.mjs';
@@ -34,10 +35,17 @@ export function scenarioSide(question){
 }
 
 export function entryStopText(plan,language='he'){
+ // Scanner entries come from the selected pattern, not the 20-bar breakout rule.
+ if(plan?.available&&plan.scannerPattern){
+  const direction=plan.side==='short'?'SHORT':'LONG';
+  const formula=direction+' · '+researchPrice(plan.entry)+(plan.side==='short'?' + ':' − ')+'2 × ATR14 ≈ '+researchPrice(plan.stop);
+  const labels=chatPresentationCopy[languageCode(language)]||chatPresentationCopy.en;
+  return [compactEntryStopText(plan,language),labels.date+' '+plan.asOf+' · '+plan.interval,formula].join('\n');
+ }
  const code=languageCode(language),copy=scenarioLocales[code];
  if(copy){
   if(!plan?.available)return copy.heading+'\n'+copy.unavailable;
-  const number=v=>Number(v).toLocaleString('en-US',{maximumSignificantDigits:8});
+  const number=researchPrice;
   const fill=(text,values)=>text.replace(/\{(\w+)\}/g,(_,key)=>values[key]??'');
   const long=plan.side==='long';
   return [copy.heading,fill(long?copy.scenarioLong:copy.scenarioShort,{date:plan.asOf,interval:plan.interval||copy.unspecified}),fill(copy.entry,{value:number(plan.entry)}),fill(copy.stop,{value:number(plan.stop)}),long?copy.triggerLong:copy.triggerShort,...(plan.stage==='already-crossed'?[copy.crossed]:[]),fill(long?copy.methodLong:copy.methodShort,{risk:number(plan.riskPercent)}),...(plan.excludedLatest?[copy.excluded]:[]),copy.caveat].join('\n');
@@ -45,7 +53,7 @@ export function entryStopText(plan,language='he'){
 
  const heading='**כניסה וסטופ־לוס — תרחיש מחושב**';
  if(!plan?.available)return heading+'\nנקודת כניסה: לא זמינה.\nסטופ־לוס: לא זמין.\n'+(plan?.reason||'אין נתונים מאומתים לבניית תרחיש.');
- const number=v=>Number(v).toLocaleString('en-US',{maximumSignificantDigits:8}),isLong=plan.side==='long';
+ const number=researchPrice,isLong=plan.side==='long';
  return [heading,
   'תרחיש '+(isLong?'לונג':'שורט')+' לפי הסדרה האחרונה שנטענה; נר בסיס '+plan.asOf+' · טווח '+(plan.interval||'לא צוין')+'.',
   'נקודת כניסה מותנית: '+number(plan.entry)+'.',
@@ -61,16 +69,16 @@ export function entryStopText(plan,language='he'){
 export function compactEntryStopText(plan,language='he'){
  const code=languageCode(language),copy=chatPresentationCopy[code]||chatPresentationCopy.en,labels=scenarioLocales[code]||{};
  if(!plan?.available)return entryStopText(plan,language);
- const number=value=>Number(value).toLocaleString('en-US',{maximumFractionDigits:Math.abs(value)>=1?2:8});
+ const number=researchPrice;
  const fill=(text,value)=>text.replace('{value}',number(value));
  const entry=labels.entry||'כניסה מותנית: {value}.',stop=labels.stop||'סטופ: {value}.';
- return [fill(entry,plan.entry).replace(/\.$/,'')+' · '+fill(stop,plan.stop).replace(/\.$/,''),copy.target+': '+(Number.isFinite(plan.target)?number(plan.target):copy.unknown)+(Number.isFinite(plan.riskReward)?' · '+copy.rr+' '+Number(plan.riskReward).toLocaleString('en-US',{maximumFractionDigits:2})+':1':''),plan.stage==='already-crossed'?copy.crossed:copy.waiting,copy.caveat].join('\n');
+ return [fill(entry,plan.entry).replace(/\.$/,'')+' · '+fill(stop,plan.stop).replace(/\.$/,'')+(plan.atr14>0?' · ATR14 '+number(plan.atr14):''),copy.target+': '+(Number.isFinite(plan.target)?number(plan.target):copy.unknown)+(Number.isFinite(plan.riskReward)?' · '+copy.rr+' '+Number(plan.riskReward).toLocaleString('en-US',{maximumFractionDigits:2})+':1':''),plan.stage==='already-crossed'?copy.crossed:copy.waiting,copy.caveat].join('\n');
 }
 
 // Supports both legacy long receipts and the short default when reopening history.
 export function withoutScenarioText(answer,plan,language='he'){
  let text=String(answer||'');if(!plan)return text;
- for(const receipt of [entryStopText(plan,language),compactEntryStopText(plan,language)]){
+ for(const receipt of [entryStopText(plan,language),compactEntryStopText(plan,language),compactEntryStopText({...plan,atr14:null},language)]){
   const start=text.indexOf('\n\n'+receipt),end=start+receipt.length+2;
   if(start!==-1&&(end===text.length||text.startsWith('\n\n',end)))text=text.slice(0,start)+text.slice(end);
  }

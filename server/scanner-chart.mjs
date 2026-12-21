@@ -1,3 +1,4 @@
+import {closedSetupAtr14} from './setup-atr.mjs';
 import {scannerScenarioFilters} from '../scanner-scenario-filters.mjs';
 import {marketSelection,MarketError} from './market-feed.mjs';
 import {readSharedScan,sharedScannerEnabled} from './shared-scanner.mjs';
@@ -22,7 +23,11 @@ export async function scannerChartContext({selected,context,env,run,fetcher,now,
  const reviewed=screenWithMethodology(record,{...filters,scenarioSide:context.side||'any'},{now});
  const side=reviewed.methodology.side;
  const selection=selectMethodologyCandidate(reviewed.record,{side,fullMatch:reviewed.screen.matches,filters}),candidate=selection.candidate;
- const tradeScenario=candidate?{...candidate.scenario,available:true,asOf:context.asOf,watchOnly:selection.watchOnly,methodologyQualified:selection.qualified}:null;
+ const tradeScenario=candidate?{...candidate.scenario,available:true,asOf:context.asOf,
+  scannerPattern:candidate.kind,interval:'1day',atr14:closedSetupAtr14(record),atrStopMultiple:2,
+  stage:['above','below','crossed'].includes(candidate.stage)?'already-crossed':'waiting',
+  riskPercent:100*Math.abs(candidate.scenario.entry-candidate.scenario.stop)/candidate.scenario.entry,
+  watchOnly:selection.watchOnly,methodologyQualified:selection.qualified}:null;
  const actions=[{type:'indicator',indicator:'MA20',enabled:true},{type:'indicator',indicator:'MA150',enabled:true},
   {type:'pattern',pattern:'all'},{type:'levels',kind:'both'},{type:'trendlines'},...(tradeScenario?[{type:'tradelevels',side}]:[])];
  return {snapshot:{...record,latestBarTime:context.asOf,cached:true,delayMinutes:Number(env.ASAF_MARKET_DELAY_MINUTES)},

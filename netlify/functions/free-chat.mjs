@@ -8,7 +8,7 @@ import {questionAssetResolution,chatAssetClarification,chatAssetDataUnavailable,
 import {readChatScanner,SCANNER_CHAT_POLICY} from '../../server/chat-scanner.mjs';
 import {verifiedChatFallback} from '../../server/chat-verified-fallback.mjs';
 import {chatAnswerText} from '../../chat-answer-presentation.mjs';
-import {priceResearchLevels} from '../../price-research-levels.mjs';
+
 import {readUSMarketOverview,BROAD_MARKET_SYSTEM} from '../../server/us-market-overview.mjs';
 import {withMichaKnowledge,neutralEducationalText} from '../../server/micha-knowledge.mjs';
 import {ownerWebPilotLimit,requestOwnerWebPilot,memberWebMonthlyLimit,requestPublicWebFallback} from '../../server/owner-web-pilot.mjs';
@@ -49,7 +49,7 @@ import {chartStyles} from '../../chart-styles.mjs';
 import {validateChartActions,parseChartCommand} from '../../chat-chart-actions.mjs';
 import {stockContext} from "../../market-chat.mjs";
 import {prepareAnalysisCandles,CandleQualityError} from '../../candle-quality.mjs';
-import {indicatorSnapshot} from "../../chart-indicators.mjs";
+import {chartIndicators,indicatorSnapshot} from "../../chart-indicators.mjs";
 import {CHART_HISTORY_LIMIT} from "../../chart-data.mjs";
 import {currentUser} from "../../server/auth-core.mjs";
 import {subscriptionGuard} from '../../server/billing.mjs';
@@ -81,6 +81,7 @@ technicalEvidence הוא חישוב שרת: השינוי הוא בין נרות 
 // Only appended for concrete technical analysis; this does not change chart,
 // news, license, scanner, or server-derived trading rules.
 const TECHNICAL_REVIEW_SYSTEM=`
+Use priceLevels exclusively for current horizontal support and resistance. Copy exact values without whole-dollar rounding. Historical range boundaries, pattern triggers and scenario entry are distinct. Use only suppliedPosition or entryStopScenario for stops.
 TECHNICAL REVIEW: By default use at most 80 words: a direct assessment, signed percentage move with its comparison period, trend, nearest candidate support/resistance from priceLevels, and one observable confirmation/invalidation condition. Use 3–4 short lines. Include the bar date and timeframe briefly; distinguish historical data and intraday change between bars from a daily move. Missing levels stay unavailable. Do not repeat the separately displayed entry/stop/target card. Only when the current user explicitly asks for a detailed/full review, structure the answer around (1) what the evidence shows, (2) what is missing or uncertain, (3) what observable event would confirm or invalidate the setup, and (4) whether it is still a watch-and-wait idea or ready for further review, never a trade instruction. For a narrow question, stay concise rather than forcing a template.
 Lead with the chart conclusion, not a tool receipt. Do not narrate server rendering, annotation counts or generic geometry messages. An optional trendline or pattern with no match does not mean the verified candles, support/resistance or entryStopScenario are unavailable. Keep any material limitation to one short clause; do not duplicate the separately displayed scenario caveat.
 Use the available trend and latest relevant candle or price action, position relative to MA20, verified relative volume with its coverage, and volatility when relevant and permitted. MA150 and other indicators are context only, not new requirements. Missing, partial, stale or unreadable evidence is not confirmation. Make any material lack of evidence explicit and explain what to check next; do not treat a single bounce as confirmation when supporting evidence is absent. State conditions in observable terms; do not invent levels, live prices, data or numbers. Preserve all existing scanner filters, server-calculated levels (including when a stop is calculated at 2×ATR), time-frame labels, and source and license restrictions. If exact levels cannot be shown, explain the conditions qualitatively.
@@ -138,15 +139,18 @@ export function marketDataContext(symbol,bars,meta={}){
  // Only the checked daily window has verified comparable volume.
  const modelBars=bars.map((bar,i)=>comparable.status==='verified'&&i>=bars.length-21?bar:{...bar,volume:null});
  const context=stockContext(symbol,modelBars,meta);
+ const patterns=meta.interval==='1day'?patternResearch(bars):{available:false,reason:'Daily-bar pattern research only.'};
+ // Pattern geometry has a legacy 1% stop. Never mix it with the verified ATR plan.
+ if(patterns.available)patterns.candidates=patterns.candidates.map(({scenario,...pattern})=>pattern);
  return {
   dataQuality:meta.dataQuality||context.dataQuality,indicatorAvailability:context.indicatorAvailability,symbol:context.symbol,source:meta.source==='CoinLore'?'CoinLore':context.source,interval:context.interval,
   capitalization:meta.provenance==='server-provider-cache'?meta.capitalization||null:null,
-  priceLevels:meta.provenance==='server-provider-cache'?priceResearchLevels(bars):null,
+  priceLevels:['server-provider-cache','server-intrinio-cache','server-crypto-cache'].includes(meta.provenance)?context.priceLevels:null,
   candleCount:bars.length,detailedCandleCount:Math.min(30,bars.length),firstCandleTime:bars[0].date,
   lastCandleTime:context.date,receivedAt:context.receivedAt,
-  close:context.close,sma20:context.sma20,sma150:context.sma150,
+  close:bars.at(-1).close,sma20:context.sma20,sma150:context.sma150,
   indicators:indicatorSnapshot(allVolumeVerified?bars:bars.map(bar=>({...bar,volume:null}))),
-  patternResearch:meta.interval==='1day'?patternResearch(bars):{available:false,reason:'Daily-bar pattern research only.'},
+  patternResearch:patterns,
   chartSettings:meta.chartSettings||null,
   visibleChart:chartViewContext(bars,meta.chartSettings?.visibleRange),
   technicalEvidence:{...technicalEvidence(context,modelBars),volumeAbovePreviousBar:canConfirmMarketVolumeRule?comparable.abovePreviousVolume:null,volumeAbovePrior20Average:canConfirmMarketVolumeRule?comparable.aboveAverage:null,risingVolume:canConfirmMarketVolumeRule?comparable.rising:null},
@@ -342,7 +346,7 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
     const verified=await analysisMarket({symbol:ref.symbol,interval:'1day',receivedAt:ref.receivedAt},{memberId:member.id});
     const prepared=prepareAnalysisCandles(verified.bars,{...verified.meta,minBars:21});
     if(prepared.quality.rejectedCount)throw new CandleQualityError('נמצאו נרות לא תקינים בהשוואה.',prepared.quality);
-    return {symbol:ref.symbol,bars:validateBars(prepared.bars),meta:{...verified.meta,dataQuality:prepared.quality}};
+    return {symbol:ref.symbol,bars:validateBars(prepared.bars),meta:{...verified.meta,dataQuality:prepared.quality,latestBarMayBePartial:false}};
    }));
   }
   image=validatedImage(payload?.image);
@@ -360,7 +364,9 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  if(context&&meta.provenance==='server-provider-cache'&&/שיאים|שפלים|פטיש|hammer|פיבונאצ|קו מגמה|תעלה|תעלת|פתיל|ריטסט|fibonacci|trendline/iu.test(question))context.confirmedPivots=chartPivots(bars,meta.latestBarMayBePartial!==false);
  if(context&&meta.provenance==='server-provider-cache'&&meta.interval==='1day'&&/שבועי|weekly/iu.test(question))context.weeklyFromDaily=completedWeekSummary(bars,symbol);
  const positionGiven=/(?:נכנסתי|קניתי|אני בשורט|my entry|i bought|entered at).{0,50}?[0-9]/iu.test(question);
- const custom=positionGiven&&context?suppliedPosition(question,context.atr14,responseLanguage,scenarioSide(question)):null;
+ // Match the scenario's closed-bar ATR, before any display rounding.
+ const customBars=positionGiven&&context?(meta.latestBarMayBePartial===false?bars:bars.slice(0,-1)):null;
+ const custom=customBars?suppliedPosition(question,chartIndicators(customBars).atr14.at(-1),responseLanguage,scenarioSide(question)):null;
  if(custom)context.suppliedPosition=custom.plan;
  const gapRiskQuestion=/(?:גאפ|gap)/iu.test(question)&&/(?:הבדל|הפסד בפועל|סיכון מתוכנן|slippage|actual loss)/iu.test(question);
  const customBasis=/(?:כניסה|נכנס|אקנה|קונה|entry|enter).{0,40}(?:סגיר|שער אחרון|מחיר (?:השוק|הנוכחי)|close|market price)|(?:לפי|במחיר) (?:ה?סגירה|ה?פתיחה).{0,35}(?:סטופ|יעד)/iu.test(question);

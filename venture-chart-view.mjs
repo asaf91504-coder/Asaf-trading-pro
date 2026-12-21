@@ -1,3 +1,4 @@
+import {priceDigits} from './research-price.mjs';
 // Raster presentation only: no provider OHLCV is received or reconstructed here.
 import {scannerStageText} from './scanner-result-copy.mjs';
 import {helpCopy} from './beginner-help-copy.mjs';
@@ -37,7 +38,7 @@ export function createVentureChartView(local){
   for(const list of [levels,largeLevels]){
    list.replaceChildren();
    for(const level of accessibleResearchLevels(snapshot.accessibleLevels)){
-    const label=document.createElement('dt'),value=document.createElement('dd');label.textContent=translate(markLabels[level.kind]);value.textContent=new Intl.NumberFormat(document.documentElement.lang||'he',{maximumFractionDigits:level.price>=1?2:8,...(snapshot.currency==='ILS'?{style:'currency',currency:'ILS'}:{})}).format(level.price);value.dir='ltr';value.translate=false;list.append(label,value);
+    const label=document.createElement('dt'),value=document.createElement('dd');label.textContent=translate(markLabels[level.kind]);value.textContent=new Intl.NumberFormat(document.documentElement.lang||'he',{maximumFractionDigits:priceDigits(level.price),...(snapshot.currency==='ILS'?{style:'currency',currency:'ILS'}:{})}).format(level.price);value.dir='ltr';value.translate=false;list.append(label,value);
    }
    list.hidden=!list.children.length;
   }
