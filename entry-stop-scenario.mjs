@@ -1,3 +1,4 @@
+import {conditionalStopCopy} from './conditional-stop-copy.mjs';
 import {researchPrice} from './research-price.mjs';
 import {chatPresentationCopy} from './chat-presentation-copy.mjs';
 import {scenarioLocales} from './entry-stop-locales.mjs';
@@ -25,7 +26,7 @@ export function entryStopScenario(input,meta={},side='long'){
  if(![entry,stop].every(v=>Number.isFinite(v)&&v>0)||(side==='long'?stop>=entry:stop<=entry))return unavailable('לא ניתן לגזור כניסה וסטופ תקינים מהטווח הנוכחי.');
  const height=resistance-support,measured=side==='long'?resistance+height:support-height;
  const target=measured>0&&(side==='long'?measured>entry:measured<entry)?measured:null;
- return {available:true,side,entry,stop,target,riskReward:target===null?null:Math.abs(target-entry)/Math.abs(entry-stop),atrStopMultiple:2,atr14:atr,buffer,support,resistance,riskPercent:Math.abs(entry-stop)/entry*100,asOf:last.date,interval:meta.interval||null,source:meta.source||null,excludedLatest,barsUsed:bars.length,
+ return {available:true,conditionalEntry:true,side,entry,stop,target,riskReward:target===null?null:Math.abs(target-entry)/Math.abs(entry-stop),atrStopMultiple:2,atr14:atr,buffer,support,resistance,riskPercent:Math.abs(entry-stop)/entry*100,asOf:last.date,interval:meta.interval||null,source:meta.source||null,excludedLatest,barsUsed:bars.length,
   structuralStopConflict:side==='long'?stop>=support:stop<=resistance,
   stage:(side==='long'?last.close>entry:last.close<entry)?'already-crossed':'waiting',method:'Prior 20-bar range breakout with 0.25 ATR14 buffer; stop exactly 2×ATR14; target is measured range height if still beyond entry. Conditional research only.'};
 }
@@ -72,7 +73,7 @@ export function compactEntryStopText(plan,language='he'){
  const number=researchPrice;
  const fill=(text,value)=>text.replace('{value}',number(value));
  const entry=labels.entry||'כניסה מותנית: {value}.',stop=labels.stop||'סטופ: {value}.';
- return [fill(entry,plan.entry).replace(/\.$/,'')+' · '+fill(stop,plan.stop).replace(/\.$/,'')+(plan.atr14>0?' · ATR14 '+number(plan.atr14):''),copy.target+': '+(Number.isFinite(plan.target)?number(plan.target):copy.unknown)+(Number.isFinite(plan.riskReward)?' · '+copy.rr+' '+Number(plan.riskReward).toLocaleString('en-US',{maximumFractionDigits:2})+':1':''),plan.stage==='already-crossed'?copy.crossed:copy.waiting,copy.caveat].join('\n');
+ return [fill(entry,plan.entry).replace(/\.$/,'')+' · '+fill(stop,plan.stop).replace(/\.$/,'')+(plan.atr14>0?' · ATR14 '+number(plan.atr14):''),copy.target+': '+(Number.isFinite(plan.target)?number(plan.target):copy.unknown)+(Number.isFinite(plan.riskReward)?' · '+copy.rr+' '+Number(plan.riskReward).toLocaleString('en-US',{maximumFractionDigits:2})+':1':''),plan.stage==='already-crossed'?copy.crossed:copy.waiting,((plan.conditionalEntry||plan.scannerPattern)?conditionalStopCopy(code)+' ':'')+copy.caveat].join('\n');
 }
 
 // Supports both legacy long receipts and the short default when reopening history.

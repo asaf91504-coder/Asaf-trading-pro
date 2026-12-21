@@ -1,3 +1,4 @@
+import {conditionalStopCopy} from './conditional-stop-copy.mjs';
 import {priceDigits} from './research-price.mjs';
 // Raster presentation only: no provider OHLCV is received or reconstructed here.
 import {scannerStageText} from './scanner-result-copy.mjs';
@@ -43,6 +44,7 @@ export function createVentureChartView(local){
    list.hidden=!list.children.length;
   }
   note.textContent=translate(snapshot.scannerContext?'הסימונים מחושבים אוטומטית מנתוני הסריקה. תבניות וקווי מגמה מוצגים רק כאשר זוהו.':'תמונת מחקר מהשרת. אפשר לבקש סימונים בצ׳אט ולפתוח תצוגה רחבה.');
+  if(accessibleResearchLevels(snapshot.accessibleLevels).some(level=>level.kind==='stop'))note.textContent+=' '+conditionalStopCopy(document.documentElement.lang||'he');
   if(snapshot.dataQuality?.notes?.length)note.textContent+=' '+snapshot.dataQuality.notes.join(' ');
   if(snapshot.indicatorAvailability?.MA150?.reason)note.textContent+=' '+snapshot.indicatorAvailability.MA150.reason;
   if(snapshot.scannerContext&&snapshot.scenarioStage)note.textContent+=' '+translate(scannerStageText(snapshot.scenarioStage));

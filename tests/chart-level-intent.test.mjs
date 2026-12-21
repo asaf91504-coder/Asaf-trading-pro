@@ -14,3 +14,13 @@ test('explicit overlays and user-defined closing-price entries retain their mean
  assert.ok(parseChartCommand('הוסף ATR14 לגרף').actions.some(x=>x.indicator==='ATR14'));
  for(const q of ['כניסה במחיר הסגירה','סטופ אם נכנס לפי מחיר השוק','entry at the close','entry based on market price'])assert.ok(requestsCustomEntryBasis(q),q);
 });
+import {entryStopScenario,compactEntryStopText,withoutScenarioText} from '../entry-stop-scenario.mjs';
+test('a stop above last close explicitly belongs to a future entry',()=>{
+ const bars=Array.from({length:32},(_,i)=>({date:new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),high:i===12?130:101,low:99,open:100,close:100}));
+ const plan=entryStopScenario(bars,{provenance:'server-provider-cache',latestBarMayBePartial:false});
+ assert.ok(plan.stop>100&&plan.stop<plan.entry);
+ const card=compactEntryStopText(plan);
+ assert.match(card,/אינו סטופ לפוזיציה קיימת/);
+ assert.equal(card.split('\n').length,4);
+ assert.equal(withoutScenarioText('A\n\n'+card,plan),'A');
+});
