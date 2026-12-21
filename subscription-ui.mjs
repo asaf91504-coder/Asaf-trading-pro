@@ -10,6 +10,51 @@ async function request(action){
  const data=await r.json();if(!r.ok){const error=Error(data.error||t('לא ניתן לבדוק את המנוי כרגע. נסה שוב.'));error.status=r.status;throw error;}return data;
 }
 const copy=(key,values)=>subscriptionCopy(document.documentElement.lang,key,values);
+let cardHost,cardPending=false;
+function cardAvailable(){
+ return !busy && !cardPending && !$('billingCheckout').hidden && !$('billingSubscribe').disabled && $('billingConsent').checked;
+}
+function updateCard(){
+ if(cardHost){cardHost.hidden=!cardPending&&!cardAvailable();return;}
+ if(!cardAvailable()||!state.paypalClientId)return;
+ cardHost=document.createElement('div');
+ $('billingSubscribe').before(cardHost);
+ const sdk=document.createElement('script');
+ sdk.src='https://www.paypal.com/sdk/js?'+new URLSearchParams({'client-id':state.paypalClientId,intent:'subscription',vault:'true',currency:'USD',components:'buttons'});
+ function finish(){
+  cardPending=false;
+  for(const id of ['billingPlan','billingConsent','billingPromoCode'])if($(id))$(id).disabled=false;
+  render();
+ }
+ function failed(){
+  finish();
+  cardHost.replaceChildren();
+  $('billingMessage').textContent=t('תשלום בכרטיס אינו זמין כרגע. אם כבר אישרת תשלום, יש לבדוק את מצב המנוי לפני ניסיון נוסף.');
+  show('billingSync',true);
+ }
+ sdk.onload=async()=>{
+  try{
+   const pp=window.paypal;
+   if(!pp?.FUNDING?.CARD)return;
+   const card=pp.Buttons({
+    fundingSource:pp.FUNDING.CARD,
+    createSubscription:async()=>{
+     if(!cardAvailable())throw Error('Checkout unavailable');
+     cardPending=true;
+     for(const id of ['billingSubscribe','billingPlan','billingConsent','billingPromoCode'])if($(id))$(id).disabled=true;
+     const result=await request('subscribe');
+     if(!/^I-[A-Z0-9]+$/.test(result.subscriptionId||''))throw Error('Missing subscription');
+     return result.subscriptionId;
+    },
+    onApprove:()=>{finish();return perform('sync');},
+    onCancel:()=>{finish();return perform();},
+    onError:failed
+   });
+   if(card.isEligible())await card.render(cardHost);
+  }catch{cardHost.replaceChildren();}
+ };
+ document.head.append(sdk);
+}
 function renderPlan(){
  if(state?.ownerUnlimited){$('planTitle').textContent='ASAF Pro';$('billingPlanDetails').textContent=ownerCreditCopy(document.documentElement.lang,'unlimited');document.querySelector('.subscription-price').hidden=true;$('billingCredits').textContent=ownerCreditCopy(document.documentElement.lang,'unlimited');return;}
  const existing=state?.status==='paid'||state?.priorCheckoutUnresolved===true;
@@ -53,10 +98,11 @@ function render(){
    :'';
  $('billingAvailability').textContent=availability?t(availability):'';
  show('billingAvailability',!!availability);
- $('billingSubscribe').disabled=busy||!checkoutReady||!$('billingConsent').checked;
+ $('billingSubscribe').disabled=busy||cardPending||!checkoutReady||!$('billingConsent').checked;
+ updateCard();
 }
 async function perform(action){
- if(busy)return;busy=true;retryAction=action==='sync'?'sync':undefined;$('billingMessage').textContent=t('בודק את מצב החשבון…');show('billingRetry',false);
+ if(busy||cardPending)return;busy=true;retryAction=action==='sync'?'sync':undefined;$('billingMessage').textContent=t('בודק את מצב החשבון…');show('billingRetry',false);
  for(const id of ['billingTrial','billingSubscribe','billingSync','billingCancel'])$(id).disabled=true;
  try{
   const data=await request(action);
