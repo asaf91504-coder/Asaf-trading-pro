@@ -1,3 +1,6 @@
+import {chartIndicators} from './chart-indicators.mjs';
+import {priceResearchLevels} from './price-research-levels.mjs';
+import {researchPrice} from './research-price.mjs';
 import {prepareAnalysisCandles} from './candle-quality.mjs';
 import {subscriptionAccessError} from './subscription-access.mjs';
 import {resumeWorkspaceChart} from './workspace-chart-resume.mjs';
@@ -53,9 +56,10 @@ function localCryptoReadout(data,lang,question=""){
  if(bars.length<20||!bars.slice(-150).every(b=>[b.high,b.low,b.close].every(v=>Number.isFinite(v)&&v>0)&&b.low<=b.close&&b.close<=b.high))return null;
  const last=bars.at(-1),p=last.close,recent=bars.slice(-20),avg=n=>bars.slice(-n).reduce((s,b)=>s+b.close,0)/n;
  const fast=avg(20),slow=bars.length>=150?avg(150):null;
- const atr=bars.slice(-14).reduce((s,b,i)=>s+Math.max(b.high,bars.at(i-15).close)-Math.min(b.low,bars.at(i-15).close),0)/14;
+ const atr=chartIndicators(bars).atr14.at(-1);
+ if(!Number.isFinite(atr)||atr<=0)return null;
  const lo=Math.min(...recent.map(b=>b.low)),hi=Math.max(...recent.map(b=>b.high));
- const n=x=>x.toLocaleString('en-US',{maximumFractionDigits:2}),he=lang==='he';
+ const n=researchPrice,he=lang==='he';
  const trend=slow===null?3:p>fast&&fast>slow?0:p<fast&&fast<slow?1:2;
  const prior=bars.slice(-21,-1),level=Math.max(...prior.map(b=>b.high));
  const volume=prior.reduce((sum,b)=>sum+b.volume,0)/20;
@@ -121,9 +125,10 @@ function localCryptoReadout(data,lang,question=""){
   out.push(values.join(' · '),say('↑ הסגירה מעל הממוצע, ↓ מתחתיו','↑ close above average, ↓ below'));
  }
  if(full||wantLevels||short)out.push(say('שפל ושיא ב־20 נרות כנקודות ייחוס','20-bar range')+' $'+n(lo)+' – $'+n(hi));
- if(wantLevels){
-  if(/תמיכ|support/iu.test(question))out.push(say('תמיכה אפשרית בשפל $','Potential support at the low $')+n(lo)+say('. חזרה לרמה וסגירה מעליה יחזקו אותה. סגירה יומית מתחתיה מבטלת את התמיכה.','. A retest closing above strengthens it. A daily close below invalidates it.'));
-  if(/התנגדו|resistance/iu.test(question))out.push(say('התנגדות אפשרית בשיא $','Potential resistance at the high $')+n(hi)+say('. דחייה משם תחזק אותה. סגירה יומית מעליה תחליש אותה.','. Rejection strengthens it. A daily close above weakens it.'));
+ if(full||wantLevels){
+  const levels=priceResearchLevels(bars,{latestBarMayBePartial:false});
+  const show=values=>values?.length?values.map(x=>'$'+n(x)).join(' / '):say('לא זוהתה','None identified');
+  out.push(last.date+' · '+say('תמיכה אפשרית ','Candidate support ')+show(levels?.support)+' · '+say('התנגדות אפשרית ','Candidate resistance ')+show(levels?.resistance));
  }
  if(full||wantVol||wantEntry)out.push(validVolume?say('מחזור ביחס לממוצע 20 הימים הקודמים ×','Volume vs prior 20-day average ×')+n(last.volume/volume):say('חסר מחזור להשוואה.','Volume comparison unavailable.'));
  if(full||wantATR||wantExit||wantEntry)out.push('ATR(14) SMA $'+n(atr)+' ('+n(100*atr/p)+'%)');

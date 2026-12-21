@@ -1,3 +1,4 @@
+import {researchPrice} from '../research-price.mjs';
 import {chartIndicators,indicatorSnapshot} from '../chart-indicators.mjs';
 import {priceResearchLevels} from '../price-research-levels.mjs';
 export function completedWeekSummary(bars,symbol="",now=Date.now()){
@@ -19,7 +20,7 @@ export function completedWeekSummary(bars,symbol="",now=Date.now()){
  const closed=Array.from(weeks.values()).slice(1,includeFinal?undefined:-1);
  if(closed.length<21)return null;
  const last=closed.at(-1);
- return {method:includeFinal?'Daily bars through closed Friday '+day+'. Dates are Mondays.':'Weekly aggregation of daily bars. First and newest weeks omitted. Dates are Mondays.',last,atr14:indicatorSnapshot(closed).atr14,priorClose:closed.at(-2).close,sma20:closed.slice(-20).reduce((s,b)=>s+b.close,0)/20,levels:priceResearchLevels(closed),pivots:chartPivots(closed,false)};
+ return {method:includeFinal?'Daily bars through closed Friday '+day+'. Dates are Mondays.':'Weekly aggregation of daily bars. First and newest weeks omitted. Dates are Mondays.',last,atr14:indicatorSnapshot(closed).atr14,priorClose:closed.at(-2).close,sma20:closed.slice(-20).reduce((s,b)=>s+b.close,0)/20,levels:priceResearchLevels(closed,{latestBarMayBePartial:false}),pivots:chartPivots(closed,false)};
 }
 export function chartPivots(bars,partial){
  const closed=partial?bars.slice(0,-1):bars;
@@ -54,7 +55,7 @@ export function suppliedPosition(question,atr,language,side){
  const explicit=question.match(/(?:סטופ(?: לוס)?|stop(?: loss)?)\s*(?:של|ב|at|is)?[\s:־$-]*(\d+(?:\.\d+)?)(?![\d/%]|[.,]\d|\s*(?:ATR|אחוז))/iu);
  const risk=explicit?direction*(entry-Number(explicit[1])):Number.isFinite(atr)?2*atr:null;
  if(!(entry>0&&risk>0&&entry-direction*risk>0&&entry+2*direction*risk>0))return null;
- const fmt=n=>Number(n.toFixed(2)).toLocaleString('en-US',{maximumFractionDigits:2});
+ const fmt=researchPrice;
  const plan={entry,stop:entry-direction*risk,oneR:entry+direction*risk,twoR:entry+direction*2*risk,risk};
  const label=language==='he'?'תרחיש לפי הכניסה שציינת':'Scenario using supplied entry';
  const result=label+' '+fmt(entry)+' · '+(language==='he'?'סטופ ':'Stop ')+fmt(plan.stop)+(explicit?'':' (2×ATR)')+' · 1R '+fmt(plan.oneR)+' · 2R '+fmt(plan.twoR);

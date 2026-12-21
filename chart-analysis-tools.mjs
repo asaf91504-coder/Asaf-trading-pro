@@ -1,3 +1,5 @@
+import {priceResearchLevels} from './price-research-levels.mjs';
+import {researchPrice} from './research-price.mjs';
 import {validCandleTime} from './candle-time.mjs';
 import {patternResearch} from './pattern-research.mjs';
 
@@ -20,10 +22,15 @@ const point=(bars,index,price)=>({date:bars[index].date,price});
 function annotation(bars,kind,label,anchors){return {kind,label,candidate:true,points:anchors.map(([index,price])=>point(bars,index,price))};}
 function extremaIndex(bars,start,end,field){let best=start;for(let i=start+1;i<end;i++)if(field==='high'?bars[i].high>bars[best].high:bars[i].low<bars[best].low)best=i;return best;}
 
-function supportResistance(bars){
- if(bars.length<3)return [];
- const prior=bars.slice(Math.max(0,bars.length-21),-1),support=Math.min(...prior.map(b=>b.low)),resistance=Math.max(...prior.map(b=>b.high)),start=bars.length-prior.length-1,end=bars.length-1;
- return [annotation(bars,'support','תמיכה משוערת · שפל '+prior.length+' נרות קודמים',[[start,support],[end,support]]),annotation(bars,'resistance','התנגדות משוערת · שיא '+prior.length+' נרות קודמים',[[start,resistance],[end,resistance]])];
+function supportResistance(bars,latestBarMayBePartial){
+ const levels=priceResearchLevels(bars,{latestBarMayBePartial});
+ if(!levels)return [];
+ return ['support','resistance'].flatMap(kind=>levels[kind].map(price=>{
+  const field=kind==='support'?'low':'high';
+  const start=bars.slice(0,-1).findLastIndex(b=>b[field]===price);
+  const label=kind==='support'?'תמיכה אפשרית':'התנגדות אפשרית';
+  return annotation(bars,kind,label+' '+researchPrice(price),[[start,price],[bars.length-1,price]]);
+ }));
 }
 function trendlines(bars){
  const result=[];
@@ -86,10 +93,10 @@ function researchAnnotations(bars,kind){
  return result;
 }
 
-export function analyzeChartTools({bars:input,kind}={}){
+export function analyzeChartTools({bars:input,kind,latestBarMayBePartial=true}={}){
  if(!kinds.has(kind))throw Error('כלי ניתוח הגרף אינו נתמך.');
  const bars=validBars(input),daily=bars.every(b=>b.date.length===10);let annotations=[];
- if(kind==='supportResistance')annotations=supportResistance(bars);
+ if(kind==='supportResistance')annotations=supportResistance(bars,latestBarMayBePartial);
  else if(kind==='trendlines')annotations=trendlines(bars);
  else if(daily)annotations=researchAnnotations(bars,kind);
  annotations=annotations.slice(0,12);

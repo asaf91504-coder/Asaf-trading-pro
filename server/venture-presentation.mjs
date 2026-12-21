@@ -1,3 +1,4 @@
+import {researchPrice} from '../research-price.mjs';
 import {chartLabel,chartLabelLanguage,translatedChartMark} from '../chart-labels.mjs';
 import {marketCoverage,marketCapAvailable} from '../market-quality.mjs';
 import {chartReadingSummary} from './chart-reading-summary.mjs';
@@ -12,12 +13,12 @@ import {entryStopScenario} from '../entry-stop-scenario.mjs';
 import {prepareAnalysisCandles} from '../candle-quality.mjs';
 
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
-const number=value=>Number(value).toLocaleString('en-US',{maximumFractionDigits:2});
+const number=researchPrice;
 // Bundle licensed fonts, including Hebrew and CJK: no system-font dependency.
 export function rasterFontOptions(){return {loadSystemFonts:false,fontFiles:['chart-sans.ttf','chart-cjk.ttf'].map(file=>resolve(process.env.LAMBDA_TASK_ROOT||process.cwd(),'server-assets',file)),defaultFontFamily:'DejaVu Sans'}}
 // This SVG stays on the server. Only rasterized PNG pixels cross the boundary.
 export async function ventureChart(snapshot,input=[],options={}){
- try{const checked=prepareAnalysisCandles(snapshot.bars,{...snapshot,minBars:21});snapshot={...snapshot,bars:checked.bars,dataQuality:snapshot.dataQuality||checked.quality,latestBarTime:checked.bars.at(-1).date};}catch(e){throw new MarketError(e.message,422);}
+ try{const checked=prepareAnalysisCandles(snapshot.bars,{...snapshot,minBars:21});snapshot={...snapshot,bars:checked.bars,...(checked.quality?{latestBarMayBePartial:false}:{}),dataQuality:snapshot.dataQuality||checked.quality,latestBarTime:checked.bars.at(-1).date};}catch(e){throw new MarketError(e.message,422);}
  const imageLanguage=chartLabelLanguage(options.language),label=key=>chartLabel(imageLanguage,key),rtl=['he','ar'].includes(imageLanguage);
  const text=(value,x,y,size=14,color='#d9e8fa',directional=true)=>`<text x="${x}" y="${y}" font-size="${size}" fill="${color}"${directional?` direction="${rtl?'rtl':'ltr'}" text-anchor="${rtl?'end':'start'}"`:' direction="ltr" text-anchor="end"'}>${escape(value)}</text>`;
  const actions=validateChartActions(input);
@@ -32,7 +33,7 @@ export async function ventureChart(snapshot,input=[],options={}){
  const computed=chartIndicators(bars),series={MA20:computed.sma20,MA50:computed.sma50,MA100:computed.sma100,MA150:computed.sma150,MA200:computed.sma200,EMA50:computed.ema50};
  // Some indicator implementations use ma instead of sma; compute SMA directly.
  for(const id of indicators)if(id.startsWith('MA')){const period=Number(id.slice(2));series[id]=bars.map((_,i)=>i+1<period?null:bars.slice(i+1-period,i+1).reduce((sum,b)=>sum+b.close,0)/period)}
- const prices=visible.flatMap(b=>[b.low,b.high]);for(const a of annotations)if(/^(BREAK|STOP|MEASURED)/.test(a.label||''))prices.push(...a.points.map(p=>p.price));for(const id of indicators)prices.push(...series[id].slice(start).filter(Number.isFinite));
+ const prices=visible.flatMap(b=>[b.low,b.high]);for(const a of annotations)if(['support','resistance'].includes(a.kind)||/^(BREAK|STOP|MEASURED)/.test(a.label||''))prices.push(...a.points.map(p=>p.price));for(const id of indicators)prices.push(...series[id].slice(start).filter(Number.isFinite));
  let low=Math.min(...prices),high=Math.max(...prices);const pad=(high-low||high*.05)*.08;low-=pad;high+=pad;
  const step=(W-left-right)/visible.length,x=i=>left+(i+.5)*step,y=p=>bottom-(p-low)/(high-low)*(bottom-top);
  const times=rtl?text(label('last')+':',1175,57,13)+text(snapshot.latestBarTime,1100,57,13,'#d9e8fa',false)+text(label('received')+':',880,57,13)+text(snapshot.receivedAt,820,57,13,'#d9e8fa',false):text(label('last')+': '+snapshot.latestBarTime,25,57,13)+text(label('received')+': '+snapshot.receivedAt,550,57,13);

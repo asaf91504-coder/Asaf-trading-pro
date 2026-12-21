@@ -1,3 +1,4 @@
+import {researchPrice} from './research-price.mjs';
 import {validateChartActions} from './chat-chart-actions.mjs';
 import {analyzeChartTools} from './chart-analysis-tools.mjs';
 
@@ -42,10 +43,10 @@ export async function executeChartActions(input,tools){
    const plan=tools.getTradeScenario?.(action.side);
    if(!plan?.available){messages.push('רמות כניסה וסטופ לא סומנו: אין תרחיש שרת מאומת.');continue;}
    const first=data.bars[0].date,last=plan.asOf;
-   for(const [field,label,kind] of [['entry',action.side==='long'?'BREAKOUT ENTRY':'BREAKDOWN ENTRY','resistance'],['stop','STOP 2 ATR','support'],['target','MEASURED TARGET','resistance']])if(Number.isFinite(plan[field]))annotations.push({kind,label:label+' '+Number(plan[field].toFixed(2)),points:[{date:first,price:plan[field]},{date:last,price:plan[field]}]});
+   for(const [field,label,kind] of [['entry',action.side==='long'?'BREAKOUT ENTRY':'BREAKDOWN ENTRY','resistance'],['stop','STOP 2 ATR','support'],['target','MEASURED TARGET','resistance']])if(Number.isFinite(plan[field]))annotations.push({kind,label:label+' '+researchPrice(plan[field]),points:[{date:first,price:plan[field]},{date:last,price:plan[field]}]});
    analysisMessages.push('סומנו טריגר כניסה, סטופ ויעד מדוד כשזמין. הרמות מותנות ואינן הבטחת ביצוע.');continue;
   }
-  const result=analyzeChartTools({bars:data.bars,kind:action.type==='levels'?'supportResistance':action.type==='trendlines'?'trendlines':kinds[action.pattern]});
+  const result=analyzeChartTools({bars:data.bars,latestBarMayBePartial:data.latestBarMayBePartial!==false,kind:action.type==='levels'?'supportResistance':action.type==='trendlines'?'trendlines':kinds[action.pattern]});
   let items=result.annotations;
   if(action.type==='levels'&&action.kind!=='both')items=items.filter(item=>item.kind===action.kind);
   annotations.push(...items);

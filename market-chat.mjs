@@ -1,3 +1,5 @@
+import {researchPrice} from './research-price.mjs';
+import {priceResearchLevels} from './price-research-levels.mjs';
 import {analyze, parseCSV} from "./analyzer.mjs";
 import {prepareAnalysisCandles} from './candle-quality.mjs';
 
@@ -17,7 +19,7 @@ export function stockContext(symbol,bars,meta={}) {
   const changePct=prev.close>0?(last.close-prev.close)/prev.close*100:null;
   const candleRange=last.high-last.low,body=Math.abs(last.close-(last.open??last.close));
   return {
-    ...m,...(prepared.quality?{dataQuality:prepared.quality}:{}),symbol:String(symbol||"לא ידוע").slice(0,30),lastBar:last,source:["Twelve Data","CoinLore","Intrinio"].includes(meta.source)?meta.source:"CSV",interval:typeof meta.interval==="string"?meta.interval:"1day",receivedAt:meta.receivedAt||null,exchangeTimezone:meta.exchangeTimezone||null,
+    ...m,priceLevels:priceResearchLevels(bars,{latestBarMayBePartial:!prepared.quality&&meta.latestBarMayBePartial!==false}),...(prepared.quality?{dataQuality:prepared.quality}:{}),symbol:String(symbol||"לא ידוע").slice(0,30),lastBar:last,source:["Twelve Data","CoinLore","Intrinio"].includes(meta.source)?meta.source:"CSV",interval:typeof meta.interval==="string"?meta.interval:"1day",receivedAt:meta.receivedAt||null,exchangeTimezone:meta.exchangeTimezone||null,
     dailyChangePercent:changePct===null?null:Math.round(changePct*100)/100,
     rangeLow20:rangeLow,priorHigh20:priorHigh,rangeHigh50,rangeLow50,
     candleDirection:last.open==null?"לא ידוע":last.close>last.open?"עולה":last.close<last.open?"יורד":"דוג'י",
@@ -45,7 +47,7 @@ export function answerStockQuestion(question, context=null) {
   const timeframe=isIntraday?" (טווח "+c.interval+"; הממוצעים ופריצת 20 מתייחסים לנרות, לא לימים)":"";
   const title=`📈 ${c.symbol} | נר אחרון ${c.date} | ${c.bars} נרות | מקור: ${sourceText}${timeframe}`;
   const trend=`מגמה: סגירה ${fmt(c.close)}, MA20 ${fmt(c.sma20)} (${c.aboveMA20?"מעליו":"מתחתיו"}), MA150 ${fmt(c.sma150)} (${yes(c.aboveMA150)} מעליו).`;
-  const levels=`רמות מחושבות: שפל 20 הנרות האחרונים ${fmt(c.rangeLow20)}; שיא 20 הנרות הקודמים ${fmt(c.priorHigh20)}; טווח 50 נרות ${fmt(c.rangeLow50)}–${fmt(c.rangeHigh50)}. אלה רמות היסטוריות, לא קווי תמיכה/התנגדות מאומתים.`;
+  const levels=c.priceLevels?`לפי נר ${c.date} · ${c.interval} · תמיכה אפשרית ${c.priceLevels.support.map(researchPrice).join(' / ')||'לא זוהתה'} · התנגדות אפשרית ${c.priceLevels.resistance.map(researchPrice).join(' / ')||'לא זוהתה'}`:`רמות מחושבות: שפל 20 הנרות האחרונים ${fmt(c.rangeLow20)}; שיא 20 הנרות הקודמים ${fmt(c.priorHigh20)}; טווח 50 נרות ${fmt(c.rangeLow50)}–${fmt(c.rangeHigh50)}. אלה רמות היסטוריות, לא קווי תמיכה/התנגדות מאומתים.`;
   const breakout=`פריצה: סגירה מעל השיא של 20 הנרות הקודמים — ${yes(c.breakout20)}. ${c.breakout20?"צריך לבדוק המשכיות והאם הפריצה נשמרת.":"לא התקבלה פריצה לפי התנאי הזה."}`;
   const volume=`נפח מסחר: ${c.volumeRatio===null?"אין נתוני מחזור ל-20 הנרות הקודמים":fmt(c.volumeRatio)+"× ממוצע מחזור 20 הנרות הקודמים"}.`;
   const risk=`תנודתיות: ATR14 ${fmt(c.atr14)} (${c.atrPercent===null?"לא זמין":fmt(c.atrPercent)+"%"} מהמחיר). ATR מודד תנועה, לא את הכיוון שלה. הנר האחרון עשוי להיות חלקי.`;
