@@ -49,7 +49,7 @@ sidebar.append(brand(),close);
 const nav=document.createElement('nav');nav.className='nv-nav-main';nav.setAttribute('aria-label','ניווט ראשי');sidebar.append(nav);
 nav.append(tabs);
 tabs.setAttribute('aria-orientation','vertical');
-const tabIcons={overview:'home',charts:'chart',scanner:'search',chat:'spark',watch:'bookmark',news:'news',risk:'shield',community:'community'};
+const tabIcons={overview:'home',charts:'chart',scanner:'search',chat:'spark',watch:'bookmark',news:'news',risk:'shield'};
 for(const tab of tabs.querySelectorAll('[data-tab]')){
  const label=document.createElement('span');label.append(...tab.childNodes);tab.replaceChildren(icon(tabIcons[tab.dataset.tab]),label);
  // The existing tab controller owns activation, URL and aria-selected state.

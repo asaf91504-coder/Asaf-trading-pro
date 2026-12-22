@@ -88,14 +88,12 @@ test('unknown intervals and an in-progress load leave the selection untouched',(
   }
 });
 
-test('the form offers distinct holding periods and every setup interval is loadable',()=>{
+test('community form is unavailable while every saved setup chart interval remains loadable',()=>{
   const field=name=>html.match(new RegExp('<select[^>]*'+name+'[^>]*>(.*?)</select>'))?.[1]||'';
-  const chart=field('id="marketInterval"'),setup=field('name="interval"'),holding=field('name="holdingPeriod"');
-  for(const interval of Object.keys(setupIntervalNames)) {
-    assert.ok(chart.includes('value="'+interval+'"'));assert.ok(setup.includes('value="'+interval+'"'));
-  }
-  for(const value of ['days','weeks','months','long_term'])assert.ok(holding.includes('value="'+value+'"'));
-  assert.match(html,/S&amp;P 500/);assert.match(html,/סימולים המורשים/);
+  const chart=field('id="marketInterval"');
+  for(const interval of Object.keys(setupIntervalNames))assert.ok(chart.includes('value="'+interval+'"'));
+  assert.equal(field('name="holdingPeriod"'),'');
+  assert.doesNotMatch(html,/id="community"/);
 });
 
 test('the rendered card shows candle interval and holding period independently and opens that chart',()=>{
