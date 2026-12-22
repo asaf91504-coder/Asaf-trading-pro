@@ -1,3 +1,4 @@
+import {COMMUNITY_AVAILABLE,communityUnavailable} from '../../server/community-availability.mjs';
 import {randomUUID} from 'node:crypto';
 import {currentUser,publicAuthConfigured,digest,cookieToken} from '../../server/auth-core.mjs';
 import {subscriptionGuard} from '../../server/billing.mjs';
@@ -43,4 +44,4 @@ export function createCommunityHandler({env=process.env,run=command,authenticate
  return reply({ok:true},post?201:200);
  }catch{return reply({error:'לא ניתן לגשת לקהילה כרגע. הטיוטה שלך לא נמחקה; נסה לרענן.'},503)}
 }}
-export default request=>createCommunityHandler()(request);
+export default request=>COMMUNITY_AVAILABLE?createCommunityHandler()(request):communityUnavailable();

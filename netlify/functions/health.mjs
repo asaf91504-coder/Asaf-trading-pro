@@ -1,3 +1,4 @@
+import {COMMUNITY_AVAILABLE} from '../../server/community-availability.mjs';
 import {searchConfigured} from '../../server/web-research.mjs';
 import {aiProviderConfig,openaiDataAllowed,OPENAI_REQUEST_CEILING_USD} from '../../server/ai-provider.mjs';
 import {creditsEnabled,creditsForCost} from '../../server/plans.mjs';
@@ -47,7 +48,7 @@ export default async function handler(request) {
     openaiAIEnabled:ai.provider==='openai'&&ai.enabled&&access,
     freeAIEnabled:ai.provider==='openrouter'&&ai.enabled&&access,
     publicAuthEnabled:publicAuthConfigured(),
-    communityAssistantsConfigured:publicAuthConfigured()&&process.env.ASAF_COMMUNITY_ASSISTANTS_ENABLED!=='false',
+    communityAssistantsConfigured:COMMUNITY_AVAILABLE&&publicAuthConfigured()&&process.env.ASAF_COMMUNITY_ASSISTANTS_ENABLED!=='false',
     durableQuotaEnabled:storeConfigured()&&(process.env.ASAF_PUBLIC_AUTH_ENABLED==='true'||process.env.ASAF_FREE_AI_DURABLE_QUOTA==='true'),
     newsEnabled:(newsConfigured()||publicNewsEnabled())&&storeConfigured(),
     newsMode:newsConfigured()?'licensed':publicNewsEnabled()&&storeConfigured()?'public-rss':'off',

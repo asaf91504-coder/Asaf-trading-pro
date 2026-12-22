@@ -1,3 +1,4 @@
+import {COMMUNITY_AVAILABLE,communityUnavailable} from '../../server/community-availability.mjs';
 import {createHash} from 'node:crypto';
 import {currentUser,publicAuthConfigured,digest,cookieToken} from '../../server/auth-core.mjs';
 import {isChatOwner} from '../../server/owner-chat.mjs';
@@ -77,4 +78,4 @@ export function createCommunityAssistantHandler({env=process.env,run=command,aut
   return reply(result);
  }catch{return reply({error:'לא ניתן לאשר את תוצאת הבקשה. בדוק את הדיון לפני שליחה חדשה.',code:'community_reply_unknown'},503);}
 };}
-export default request=>createCommunityAssistantHandler()(request);
+export default request=>COMMUNITY_AVAILABLE?createCommunityAssistantHandler()(request):communityUnavailable();
