@@ -137,8 +137,16 @@ export function parseChartCommand(value,{currentSymbol='',requestedSymbol=''}={}
  if(clear)actions.push({type:'clear_annotations'});
  for(const [indicator,re] of indicatorMatchers)for(const match of text.matchAll(new RegExp(re.source,'giu'))){
   const context=controlContext(text,match.index);
-  // Asking for a numeric readout alongside a drawing is not a request to plot ATR.
-  if(indicator==='ATR14'&&!offRE.test(context)&&/(?:ערך|מהו?|כמה|כתוב|רשום|ציין|value of|report|quote)\s*(?:ה[־-]?|the\s+)?$/iu.test(text.slice(0,match.index)))continue;
+  // ATR is commonly part of a written risk calculation (e.g. 2×ATR).
+  // Only plot it when an actual indicator-control request targets it.
+  if(indicator==='ATR14'){
+   const before=text.slice(0,match.index),after=text.slice(match.index+match[0].length);
+   const numericReadout=/(?:ערך|מהו?|כמה|כתוב|רשום|ציין|value of|report|quote)\s*(?:ה[־-]?|the\s+)?$/iu.test(before)||/\d\s*(?:[×xX*]\s*)?$/u.test(before);
+   const explicitPlot=/(?:הוסף|תוסיף|שים|תשים|הפעל|תפעיל|כבה|תכבה|הסר|תסיר|הסתר|תסתיר|הורד|תוריד|\b(?:add|enable|disable|remove|hide|plot)\b)/iu.test(context);
+   const directDisplay=/^(?:ו?(?:הצג|תציג|תראה)|show|display)\s*(?:לי\s+|את\s+|the\s+)*(?:ה[־-]?)?$/iu.test(context.trim());
+   const chartDestination=/^\s*(?:על הגרף|בגרף|לגרף|on (?:the )?chart)\b/iu.test(after)||/^\s*(?:על הגרף|בגרף|לגרף)/u.test(after);
+   if(numericReadout||(!explicitPlot&&!(directDisplay&&(chartDestination||/^\s*[.!?]?\s*$/u.test(after)))))continue;
+  }
   // A preserve clause is not another target of an earlier hide/remove verb.
   if(/(?:\bkeep\b|\bleave\b|השאר|תשאיר|השאיר)/iu.test(context))continue;
   actions.push({type:'indicator',indicator,enabled:!offRE.test(context)});
