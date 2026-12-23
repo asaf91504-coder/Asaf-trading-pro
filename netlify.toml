@@ -31,6 +31,25 @@
   status = 301
   force = true
 
+# Temporary redirects preserve old bookmarks while the community is paused.
+[[redirects]]
+  from = "/community"
+  to = "/?tab=community"
+  status = 302
+  force = true
+
+[[redirects]]
+  from = "/community/"
+  to = "/?tab=community"
+  status = 302
+  force = true
+
+[[redirects]]
+  from = "/community.html"
+  to = "/?tab=community"
+  status = 302
+  force = true
+
 [[headers]]
   for = "/sw.js"
   [headers.values]

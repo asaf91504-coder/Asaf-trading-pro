@@ -36,7 +36,7 @@ export function overviewInstrument(snapshot,{now=Date.now()}={}){
   price:last.close,currency:'USD',changePercent:change,changeBasis:'Latest completed bar versus previous regular-session close of the same ETF; not change versus previous intraday bar.',
   previousCloseDate:previous?.date||null,asOf:last.date,sessionDate:session,interval:snapshot.interval,
   timing:daily?'previous-session':session!==today||now-timestamp(last.date)-duration>Math.max(3600000,Number(snapshot.delayMinutes||0)*60000+duration)?'historical-or-delayed':'completed-intraday-bar',
-  delayMinutes:snapshot.delayMinutes??null,ma20,trend:last.close>ma20?'above-MA20':last.close<ma20?'below-MA20':'at-MA20',levels:priceResearchLevels(bars)};
+  delayMinutes:snapshot.delayMinutes??null,ma20,trend:last.close>ma20?'above-MA20':last.close<ma20?'below-MA20':'at-MA20',levels:priceResearchLevels(bars,{latestBarMayBePartial:false})};
 }
 export async function readUSMarketOverview({env=process.env,memberId=null,now=Date.now(),readSnapshot=readMarketSnapshot,...options}={}){
  const missing={status:'unavailable',instruments:[],missingSymbols:instruments.map(([s])=>s)};
