@@ -24,3 +24,16 @@ test('a stop above last close explicitly belongs to a future entry',()=>{
  assert.equal(card.split('\n').length,4);
  assert.equal(withoutScenarioText('A\n\n'+card,plan),'A');
 });
+
+test('live SPY support and 2×ATR question does not issue an ATR drawing action',()=>{
+ const prompt='בדיקת מערכת: על בסיס הגרף היומי הטעון של SPY בלבד, מה התמיכות, ההתנגדויות ו־ATR14? הצג בנפרד סטופ לונג מחושב עבור כניסה מותנית לפי 2×ATR, ללא המלצה לביצוע עסקה.';
+ const command=parseChartCommand(prompt,{currentSymbol:'NYSEARCA:SPY'});
+ assert.ok(command.actions.some(a=>a.type==='levels'));
+ assert.ok(!command.actions.some(a=>a.indicator==='ATR14'));
+ for(const q of ['הצג סטופ לפי 2 ATR','הצג בנפרד את הסטופ לפי 2×ATR','Show support and resistance and a stop based on 2x ATR','נתח את הגרף והצג ערך ATR14','Show ATR14 value and calculate the stop.']){
+  assert.ok(!parseChartCommand(q).actions.some(a=>a.indicator==='ATR14'),q);
+ }
+ for(const q of ['הוסף ATR14 לגרף','הצג ATR14 בגרף','הצג ATR','show ATR on the chart','plot ATR14','hide ATR14','הוסף MA20 ו־ATR14']){
+  assert.ok(parseChartCommand(q).actions.some(a=>a.indicator==='ATR14'),q);
+ }
+});
