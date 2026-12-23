@@ -66,7 +66,7 @@ export function createAccountHandler({env=process.env,run=command}={}){return as
    },{env,run});
   }
   const version=randomUUID(),enabled=adminAction?body.action==='admin-enable':true;
-  const record={...user,version,enabled},changed=await run(['EVAL',CHANGE,'4',userKey,memberKey,actorSessionKey,actorMemberKey,userRaw,memberRaw,JSON.stringify(record),JSON.stringify({id:user.id,version,enabled}),current.sessionRaw,current.memberRaw],{env});
+  const record={...user,version,enabled},changed=await run(['EVAL',CHANGE,'4',userKey,memberKey,actorSessionKey,actorMemberKey,userRaw,memberRaw,JSON.stringify(record),JSON.stringify({...member,id:user.id,version,enabled}),current.sessionRaw,current.memberRaw],{env});
   if(changed===-1)return reply({error:'יש להיכנס לחשבון מחדש.'},401);
   if(changed!==1)return reply({error:'החשבון עודכן. נסה שוב.'},409);
   return adminAction?reply({exists:true,memberId:user.id,enabled}):reply({authenticated:false,allSessionsRevoked:true},200,{'Set-Cookie':expiredCookie});

@@ -70,10 +70,11 @@ export function createGoogleHandler({env=process.env,run=command,verify=async to
    if(!previous&&nonce.financialDisclaimer?.version!==financialDisclaimerVersion)return reply({error:'לפני ההרשמה יש לאשר שהתוכן באתר אינו מהווה ייעוץ פיננסי או ייעוץ השקעות.',code:'consent_required'},400);
    const id=previous?.id||randomUUID(),version=previous?.version||randomUUID(),memberKey=storageKey('auth:member:'+id,env),memberRaw=await run(['GET',memberKey],{env}),member=parse(memberRaw);
    if(previous&&(!member||member.enabled!==true||member.id!==id||member.version!==version))return reply({error:'הגישה לחשבון חסומה.'},403);
-   const user={...previous,id,version,enabled:true,googleSubject:subjectHash,...(!previous?{financialDisclaimer:nonce.financialDisclaimer}:{})};
+   const createdAt=previous?previous.createdAt:now();
+   const user={...previous,id,version,enabled:true,googleSubject:subjectHash,...(!previous?{financialDisclaimer:nonce.financialDisclaimer,createdAt}:{})};
    const session=randomBytes(32).toString('hex'),max=Number(env.ASAF_ACCOUNT_MAX_MEMBERS||100);
    if(!Number.isInteger(max)||max<1||max>10000)throw Error('Invalid account limit');
-   const saved=await run(['EVAL',COMMIT,'7',nonceKey,identityKey,userKey,memberKey,storageKey('auth:session:'+digest(session),env),storageKey('auth:index:'+id,env),storageKey('auth:members',env),nonceRaw,identity||'',previousRaw||'',memberRaw||'',emailHash,JSON.stringify(user),JSON.stringify({id,version,enabled:true}),JSON.stringify({id,version,expires:now()+SESSION_SECONDS*1000}),String(max),id],{env});
+   const saved=await run(['EVAL',COMMIT,'7',nonceKey,identityKey,userKey,memberKey,storageKey('auth:session:'+digest(session),env),storageKey('auth:index:'+id,env),storageKey('auth:members',env),nonceRaw,identity||'',previousRaw||'',memberRaw||'',emailHash,JSON.stringify(user),JSON.stringify({...member,id,version,enabled:true,...(Number.isSafeInteger(createdAt)?{createdAt}:{})}),JSON.stringify({id,version,expires:now()+SESSION_SECONDS*1000}),String(max),id],{env});
    if(saved===-1)return reply({error:'ההרשמה מלאה כרגע. פנה למנהל האתר.'},403);
    if(saved!==1)return reply({error:'הבקשה כבר נוצלה או שהחשבון עודכן. התחל שוב.'},409);
    return reply({authenticated:true,created:!previous,displayName:googleDisplayName(claims)},previous?200:201,{'Set-Cookie':sessionCookie(session)});

@@ -28,8 +28,10 @@ test('signup saves server-timed consent and later signins preserve it without re
  assert.equal((await s.handler(request('google-auth',{action:'signin',credential:'mock',nonce:b.nonce},b.cookie))).status,201);
  const key=prefix+'auth:user:'+digest('member@example.test'),consent=JSON.parse(s.state.db.get(key)).financialDisclaimer;
  assert.equal(consent.version,'2026-12-08');assert.ok(consent.acceptedAt>=start&&consent.acceptedAt<=Date.now());
+ const stamp=JSON.parse(s.state.db.get(key)).createdAt;assert.ok(stamp>=start&&stamp<=Date.now());
  const again=await s.begin(false);
  assert.equal((await s.handler(request('google-auth',{action:'signin',credential:'mock',nonce:again.nonce},again.cookie))).status,200);
+ assert.equal(JSON.parse(s.state.db.get(key)).createdAt,stamp);
  assert.deepEqual(JSON.parse(s.state.db.get(key)).financialDisclaimer,consent);
 });
 test('a nonce cannot be used in a different browser and simultaneous consumes create only one session',async()=>{
