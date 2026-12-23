@@ -26,8 +26,8 @@ function supportResistance(bars,latestBarMayBePartial){
  const levels=priceResearchLevels(bars,{latestBarMayBePartial});
  if(!levels)return [];
  return ['support','resistance'].flatMap(kind=>levels[kind].map(price=>{
-  const field=kind==='support'?'low':'high';
-  const start=bars.slice(0,-1).findLastIndex(b=>b[field]===price);
+  const anchor=levels.evidence[kind].find(item=>item.price===price).anchorDate;
+  const start=bars.findIndex(b=>b.date===anchor);
   const label=kind==='support'?'תמיכה אפשרית':'התנגדות אפשרית';
   return annotation(bars,kind,label+' '+researchPrice(price),[[start,price],[bars.length-1,price]]);
  }));

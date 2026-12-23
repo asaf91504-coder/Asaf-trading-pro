@@ -10,7 +10,7 @@ export function closedSetupAtr14(record){
  let sum=0,atr=null;
  for(let i=0;i<bars.length;i++){
   const b=bars[i],previous=bars[i-1];
-  if(typeof b?.date!=='string'||b.date.length!==10||!validCandleTime(b.date)||conflicts.has(b.date)||
+  if(typeof b?.date!=='string'||b.date.length!==10||!validCandleTime(b.date)||conflicts.has(b.date)||b.complete===false||b.is_final===false||b.is_partial===true||b.intraperiod===true||
      ![b.high,b.low,b.close].every(v=>Number.isFinite(v)&&v>0&&v<=1e12)||b.high<b.close||b.low>b.close||
      (previous&&b.date<=previous.date))return null;
   if(!previous)continue;

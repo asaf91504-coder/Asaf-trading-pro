@@ -43,7 +43,7 @@ export async function readChatScanner(intent,{env=process.env,memberId=null,now=
    if(!best)continue;
    const selection=selectMethodologyCandidate(record,{side:best.side,fullMatch:best.status==='match'}),setup=selection.candidate;
    const scenario=setup?.scenario,prior=record.bars.at(-2)?.close;
-   const levels=priceResearchLevels(record.bars);
+   const levels=priceResearchLevels(record.bars,{latestBarMayBePartial:record.latestBarMayBePartial!==false});
    ranked.push({rank:best.rank,symbol:record.symbol,side:best.side,status:best.status,
     asOf:s.date,interval:'1day',receivedAt:record.receivedAt,
     close:rounded(s.close),sma20:rounded(s.sma20),sma150:rounded(s.sma150),

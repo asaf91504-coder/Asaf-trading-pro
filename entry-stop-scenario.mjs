@@ -16,7 +16,7 @@ export function entryStopScenario(input,meta={},side='long'){
  const excludedLatest=meta.latestBarMayBePartial!==false;
  const bars=excludedLatest?input.slice(0,-1):input.slice();
  if(bars.length<21)return unavailable('נדרשים לפחות 21 נרות לאחר הוצאת הנר האחרון שעשוי להיות חלקי.');
- if(bars.some((b,i)=>!validCandleTime(b?.date)||![b.open,b.high,b.low,b.close].every(v=>Number.isFinite(v)&&v>0&&v<=1e12)||b.low>b.high||b.open<b.low||b.open>b.high||b.close<b.low||b.close>b.high||(i&&b.date<=bars[i-1].date)))return unavailable('סדרת הנרות אינה תקינה לחישוב כניסה וסטופ.');
+ if(bars.some((b,i)=>!validCandleTime(b?.date)||![b.open,b.high,b.low,b.close].every(v=>Number.isFinite(v)&&v>0&&v<=1e12)||b.complete===false||b.is_final===false||b.is_partial===true||b.intraperiod===true||b.low>b.high||b.open<b.low||b.open>b.high||b.close<b.low||b.close>b.high||(i&&b.date<=bars[i-1].date)))return unavailable('סדרת הנרות אינה תקינה לחישוב כניסה וסטופ.');
  const last=bars.at(-1),prior20=bars.slice(-21,-1),support=Math.min(...prior20.map(b=>b.low)),resistance=Math.max(...prior20.map(b=>b.high));
  const atr=chartIndicators(bars).atr14.at(-1);
  if(!Number.isFinite(atr)||atr<=0||support>=resistance)return unavailable('אין טווח מחיר ותנודתיות מספיקים לבניית תרחיש.');
