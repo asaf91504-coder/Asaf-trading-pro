@@ -6,6 +6,7 @@ import {isChatOwner,reserveOwnerChatBurst} from './owner-chat.mjs';
 import {storeConfigured,command,storageKey} from './storage.mjs';
 import {responseLanguageInstruction} from '../interface-language.mjs';
 import {unsupportedChatRequest} from './chat-scope.mjs';
+import {historicalMarketEvent} from '../chat-market-events.mjs';
 import {publicMarketResearchEligible} from '../chat-public-research-intent.mjs';
 import {cryptoNewsIntent} from '../chat-crypto-news-intent.mjs';
 import {currentUSMarketIntent} from '../chat-market-intent.mjs';
@@ -106,6 +107,7 @@ export async function requestOwnerWebPilot({member,question,language,env=process
 }
 async function callHostedPublicSearch({question,language,env,fetcher,now,deadlineAt,signal}){
  const marketScope=currentUSMarketIntent(question)?' For this broad market overview, default to the U.S. stock market. Research the latest available U.S. session and dated market-moving developments. On weekends and holidays, distinguish the latest completed session from today; do not imply that markets are currently trading. Do not ask which market when the question is unqualified.':'';
+ const historyScope=historicalMarketEvent(question)?' For a historical event, verify the date and requested threshold for the named security or index. Use Nasdaq Composite for an unspecified Nasdaq and label it. For drawdowns default to closing levels from a prior peak, distinguish intraday moves and the first threshold crossing in an episode from later days below it. Verify subsequent history before saying “most recent”. Give the date and supported percentage, never a raw quote or price series.':'';
  const remaining=Math.min(25000,deadlineAt-Date.now());
  if(signal?.aborted||remaining<500)return {code:'web_search_time_budget',status:504};
  const deadlineSignal=AbortSignal.timeout(remaining);
@@ -115,7 +117,7 @@ async function callHostedPublicSearch({question,language,env,fetcher,now,deadlin
  try{
   const result=await fetcher('https://api.openai.com/v1/responses',{
    method:'POST',signal:searchSignal,headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},
-   body:JSON.stringify({model:OPENAI_MODEL,instructions:instructions+marketScope,input:question,store:false,stream:false,service_tier:'default',reasoning:{effort:'low'},max_output_tokens:700,max_tool_calls:1,tool_choice:'required',tools:[{type:'web_search',search_context_size:'low',filters:{blocked_domains:restrictedResearchDomains}}]})
+   body:JSON.stringify({model:OPENAI_MODEL,instructions:instructions+marketScope+historyScope,input:question,store:false,stream:false,service_tier:'default',reasoning:{effort:'low'},max_output_tokens:700,max_tool_calls:1,tool_choice:'required',tools:[{type:'web_search',search_context_size:'low',filters:{blocked_domains:restrictedResearchDomains}}]})
   });
   if(!result.ok)console.warn('ASAF_SEARCH_HTTP',result.status);
   if(!result.ok)return {code:'owner_web_unavailable',status:result.status===429?429:502};

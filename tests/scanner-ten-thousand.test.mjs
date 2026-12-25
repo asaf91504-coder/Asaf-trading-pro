@@ -28,3 +28,24 @@ test('capacity remains honest about a 10,000-stock cold load and leaves provider
  const capacity=scannerCapacity({ASAF_MARKET_REQUESTS_PER_MINUTE:'610',ASAF_MARKET_REQUESTS_PER_DAY:'100000',ASAF_SCANNER_DAILY_VOLUME_ENABLED:'true'},{symbols:10000,fundamentals:true});
  assert.equal(capacity.coldMinutes,1000);assert.equal(capacity.coldCredits,520000);assert.equal(capacity.coldFitsDailyBudget,false);assert.equal(capacity.threeHourCyclePossible,false);
 });
+
+import {questionAssetResolution,sameChatAsset} from '../chat-asset-intent.mjs';
+import {publicMarketFreshIntent,resolvePublicResearchQuestion} from '../chat-public-research-intent.mjs';
+test('each scanner symbol keeps its identity and threshold in historical research and a subsequent search request',()=>{
+ const list=scannerUniverse({ASAF_SCANNER_UNIVERSE:'us10000'});
+ assert.equal(list.length,10000);
+ for(const symbol of list){
+  const first='מתי מניית '+symbol+' ירדה ב־20% מהשיא?';
+  const asset=questionAssetResolution(first);
+  assert.equal(asset.status,'resolved',symbol);
+  assert.ok(sameChatAsset(asset.symbol,symbol),symbol);
+  assert.ok(publicMarketFreshIntent(first),symbol);
+  const query=resolvePublicResearchQuestion('למה אתה לא מחפש באינטרנט ?',[
+   {role:'user',content:first},{role:'assistant',content:'PRIVATE_MODEL_TEXT'},
+   {role:'user',content:'לפעם האחרונה'},{role:'assistant',content:'PRIVATE_MODEL_TEXT'}
+  ]);
+  assert.ok(query?.endsWith(first),symbol);
+  assert.match(query,/most recent/);
+  assert.doesNotMatch(query,/PRIVATE_MODEL_TEXT/);
+ }
+});
