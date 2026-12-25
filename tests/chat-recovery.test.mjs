@@ -1,3 +1,4 @@
+import {eventStockMention} from '../chat-market-events.mjs';
 import {subscriptionAccessError} from '../subscription-access.mjs';
 import {createChatRequestTracker} from '../chat-request-client.mjs';
 import {chatRequestCopy} from '../chat-request-copy.mjs';
@@ -6,7 +7,7 @@ import {resolveDiscoveryContext} from '../chat-discovery-context.mjs';
 import {chatAnswerText} from '../chat-answer-presentation.mjs';
 import {chatPresentationCopy} from '../chat-presentation-copy.mjs';
 import {isLearningQuestion} from '../chat-request-intent.mjs';
-import {publicMarketFreshIntent,publicMarketResearchEligible,publicMarketCorrectionIntent,resolvePublicResearchQuestion} from '../chat-public-research-intent.mjs';
+import {publicMarketFreshIntent,publicMarketResearchEligible,publicMarketCorrectionIntent,publicResearchHistory} from '../chat-public-research-intent.mjs';
 import {currentUSMarketIntent} from '../chat-market-intent.mjs';
 import {chatThrottleCopy,chatThrottleDisplay} from '../chat-throttle-copy.mjs';
 import {launchTranslations} from "../launch-translations.mjs";
@@ -33,7 +34,7 @@ function setup({draft='',unavailable=false,cancelDuringAuth=false}={}){
  const ctx={subscriptionAccessError,chatHistory:{complete(){},newConversation(){return true}},log:{scrollTop:0,scrollHeight:0},chartRevision:0,requestsChartControl:()=>false,parseChartCommand:()=>({recognized:false,actions:[]}),message,chatBusy:false,conversationEpoch:0,conversation:[],pendingImage:null,requestController:null,authState:{enabled:true,authenticated:true,checkAvailable:!unavailable},form:{querySelector:()=>button},$:id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id)},say:(role,content)=>{const el=element();el.textContent=content;bubbles.push(el);return el},document:{createElement:element},window:{confirm:()=>true},setTimeout,clearTimeout,AbortController,DOMException,Event,sessionStorage:{removeItem(){},getItem(){return ''}},freeAiAccessKey:'test',refreshAuth:async()=>{if(cancelDuringAuth)ctx.requestController.abort()},currentContext:()=>null,loaded:null,normSymbol:()=> 'AAPL',chartAttachment:()=>null,recentAIBars:()=>[],localChart:{},fetch:async(url,options)=>{calls++;payloads.push(JSON.parse(options.body));throw Error('network failed')},imageInput:null,imageStatus:null,setAiStatus(){}};
  ctx.chatRequests=createChatRequestTracker({storage:null});ctx.chatRequestCopy=chatRequestCopy;
  ctx.chatPresentationCopy=chatPresentationCopy;
- ctx.publicMarketCorrectionIntent=publicMarketCorrectionIntent;ctx.resolvePublicResearchQuestion=resolvePublicResearchQuestion;
+ ctx.publicMarketCorrectionIntent=publicMarketCorrectionIntent;ctx.publicResearchHistory=publicResearchHistory;ctx.eventStockMention=eventStockMention;
  ctx.resolveDiscoveryContext=resolveDiscoveryContext;ctx.questionAsset=questionAsset;ctx.questionAssetResolution=questionAssetResolution;ctx.chatAssetClarification=chatAssetClarification;ctx.chatAssetDataUnavailable=chatAssetDataUnavailable;ctx.sameChatAsset=sameChatAsset;ctx.stockDiscoveryIntent=stockDiscoveryIntent;ctx.chatAnswerText=chatAnswerText;ctx.isLearningQuestion=isLearningQuestion;ctx.currentUSMarketIntent=currentUSMarketIntent;ctx.publicMarketFreshIntent=publicMarketFreshIntent;ctx.publicMarketResearchEligible=publicMarketResearchEligible;ctx.languageCode=languageCode;ctx.entryStopText=entryStopText;ctx.compactEntryStopText=compactEntryStopText;ctx.withoutScenarioText=withoutScenarioText;ctx.analysisReceipts=new Map();ctx.appendScenario=()=>{};ctx.chatThrottleDisplay=chatThrottleDisplay;ctx.localizedChatReply=localizedChatReply;ctx.renderChatReply=(el,parts)=>{ctx.lastReplyParts=parts;ctx.renderChatText(el,localizedChatReply(parts,ctx.window.asafTranslate))};
  ctx.journalIntent=journalIntent;ctx.mountJournalDraft=()=>{};ctx.isChatNearBottom=isChatNearBottom;ctx.recentAIBars=recentAIBars;
  ctx.requestsChartAnalysis=requestsChartAnalysis;ctx.hasAnalysisCandles=hasAnalysisCandles;
@@ -902,4 +903,27 @@ test('A short clarification continues the stop question and expires with the con
  s.ctx.conversationEpoch++;s.ctx.conversation=[];
  await s.ctx.ask('AAPL');
  assert.equal(s.payloads.at(-1)?.message,'AAPL');
+});
+
+test('a historical event and both follow-ups send only the subject and time clarification, even with an open chart',async()=>{
+ for(const symbol of ['הנאסד״ק','ATR','EMA','OPEN','AHL.PR.F','TASE:TEVA']){
+  const s=setup(),requests=[];
+  s.ctx.loaded=analysisData('MSFT','Intrinio');
+  s.ctx.currentContext=()=>assert.fail('no chart data for historical research');
+  s.ctx.loadMarketData=()=>assert.fail('no unrelated market calls');
+  s.ctx.runChatActions=()=>assert.fail('no chart commands');
+  s.ctx.fetch=async(url,options)=>{
+   assert.equal(url,'/.netlify/functions/free-chat');
+   requests.push(JSON.parse(options.body));
+   return Response.json({answer:'PRIVATE_DRAFT',source:'none'});
+  };
+  s.ctx.conversation=[{role:'user',content:'My portfolio contains PRIVATE_HOLDINGS'}];
+  const first='מתי '+symbol+' ירדה ב־20% מהשיא?',last='לפעם האחרונה';
+  for(const question of [first,last,'למה אתה לא מחפש באינטרנט ?'])await s.ctx.ask(question);
+  assert.equal(requests.length,3,symbol+' '+s.bubbles.at(-1)?.textContent);
+  assert.equal(requests[0].history,undefined);
+  assert.deepEqual(requests[1].history,[{role:'user',content:first}]);
+  assert.deepEqual(requests[2].history,[{role:'user',content:first},{role:'user',content:last}]);
+  assert.doesNotMatch(JSON.stringify(requests),/PRIVATE_|MSFT|Intrinio|chartContext|chartToolReceipt|bars/);
+ }
 });

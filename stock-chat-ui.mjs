@@ -1,3 +1,4 @@
+import {eventStockMention} from './chat-market-events.mjs';
 import {chartIndicators} from './chart-indicators.mjs';
 import {priceResearchLevels} from './price-research-levels.mjs';
 import {researchPrice} from './research-price.mjs';
@@ -11,7 +12,7 @@ import {resolveDiscoveryContext} from './chat-discovery-context.mjs';
 import {chatAnswerText} from './chat-answer-presentation.mjs';
 import {chatPresentationCopy} from './chat-presentation-copy.mjs';
 import {isLearningQuestion,mergeResearchActions} from './chat-request-intent.mjs';
-import {publicMarketFreshIntent,publicMarketResearchEligible,publicMarketCorrectionIntent,resolvePublicResearchQuestion} from './chat-public-research-intent.mjs';
+import {publicMarketFreshIntent,publicMarketResearchEligible,publicMarketCorrectionIntent,publicResearchHistory} from './chat-public-research-intent.mjs';
 import {currentUSMarketIntent} from './chat-market-intent.mjs';
 import {chatThrottleDisplay} from './chat-throttle-copy.mjs';
 import {localizedChatReply,renderChatReply} from './chat-reply-ui.mjs';
@@ -397,11 +398,13 @@ async function ask(q,extra={}){
    waiting.textContent=chatAssetClarification(group,requestLanguage);return;
   }
   const topicText=intentQuestion.trim();
-  const tradeTopic=/(?:תחתית כפולה|פסגה כפולה|כוס וידית|ראש וכתפיים|קו הצוואר|תבנית נרות|תעלת (?:ה?מחיר|מסחר)|שיאים יורדים|שפלים עולים|ריטסט|בולינגר|פיבונאצ|נר(?:ות)? (?:היפוך|פטיש|בולע|דוג[׳\x27]?י)|פער (?:ה?מחיר|פתיחה)|גאפ|\b(?:ADX|DI|OBV|VWAP|BBANDS|BOLLINGER|STOCH|FIBONACCI|ICHIMOKU|SUPERTREND)\b|מומנטום|מקדי|MACD|נכנסתי|קניתי|my entry|bought|entered|כניס[הת]|להי?כנס|להיכנס|יציא[הת]|לצאת|למכור|לקנות|קני[יה]|סטופ|עצירת הפסד|מימוש|יעד|מטרת מחיר|ממוצע|סיכו[ין]|שווה|כדאי|תמיכ|התנגדו|מחזור|נפח מסחר|מגמה|תנודתיות|תוחלת|יחס סיכוי|פריצה|לונג|שורט|\b(?:(?:sma|ema|ma|rsi|atr)\s*\d*|stop(?:loss)?|risk|reward|exit|entry|buy|sell|enter|targets?|take profit|moving averages?|support|resistance|volume|trend|breakout)\b)/iu.test(topicText)
-   &&!/(?:מה זה(?! אומר)|מהו המושג|איך מחשבים|איך לחשב|איך משתמשים|אל תנתח|לא לנתח|מה המשמעות של|הגדרה של|what is an? |how to calculate|define |חדשות|דוחות|קרדיט|מנוי|סיסמה|כניסה לאתר|כניסה לחשבון)/iu.test(topicText)
-   &&!/(?:מכפיל רווח|מחיר ממוצע למודעה|ממוצע למשתמש|הוצאות הון|שיעור מס|הכנסות מפרסום)/iu.test(topicText)
+  // A ticker like ATR or OPEN in a historical question is not a chart command.
+  const tradeText=freshResearch?(eventStockMention(topicText)?.masked??topicText):topicText;
+  const tradeTopic=/(?:תחתית כפולה|פסגה כפולה|כוס וידית|ראש וכתפיים|קו הצוואר|תבנית נרות|תעלת (?:ה?מחיר|מסחר)|שיאים יורדים|שפלים עולים|ריטסט|בולינגר|פיבונאצ|נר(?:ות)? (?:היפוך|פטיש|בולע|דוג[׳\x27]?י)|פער (?:ה?מחיר|פתיחה)|גאפ|\b(?:ADX|DI|OBV|VWAP|BBANDS|BOLLINGER|STOCH|FIBONACCI|ICHIMOKU|SUPERTREND)\b|מומנטום|מקדי|MACD|נכנסתי|קניתי|my entry|bought|entered|כניס[הת]|להי?כנס|להיכנס|יציא[הת]|לצאת|למכור|לקנות|קני[יה]|סטופ|עצירת הפסד|מימוש|יעד|מטרת מחיר|ממוצע|סיכו[ין]|שווה|כדאי|תמיכ|התנגדו|מחזור|נפח מסחר|מגמה|תנודתיות|תוחלת|יחס סיכוי|פריצה|לונג|שורט|\b(?:(?:sma|ema|ma|rsi|atr)\s*\d*|stop(?:loss)?|risk|reward|exit|entry|buy|sell|enter|targets?|take profit|moving averages?|support|resistance|volume|trend|breakout)\b)/iu.test(tradeText)
+   &&!/(?:מה זה(?! אומר)|מהו המושג|איך מחשבים|איך לחשב|איך משתמשים|אל תנתח|לא לנתח|מה המשמעות של|הגדרה של|what is an? |how to calculate|define |חדשות|דוחות|קרדיט|מנוי|סיסמה|כניסה לאתר|כניסה לחשבון)/iu.test(tradeText)
+   &&!/(?:מכפיל רווח|מחיר ממוצע למודעה|ממוצע למשתמש|הוצאות הון|שיעור מס|הכנסות מפרסום)/iu.test(tradeText)
    &&!extra.newsArticleId&&!extra.image&&!giftOnly&&!isLearningQuestion(topicText)
-   &&!/(?:הוסף|תוסיף|סמן|צייר|תצייר|הסר|draw|add |remove )/iu.test(topicText);
+   &&!/(?:הוסף|תוסיף|סמן|צייר|תצייר|הסר|draw|add |remove )/iu.test(tradeText);
   const cleaned=tradeTopic?topicText.replace(/\b(?:btc|eth|aapl|msft|nvda|tsla|mu|spy)\b/giu,t=>t.toUpperCase()).replace(/\b(?:sma|ema|ma|rsi|atr)\s*\d*\b/giu,' ').replace(/\b(?:entry|exit|adx|di|obv|vwap|bbands|bollinger|stoch|fibonacci|ichimoku|supertrend|macd|stop|loss|volume|targets?|buy|sell|risk|reward|take|profit)\b/giu,' '):topicText;
   const resolved=tradeTopic?questionAssetResolution(cleaned,{history:conversation}):null;
   const entryFollow=tradeTopic&&(!resolved.symbol||resolved.symbol===loaded?.symbol)&&resolved.status!=='ambiguous'&&
@@ -418,11 +421,9 @@ async function ask(q,extra={}){
    /^(?:[A-Z]+:)?[A-Z][A-Z0-9.\-]{0,10}$/iu.test(topicText)&&!selectedAsset.symbol.startsWith('COINLORE:')&&sameChatAsset(topicText,selectedAsset.symbol);
   const technicalRequest=bareEquity||tradeTopic&&(cryptoEntry||selectedAsset.symbol||loaded&&loaded.symbol===normSymbol())&&!extra.retryPayload;
   const assetHistory=selectedAsset.researchOnly&&selectedAsset.followup?conversation.filter(turn=>turn?.role==='user'&&typeof turn.content==='string'&&questionAssetResolution(turn.content).symbol===selectedAsset.symbol&&publicMarketResearchEligible(turn.content)).slice(-1).map(({role,content})=>({role,content})):[];
-  const correctionResearch=!extra.newsArticleId&&!extra.image&&publicMarketCorrectionIntent(question)&&!!resolvePublicResearchQuestion(question,conversation);
-  // Only public user text is needed to resolve a factual correction. Keep
-  // assistant replies, private turns and unrelated chart context out of it.
-  const correctionQuestion=correctionResearch&&!publicMarketResearchEligible(question)?conversation.slice().reverse().find(turn=>turn?.role==='user'&&publicMarketResearchEligible(turn.content)):null;
-  const correctionHistory=correctionQuestion?[{role:'user',content:correctionQuestion.content}]:[];
+  const correctionHistory=publicResearchHistory(question,conversation);
+  const correctionResearch=!extra.newsArticleId&&!extra.image&&publicMarketCorrectionIntent(question)&&
+   (correctionHistory.length>0||publicMarketResearchEligible(question));
   const ownerWeb=authState.ownerHostedSearch===true&&(preparedPayload?preparedPayload.webSearch===true:$("chatWebSearch")?.checked===true);
   discovery=!cryptoEntry&&!correctionResearch&&!extra.newsArticleId&&resolveDiscoveryContext(stockDiscoveryIntent(intentQuestion),conversation,intentQuestion);
   if(!discovery&&!extra.newsArticleId&&!extra.retryPayload&&['ambiguous','unknown'].includes(selectedAsset.status)){
@@ -574,7 +575,7 @@ async function ask(q,extra={}){
   clearTimeout(requestTimeout);
   requestTimeout=setTimeout(()=>{timedOut=true;activeController.abort()},65000);
   if(!giftOnly&&(broadMarket||discovery)&&!extra.retryPayload){
-   preparedPayload={requestId:extra.requestId,message:question,language:requestLanguage,webSearch:ownerWeb&&!freshResearch,...(assetHistory.length?{history:assetHistory}:correctionResearch?{history:correctionHistory}:discovery?.more?{history:selectConversationMessages(historyForModel(conversation),question)}:{})};
+   preparedPayload={requestId:extra.requestId,message:question,language:requestLanguage,webSearch:ownerWeb&&!freshResearch&&!correctionResearch,...(assetHistory.length?{history:assetHistory}:correctionResearch?{history:correctionHistory}:discovery?.more?{history:selectConversationMessages(historyForModel(conversation),question)}:{})};
    localReceipt='';
   }
   }

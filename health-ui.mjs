@@ -35,16 +35,17 @@ button?.addEventListener("click",async()=>{
 
 
 const searchInput=document.getElementById('chatWebSearch'),searchStatus=searchInput?document.createElement('small'):null;if(searchInput){searchInput.disabled=true;searchInput.checked=false;searchStatus.setAttribute('role','status');searchInput.closest('label').after(searchStatus);}
-let legacySearchEnabled=false;
+let legacySearchEnabled=false,automaticSearchConfigured=false;
 function updateSearchStatus(){
  if(!searchInput)return;
  const hosted=authState.ownerHostedSearch===true;
  searchInput.disabled=!hosted&&!legacySearchEnabled;
  if(searchInput.disabled)searchInput.checked=false;
- searchInput.title=hosted?'פיילוט חיפוש לבעלים בלבד. החיפוש שולח את השאלה הנוכחית ל-OpenAI וצורך מהמכסה שאושרה.':legacySearchEnabled?'חיפוש באינטרנט פעיל':'חיפוש באינטרנט עדיין אינו פעיל';
+ const autoLabel=({he:'כשחסר מידע פיננסי, הצ׳אט מחפש באינטרנט אוטומטית בכפוף למכסה.',en:'Missing market facts trigger an automatic web search, subject to your allowance.',es:'Si faltan datos financieros, se busca en internet según tu cuota.',fr:'Les données financières manquantes sont recherchées en ligne dans la limite du quota.',de:'Bei fehlenden Finanzdaten wird im Rahmen deines Kontingents online gesucht.',pt:'Dados financeiros em falta acionam uma pesquisa online dentro da sua cota.',ru:'Недостающие финансовые данные ищутся в интернете в пределах лимита.',ar:'يبحث النظام تلقائيًا عبر الإنترنت عن البيانات المالية الناقصة ضمن الحد المتاح.',zh:'缺少金融数据时，系统会在配额内自动上网搜索。',ja:'金融情報が不足している場合、利用枠内で自動的にウェブ検索します。'})[document.documentElement.lang?.split('-')[0]]||'Missing market facts trigger an automatic web search, subject to your allowance.';
+ searchInput.title=hosted||automaticSearchConfigured?autoLabel:legacySearchEnabled?'חיפוש באינטרנט פעיל':'חיפוש באינטרנט עדיין אינו פעיל';
  searchStatus.textContent=searchInput.title;
 }
 window.addEventListener('asaf:auth',updateSearchStatus);updateSearchStatus();
 // Configuration labels do not claim that a provider price has been fetched.
-fetch('/.netlify/functions/health',{cache:'no-store',signal:AbortSignal.timeout(6000)}).then(async r=>{if(!r.ok)return;const data=await r.json();if(data.application!=='ASAF TRADING PRO'||data.status!=='ok')return;legacySearchEnabled=data.webSearchEnabled===true;updateSearchStatus();
+fetch('/.netlify/functions/health',{cache:'no-store',signal:AbortSignal.timeout(6000)}).then(async r=>{if(!r.ok)return;const data=await r.json();if(data.application!=='ASAF TRADING PRO'||data.status!=='ok')return;legacySearchEnabled=data.webSearchEnabled===true;automaticSearchConfigured=data.automaticMarketSearchConfigured===true;updateSearchStatus();
 const market=document.getElementById('marketConnectionState'),news=document.getElementById('newsConnectionState'),ai=document.getElementById('freeAiStatus');if(market)market.textContent=configuredMarketLabel(data);if(news)news.textContent=data.newsEnabled?(data.newsMode==='public-rss'?'חדשות RSS ציבוריות · כל 15 דקות':'ספק חדשות מוגדר · זמני העדכון בפיד'):'חדשות: טרם חוברו';if(ai)ai.textContent=data.aiEnabled?(data.aiProvider==='openai'?'OpenAI מוגדר · זמינות נבדקת בעת שליחה':'AI חינמי מוגדר · נדרשת כניסה; זמינות נבדקת בעת שליחה'):'AI ממתין להגדרה'}).catch(()=>{});

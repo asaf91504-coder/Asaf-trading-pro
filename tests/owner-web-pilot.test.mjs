@@ -229,7 +229,7 @@ test('the reported market-opinion question researches the web first for the owne
  }finally{process.env=oldEnv;globalThis.fetch=oldFetch;}
 });
 
-test('a stalled public research answer switches to one search within its time budget, not after user cancellation',async t=>{
+test('a stalled public research answer switches to one search within three seconds, not after user cancellation',async t=>{
  const oldEnv=process.env,oldFetch=globalThis.fetch,state=fixture(),calls=[];
  const owner=seed(state,'owner@example.test',id,'f'.repeat(64));
  process.env={...identityEnv,...env};
@@ -257,7 +257,7 @@ test('a stalled public research answer switches to one search within its time bu
   const reached=new Promise(resolve=>{started=resolve});
   const pending=chat(request('free-chat',{message:q,language:'en'},owner.cookie));
   await reached;
-  t.mock.timers.tick(20000);
+  t.mock.timers.tick(3000);
   const result=await pending;
   assert.equal(result.status,200);
   assert.equal((await result.json()).webSearch.kind,'owner-hosted-search');
@@ -267,7 +267,7 @@ test('a stalled public research answer switches to one search within its time bu
   const pendingAgain=chat(new Request(request('free-chat',{message:q,language:'en'},owner.cookie),{signal:cancelled.signal}));
   await reachedAgain;
   cancelled.abort();
-  t.mock.timers.tick(20000);
+  t.mock.timers.tick(3000);
   assert.equal((await pendingAgain).status,502);
   assert.deepEqual(calls,[['model'],['search',q],['model']]);
  }finally{t.mock.timers.reset();process.env=oldEnv;globalThis.fetch=oldFetch;}

@@ -1,3 +1,4 @@
+import {eventStockMention} from '../chat-market-events.mjs';
 import {prepareAnalysisCandles} from '../candle-quality.mjs';
 import {webcrypto} from 'node:crypto';
 import {subscriptionAccessError} from '../subscription-access.mjs';
@@ -5,7 +6,7 @@ import {questionAsset,questionAssetResolution,chatAssetClarification,chatAssetDa
 import {resolveDiscoveryContext} from '../chat-discovery-context.mjs';
 import {chatAnswerText} from '../chat-answer-presentation.mjs';
 import {isLearningQuestion} from '../chat-request-intent.mjs';
-import {publicMarketFreshIntent,publicMarketResearchEligible,publicMarketCorrectionIntent,resolvePublicResearchQuestion} from '../chat-public-research-intent.mjs';
+import {publicMarketFreshIntent,publicMarketResearchEligible,publicMarketCorrectionIntent,publicResearchHistory} from '../chat-public-research-intent.mjs';
 import {currentUSMarketIntent} from '../chat-market-intent.mjs';
 import {chatThrottleDisplay} from '../chat-throttle-copy.mjs';
 import {languageCode} from '../interface-language.mjs';
@@ -71,7 +72,7 @@ test('AI receives a server-crypto request flag rather than a stock-provider or u
  Object.assign(c,{renderSearchSources,requestsChartAnalysis,hasAnalysisCandles,historyForModel,renderChatText:(el,text)=>{el.textContent=text}});c.window.dispatchEvent=()=>{};
  c.resolveDiscoveryContext=resolveDiscoveryContext;c.questionAsset=questionAsset;c.questionAssetResolution=questionAssetResolution;c.chatAssetClarification=chatAssetClarification;c.chatAssetDataUnavailable=chatAssetDataUnavailable;c.sameChatAsset=sameChatAsset;c.stockDiscoveryIntent=stockDiscoveryIntent;c.chatAnswerText=chatAnswerText;c.isLearningQuestion=isLearningQuestion;c.currentUSMarketIntent=currentUSMarketIntent;c.publicMarketFreshIntent=publicMarketFreshIntent;c.publicMarketResearchEligible=publicMarketResearchEligible;c.languageCode=languageCode;c.entryStopText=entryStopText;c.compactEntryStopText=compactEntryStopText;c.withoutScenarioText=withoutScenarioText;c.analysisReceipts=new Map();c.appendScenario=()=>{};c.chatThrottleDisplay=chatThrottleDisplay;c.localizedChatReply=localizedChatReply;c.renderChatReply=(el,parts)=>c.renderChatText(el,localizedChatReply(parts,c.window.asafTranslate));
  c.journalIntent=journalIntent;c.selectConversationMessages=selectConversationMessages;
- c.publicMarketCorrectionIntent=publicMarketCorrectionIntent;c.resolvePublicResearchQuestion=resolvePublicResearchQuestion;
+ c.publicMarketCorrectionIntent=publicMarketCorrectionIntent;c.publicResearchHistory=publicResearchHistory;c.eventStockMention=eventStockMention;
  c.chatRequests=createChatRequestTracker({storage:null});c.chatRequestCopy=chatRequestCopy;
  vm.runInContext(source.slice(source.indexOf('async function ask('),source.indexOf("$('clearConversation')")),c);await c.ask('explain this chart');
  assert.equal(payload.useServerCrypto,true);assert.equal(payload.useServerMarket,false);assert.equal(payload.source,'CoinLore');assert.equal(payload.symbol,'COINLORE:BTCUSD');assert.equal(payload.receivedAt,'2026-10-29T10:00:00Z');assert.match(bubbles.at(-1).textContent,/CoinLore/);

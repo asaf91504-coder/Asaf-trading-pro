@@ -51,3 +51,18 @@ test('missing factual evidence and unusable completions request research rather 
 test('sound factual explanations and ordinary market uncertainty do not spend search allowance',()=>{
  for(const answer of ['ATR מודד תנודתיות ולא את כיוון המחיר.','אי אפשר לדעת בוודאות אם המניה תעלה.','אין הבטחה לתשואה או לביצוע במחיר הסטופ.','There is no guarantee of future returns.','I cannot predict whether stocks will rise.','I cannot confirm that stocks will go up, but a callable bond gives the issuer the right to redeem early.','I do not know future returns, but callable bonds involve reinvestment risk.','A callable bond can be redeemed early by its issuer.','יש מידע, אך התוצאה העתידית אינה ודאית.'])assert.equal(shouldResearchUnclearAnswer(answer),false,answer);
 });
+
+test('historical research stays separate from indicator questions, account details and holdings',()=>{
+ const event='מתי הנאסד״ק ירד 20% מהשיא?';
+ for(const privateText of ['מספר חשבון 123456','יש לי 500 מניות במחיר 32 דולר','נכנסתי עם 3000 שקל','I have 30 shares']){
+  const text=event+' '+privateText;
+  assert.equal(publicMarketResearchEligible(text),false,text);
+  assert.equal(resolvePublicResearchQuestion('תבדוק באינטרנט',[{role:'user',content:text}]),null,text);
+ }
+ for(const technical of ['מתי ה-ATR ירד ב-20%?', 'When did the RSI fall 20% from its peak?', 'מתי ה־ATR של NVDA ירד ב־20% מהשיא?','מתי ה-RSI ירד מתחת ל-30?']){
+  assert.equal(publicMarketResearchEligible(technical),false,technical);
+ }
+ for(const answer of ['אין לי כאן סדרת נתונים היסטורית מאומתת לקביעת התאריכים','בשיחה הזו אין לי כלי לחיפוש באינטרנט','אין לי כאן נתונים היסטוריים מאומתים לקבוע את התאריך']){
+  assert.equal(shouldResearchUnclearAnswer(answer),true,answer);
+ }
+});

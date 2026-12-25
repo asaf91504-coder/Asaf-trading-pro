@@ -1,3 +1,4 @@
+import {eventStockMention,historicalMarketEvent,marketIndexMention,issuerFollowup} from './chat-market-events.mjs';
 import {financeExercise} from './finance-exercise.mjs';
 import {assets,assetIdentity,resolveAssetQuery} from './asset-search.mjs';
 import {chartCompanyAliases} from './chat-chart-actions.mjs';
@@ -70,12 +71,16 @@ export function questionAssetResolution(value,{history=[],compare=false}={}){
  // Do not parse the letters of P/E or common metrics as other issuers.
  // Keep bare, cashtag and explicit exchange symbols available.
  if(input.length>6000)return {status:'none',symbol:null,candidates:[]};
- const noRatios=input.replace(/(?<![$:\w])(?:P\s*\/\s*(?:E|S|B|FCF)|EV\s*\/\s*(?:EBITDA|EBIT|SALES)|10[-‑– ](?:Q|K)|8[-‑– ]K)(?!\w)/giu,' מדד ');
+ const eventStock=eventStockMention(input);
+ const historical=historicalMarketEvent(input);
+ const subjectText=eventStock?.masked??input;
+ const noRatios=(historical?subjectText.replace(/\bS\s*&\s*P\s*500\b/giu,' מדד '):subjectText).replace(/(?<![$:\w])(?:P\s*\/\s*(?:E|S|B|FCF)|EV\s*\/\s*(?:EBITDA|EBIT|SALES)|10[-‑– ](?:Q|K)|8[-‑– ]K)(?!\w)/giu,' מדד ');
  const metricContext=/(?:\b(?:meta|facebook)\b|מטא|פייסבוק|מכפיל|תזרים|ממוצע|יחס|הכנסו|רווח|שיעור|שולי|תשואה|שווי|נתוני|תחזית|מרווח|ערך|השוואה ל|מחיר יעד)/iu.test(noRatios);
  const text=metricContext?noRatios.replace(/(?<![$:\w])(?:FCF|PEG|EMA|PB|EPS|PE|DCF|EBITDA|ROE|ROA|ROIC|CAGR)(?!\w)/giu,(token,index)=>/(?:מול|לעומת|מניית|סימול|טיקר|ticker|vs\.?|versus|השווה בין)\s+$/iu.test(noRatios.slice(0,index))?token:' מדד '):noRatios;
  if(!text||text.length>6000||isLearningQuestion(text))return {status:'none',symbol:null,candidates:[]};
  const found=new Map(),pendingNames=[],possibleTickers=[];
  const add=value=>{const s=canonical(value);if(s)found.set(assetId(s),s)};
+ if(eventStock)add(eventStock.symbol);
  const bare=text.replace(/^\$/u,'').toUpperCase();
  if(known.has(bare)&&(!ignored.has(bare)||text.startsWith('$')))add(known.get(bare));
  for(const m of text.matchAll(/(?<![\p{L}\p{N}_])(?:NASDAQ|NYSE|AMEX|NYSEARCA|ARCA|BATS|OTC|IEX|CBOE|TASE|TLV|COINLORE):[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?(?![\p{L}\p{N}_])/giu))add(m[0].toUpperCase());
@@ -90,7 +95,7 @@ export function questionAssetResolution(value,{history=[],compare=false}={}){
  // Full company names outrank stems contained inside them. Names are only
  // considered in an asset question, so ordinary prose is not a ticker list.
  const namedContext=/הכנסות|תקציב|תזרים|משתמשים|(?:^|\s)(?:ו?[בלמה]?ה?מטא|meta|facebook|פייסבוק|btc|eth)(?=$|[\s?!.,])|מה (?:דעתך|אתה חושב|קורה)|ו?מה (?:עם|לגבי)|מני(?:ה|יה|ית|ת)|נתח|תנתח|דוח|דו[״"׳']ח|הודיע|חדשות|סטופ|כניסה|תמיכ|התנגד|מגמה|גרף|\b(?:entry|stop|support|resistance|chart|trend|about|analy[sz]e|stock|shares?|earnings|report|announcement|think|opinion|outlook|take)\b/iu.test(text);
- const matches=namedContext||text.split(/\s+/u).length<=3?catalogueMentions(text):[];
+ const matches=historical||namedContext||text.split(/\s+/u).length<=3?catalogueMentions(text):[];
  for(const match of matches){
   if(matches.some(other=>other!==match&&other.index<=match.index&&other.end>=match.end&&other.name.length>match.name.length))continue;
   // Explicit venues win over the catalogue's unqualified version.
@@ -108,6 +113,8 @@ export function questionAssetResolution(value,{history=[],compare=false}={}){
  if(needsSeries)return {status:'ambiguous',symbol:null,candidates:candidates.slice(0,8)};
  if(found.size===1){const symbol=candidates[0].symbol,identity=assetIdentity(symbol);if(symbol.startsWith('TASE:')&&!identity)return {status:'unknown',symbol:null,candidates:[]};return {status:'resolved',symbol,candidates,...(identity?.researchOnly?{researchOnly:true,market:identity.market}: {})};}
  if(found.size>1)return {status:'ambiguous',symbol:null,candidates:candidates.slice(0,8)};
+ // Public reports and market moves use the isolated public history resolver.
+ if(issuerFollowup(input))return {status:'none',symbol:null,candidates:[]};
  if(followupQuestion(input)&&Array.isArray(history)){
   for(const turn of history.slice(-40).reverse()){
    if(turn?.role!=='user'||typeof turn.content!=='string')continue;
@@ -118,7 +125,7 @@ export function questionAssetResolution(value,{history=[],compare=false}={}){
  }
  const namedRequest=/^(?:מה (?:דעתך|אתה חושב) על|ו?מה (?:עם|לגבי)|(?:ת?נתח)(?: את)?(?: מניית)?|what (?:do you think|is your (?:opinion|take)) (?:of|about)|what about|analy[sz]e(?: the stock)?|stock)\s+([^?!,;]+)[?!.,;]*$/iu.exec(text);
  const subject=namedRequest?.[1]?.trim();
- if(subject&&!/^(?:ה?שוק|ה?מניה|ה?גרף|ה?מדד|ה?מניות|לי|אותה|אותו|אותם|ה?מגמה|ה?נרות|ה?מחזור|ה?תמיכה|ה?התנגדות|ה?סטופ|ה?תבנית|ה?תנודתיות|היום|זה|זהב|כסף|לונג|שורט|ה?ריבית|ה?אינפלציה|ה?כלכלה|ה?אג[״"']?ח|ה?פד|\b(?:the |this |that |current |a |an )?(?:it|me|this|market|stock|chart|index|economy|gold|silver|long|short|inflation|interest rates?|bonds?|fed|trend|volume|momentum|support|resistance|stop|ATR|RSI|MACD|technical analysis)\b)/iu.test(subject)&&!/[\d%]/u.test(subject)&&subject.length<80)return {status:'unknown',symbol:null,candidates:[]};
+ if(subject&&!marketIndexMention(subject)&&!/^(?:ה?שוק|ה?מניה|ה?גרף|ה?מדד|ה?מניות|לי|אותה|אותו|אותם|ה?מגמה|ה?נרות|ה?מחזור|ה?תמיכה|ה?התנגדות|ה?סטופ|ה?תבנית|ה?תנודתיות|היום|זה|זהב|כסף|לונג|שורט|ה?ריבית|ה?אינפלציה|ה?כלכלה|ה?אג[״"']?ח|ה?פד|\b(?:the |this |that |current |a |an )?(?:it|me|this|market|stock|chart|index|economy|gold|silver|long|short|inflation|interest rates?|bonds?|fed|trend|volume|momentum|support|resistance|stop|ATR|RSI|MACD|technical analysis)\b)/iu.test(subject)&&!/[\d%]/u.test(subject)&&subject.length<80)return {status:'unknown',symbol:null,candidates:[]};
  return {status:'none',symbol:null,candidates:[]};
 }
 // Explicit mentions select an identity, never evidence or screening approval.

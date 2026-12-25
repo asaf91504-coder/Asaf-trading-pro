@@ -1,4 +1,5 @@
 import {COMMUNITY_AVAILABLE} from '../../server/community-availability.mjs';
+import {memberWebMonthlyLimit,ownerWebPilotLimit} from '../../server/owner-web-pilot.mjs';
 import {searchConfigured} from '../../server/web-research.mjs';
 import {aiProviderConfig,openaiDataAllowed,OPENAI_REQUEST_CEILING_USD} from '../../server/ai-provider.mjs';
 import {creditsEnabled,creditsForCost} from '../../server/plans.mjs';
@@ -24,6 +25,9 @@ export default async function handler(request) {
     marketPresentation:'server-raster',
     scannerPresentation:'derived-only',
     webSearchEnabled:searchConfigured(),
+    // Manual search and automatic research use separate permissions.
+    automaticMarketSearchConfigured:!!memberWebMonthlyLimit(),
+    ownerMarketSearchConfigured:!!ownerWebPilotLimit(),
     googleAuthEnabled:googleConfigured(),
     nativeAppLoginEnabled:mobileSessionConfigured(),
     intrinioResearchEnabled:intrinioConfigured(),

@@ -60,6 +60,71 @@ test('normal clear answers ignore client quality flags and do not trigger resear
  },{model:'Callable bonds let the issuer redeem the debt before maturity, creating reinvestment risk for investors.'});
 });
 
+test('historical facts and explicit searches go straight to one hosted lookup without a draft',async()=>{
+ for(const [message,language,symbol,year] of [
+  ['מה היו ההכנסות של NVDA בשנת 2019?','he','NVDA','2019'],
+  ['What were AAPL’s historical earnings in 2020?','en','AAPL','2020'],
+  ['תחפש באינטרנט מה ההכנסות של NVDA','he','NVDA'],
+  ['Search the web for AAPL earnings','en','AAPL']
+ ])await runCase(async({ask,calls,searches,counts})=>{
+  const response=await ask(message,{language,history:[{role:'assistant',content:'PRIVATE_OLD_ANSWER'}]});
+  const data=await response.json();
+  assert.equal(response.status,200,JSON.stringify(data));
+  assert.equal(calls.length,0,message);
+  assert.equal(searches.length,1,message);
+  assert.equal(counts().reservations,1);
+  assert.ok(searches[0].input.includes(symbol),message);
+  if(year)assert.ok(searches[0].input.includes(year),message);
+  assert.doesNotMatch(JSON.stringify(searches),/PRIVATE_OLD_ANSWER/);
+  assert.equal(data.webSearch?.kind,'owner-hosted-search');
+ },{model:'A plausible draft should never be generated.'});
+});
+
+test('missing factual evidence in either language triggers one isolated search, without exposing the draft',async()=>{
+ for(const [language,model] of [
+  ['he','אין ברשותי נתונים היסטוריים מאומתים כדי להשיב על השאלה.'],
+  ['he','אין לי כאן תשובה מאומתת לשאלה הזאת.'],
+  ['en','I have no access to historical data for this issuer.'],
+  ['en','I am unable to provide a verified answer from the supplied information.']
+ ])await runCase(async({ask,calls,searches,counts})=>{
+  const message=language==='he'?'מה הסיכון באיגרת חוב ניתנת לפדיון?':question;
+  const response=await ask(message,{language}),data=await response.json();
+  assert.equal(response.status,200,JSON.stringify(data));
+  assert.equal(calls.length,1,model);
+  assert.equal(searches.length,1,model);
+  assert.equal(counts().reservations,1);
+  assert.equal(searches[0].input,message);
+  assert.ok(!JSON.stringify(searches).includes(model));
+  assert.equal(data.webSearch?.kind,'owner-hosted-search');
+  assert.match(data.answer,/\[1\]/);
+ },{model});
+});
+
+test('failed historical lookups do not retry or substitute a draft',async()=>{
+ await runCase(async({ask,calls,searches,counts})=>{
+  const response=await ask('מה היו ההכנסות של NVDA בשנת 2019?',{language:'he'});
+  assert.ok(response.status>=400);
+  assert.equal((await response.json()).answer,undefined);
+  assert.equal(calls.length,0);
+  assert.equal(searches.length,1);
+  assert.equal(counts().reservations,1);
+ },{searchFails:true});
+});
+
+test('expedited public searches never forward private holdings, account numbers or chart analysis',async()=>{
+ for(const message of [
+  'מה היו ההכנסות של NVDA בשנת 2019? מספר החשבון שלי 123456',
+  'Search the web for AAPL earnings and how they affect my portfolio.',
+  'תחפש באינטרנט את הסטופ של NVDA לפי הגרף שלי',
+  'What was the RSI of AAPL in 2020?'
+ ])await runCase(async({ask,searches,counts})=>{
+  const response=await ask(message,{history:[{role:'user',content:question}]});
+  assert.equal(searches.length,0,message);
+  assert.equal(counts().reservations,0);
+  assert.equal((await response.json()).webSearch?.kind,undefined);
+ },{model:'I have no access to historical data for this issuer.'});
+});
+
 test('a corrective follow-up researches only the nearest eligible public user question',async()=>{
  for(const correction of ['לא נכון','That is incorrect.'])await runCase(async({ask,calls,searches})=>{
   const response=await ask(correction,{symbol:'AAPL',source:'CoinLore',useServerCrypto:true,chartToolReceipt:'PRIVATE_CHART_MARKER',history:[{role:'user',content:question},{role:'assistant',content:'PRIVATE_ASSISTANT_MARKER'}]}),data=await response.json();
