@@ -405,3 +405,47 @@ body:has(.venture-chart-dialog[open]){overflow:hidden}
 .venture-chart-dialog .venture-chart-wide img{min-width:0;width:100%;height:100%;object-fit:contain}
 .venture-chart-dialog dl{flex:none;max-height:18dvh;overflow:auto}
 @media(max-width:700px){.community-example-threads{grid-template-columns:1fr}.community-examples{padding:14px}.nv-watch-list>.nv-watch-row{flex-wrap:wrap}.nv-app[data-view=charts] #charts>.terminal-command{padding:8px}.venture-chart-dialog[open]{width:100vw;height:98dvh;max-height:98dvh;padding:10px}}
+
+/* The keyboard can resize the visual viewport without resizing the layout. */
+#newChatAnswer[hidden]{display:none!important}
+#newChatAnswer:not([hidden]){display:block;margin:4px auto;min-height:32px;padding:4px 14px;background:#6235be;color:white;order:2}
+@media(max-width:900px),(pointer:coarse) and (max-width:1100px){
+ body.nv-app #chat #chatLog:not(:empty){
+  height:clamp(160px,42dvh,440px)!important;overflow:auto!important;overflow-x:hidden!important;
+  overscroll-behavior-y:contain;min-width:0;max-width:100%;overflow-wrap:anywhere
+ }
+ body.nv-app #chat #chatLog .bubble{min-width:0;max-width:100%;overflow-wrap:anywhere}
+ body.nv-app #chat.typing-mobile:not(.hidden){
+  position:fixed!important;inset:var(--visible-chat-top) 0 auto!important;z-index:1000;
+  display:flex!important;flex-direction:column;gap:2px!important;
+  min-height:0!important;max-height:none!important;height:var(--visible-chat-height)!important;
+  width:100%!important;max-width:none!important;margin:0!important;box-sizing:border-box;
+  padding:4px max(8px,env(safe-area-inset-right)) 4px max(8px,env(safe-area-inset-left))!important;
+  overflow:hidden!important;background:#10182b
+ }
+ body.nv-app #chat.typing-mobile>:not(#chatLog,#chatForm,#newChatAnswer,#closeChatKeyboard){display:none!important}
+ body.nv-app #chat.typing-mobile #chatLog:not(:empty){
+  order:1;flex:1 1 0!important;height:0!important;min-height:0!important;max-height:none!important;
+  margin:0!important;padding:2px!important
+ }
+ body.nv-app #chat.typing-mobile #chatForm{
+  order:3;flex:none;display:grid!important;grid-template-columns:minmax(0,1fr) 64px!important;
+  grid-template-areas:"privacy privacy" "message send"!important;gap:4px!important;
+  width:100%!important;min-width:0;margin:auto 0 0!important;padding:0!important
+ }
+ body.nv-app #chat.typing-mobile #chatForm #chatPrivacyNotice{
+  grid-area:privacy;max-height:min(48px,12dvh,calc(var(--visible-chat-height) * .13));overflow:auto;
+  min-height:0;padding:2px 6px;margin:0
+ }
+ body.nv-app #chat.typing-mobile #chatForm #chatInput{
+  grid-area:message;min-width:0!important;width:100%!important;inline-size:100%!important;
+  min-height:44px!important;max-height:clamp(44px,calc(var(--visible-chat-height) * .21),112px)!important;
+  font-size:16px!important;padding:8px;overflow:auto;resize:none
+ }
+ body.nv-app #chat.typing-mobile #chatForm>button{
+  grid-area:send;min-width:0!important;width:100%;min-height:44px!important;height:44px!important;
+  padding:4px;align-self:end
+ }
+}
+#closeChatKeyboard{display:none!important}
+#chat.typing-mobile #closeChatKeyboard{display:block!important;align-self:flex-start;min-height:26px;padding:0 10px;font-size:13px;line-height:24px}

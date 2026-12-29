@@ -97,3 +97,29 @@ export function distanceLeaders(q,c){
  const winner=n=>n===0?'שוויון':data[n>0?0:1].name;
  return (a*b===0?'יש שוויון לפחות במדד אחד.':a===b?'כן.':'לא.')+' בהשוואת מרחקים מוחלטים, המובילה במרחק להתנגדות היא '+winner(a)+', והמובילה בפער מממוצע 20 היא '+winner(b)+'.\n'+data.map(x=>x.name+' · עד להתנגדות '+f(x.res)+'% · מול ממוצע 20 '+f(x.gap)+'%').join('\n')+'\nפער שלילי מציין סגירה מתחת לממוצע. לפי קרבה לממוצע התוצאה היא '+winner(-b)+'.';
 }
+
+// Use a single Wilder series for the latest closed session and its prior window.
+export function peerATR({indicators,close,lastCandleTime}){
+ const current=indicators.atr14,baseline=indicators.atr14Previous20;
+ const atr14=Number.isFinite(current)?current:null;
+ const mean=baseline?.mean;
+ return {lastCandleTime,atr14,atr14Previous20:Number.isFinite(mean)?baseline:null,
+  atrPercent:atr14!==null&&close>0?100*atr14/close:null,
+  atrChangePct:atr14!==null&&Number.isFinite(mean)&&mean>0?Number(((atr14/mean-1)*100).toFixed(3)):null};
+}
+
+export function atrReport(question,comparison,language){
+ if(!comparison||!/(?:\bATR(?:14)?\b|תנודתיות|volatility)/iu.test(question)||
+    !/(?:ממוצע|קודמ|לעומת|שינוי|average|prior|previous|mean|change|20)/iu.test(question))return '';
+ const he=language==='he',missing=he?'אין מספיק נתונים':'insufficient data';
+ const format=n=>Number.isFinite(n)?String(Number(n.toPrecision(6))):missing;
+ const lines=[he?'ATR14 מול ממוצע 20 הנרות הקודמים':'ATR14 vs. mean of the previous 20 bars'];
+ for(const r of comparison.rows){
+  const delta=r.atrChangePct;
+  const change=delta===null?(r.atr14Previous20?.mean===0?(he?'ממוצע אפס, אין אחוז שינוי':'zero mean, change undefined'):missing):
+   (delta>0?'+':'')+format(delta)+'%';
+  lines.push(r.symbol+' ('+r.lastCandleTime+') · '+format(r.atr14)+' / '+format(r.atr14Previous20?.mean)+' · '+change);
+ }
+ if(!comparison.sameSession)lines.push(he?'תאריכי הייחוס שונים. אין דירוג לאותו יום.':'Reference dates differ. No same-session ranking.');
+ return lines.join('\n');
+}
