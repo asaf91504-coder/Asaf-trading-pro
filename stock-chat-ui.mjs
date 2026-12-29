@@ -166,7 +166,7 @@ const scenarioBubbles=new Map(),analysisReceipts=new Map();
 function renderScenario(section,plan){section.replaceChildren();const main=document.createElement('div');section.append(main);renderChatText(main,compactEntryStopText(plan,document.documentElement.lang));if(plan?.available){const details=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div');summary.textContent=(chatPresentationCopy[languageCode(document.documentElement.lang)]||chatPresentationCopy.en).details;details.append(summary,body);section.append(details);renderChatText(body,entryStopText(plan,document.documentElement.lang))}}
 function appendScenario(bubble,plan){const section=document.createElement('div');section.className='chat-entry-stop';bubble.append(section);scenarioBubbles.set(section,plan);renderScenario(section,plan)}
 window.addEventListener('asaf:language',()=>{for(const [node,source] of analysisReceipts){if(!node.isConnected){analysisReceipts.delete(node);continue}node.textContent=window.asafTranslate?.(source)||source}for(const [section,plan] of scenarioBubbles){if(!section.isConnected){scenarioBubbles.delete(section);continue}renderScenario(section,plan)}});
-const chatViewport=mountChatViewport(log,message);
+log.chatViewport=mountChatViewport(log,message);
 function say(role,content){
  const item=document.createElement("div");
  item.className="bubble "+role;
@@ -174,7 +174,7 @@ function say(role,content){
  item.setAttribute('aria-label',role==='user'?'אתה':'ASAF AI');
  if(role==='user'){item.translate=false;item.dir='auto'}
  item.textContent=content;
- if(role==="user")chatViewport.hide();
+ if(role==="user")log.chatViewport?.hide();
  log.append(item);
  log.scrollTop=log.scrollHeight;
  return item;
@@ -660,7 +660,7 @@ async function ask(q,extra={}){
    }
   }
   if(followAnswer){if(data.tradeScenario&&waiting.getBoundingClientRect&&log.getBoundingClientRect)log.scrollTop+=waiting.getBoundingClientRect().top-log.getBoundingClientRect().top;else log.scrollTop=log.scrollHeight;}
-  else chatViewport.notify(waiting);
+  else log.chatViewport?.notify(waiting);
   pendingImage=null;
   if(imageInput)imageInput.value="";
   if(imageStatus)imageStatus.textContent=image?"התמונה נשלחה עם ההודעה. התמיכה החזותית תלויה במודל שנבחר.":"נתוני הגרף הפתוח מצורפים אוטומטית כשיש נתונים תואמים.";
