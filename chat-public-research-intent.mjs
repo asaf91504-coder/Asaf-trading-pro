@@ -62,9 +62,16 @@ export function buildTasePublicResearchQuestion(value,identity){
   /(?:האחרו|לאחרונה|latest|last|most recent)/iu.test(value)?' (most recent)':/(?:הבא|next)/iu.test(value)?' (next announced date)':'')+
   '. Security identity: '+identity.name+'; '+identity.symbol+'; type: '+identity.instrumentType+'; listing market: XTAE, Israel.';
 }
+// A fluent model answer cannot establish that a changing issuer fact is current.
+const issuerFact=/(?:מנכ["״׳']?ל|שווי (?:ה)?שוק|מכפיל(?:י)?(?: רווח| מכירות)?|הכנסות|רווח נקי|רווח למניה|תזרים מזומנים|מספר המניות|אחוז השורט|תשואת הדיבידנד|\b(?:CEO|market cap(?:italization)?|P\/E|revenues?|net income|EPS|free cash flow|shares outstanding|short interest|dividend yield)\b)/iu;
+const moveReason=/(?:למה|מדוע|הסיבה|מה גרם|מה עומד מאחורי|\bwhy\b).{0,80}(?:ירד|עלת|עלה|נפל|זינק|קפצ|צנח|יריד|עלי[י]?ה|נפיל|זינוק|צניח|\b(?:up|down|fall|fell|rallied|rise|rose|drop|surge|crash)\w*\b)/iu;
+function changingFact(value,selected){
+ if(/^(?:מה זה|מהו|מהי|איך מחשבים|הסבר מה|define|how (?:do|to) calculate)\s/iu.test(value)&&!selected.symbol)return false;
+ return moveReason.test(value)||issuerFact.test(value)&&Boolean(selected.symbol||/(?:של\s+\S|חברת\s+\S|\b(?:of|for)\s+\w)/iu.test(value));
+}
 export function publicMarketFreshIntent(value){
  const selected=researchAsset(value);
- return !!selected&&(selected.researchOnly===true||cryptoNewsIntent(value)||currentUSMarketIntent(value)||explicitSearch.test(value)||timely.test(value)||historicalMarketEvent(value));
+ return !!selected&&(selected.researchOnly===true||changingFact(value,selected)||cryptoNewsIntent(value)||currentUSMarketIntent(value)||explicitSearch.test(value)||timely.test(value)||historicalMarketEvent(value));
 }
 // A correction can refer to the previous public question without repeating its
 // subject. Resolve that one user question; never send the model's answer,
@@ -122,6 +129,9 @@ export function resolvePublicResearchQuestion(value,history=[]){
 export function shouldResearchUnclearAnswer(value,{truncated=false}={}){
  const text=String(value??'').trim().replace(/[’‘]/gu,"'").replace(/\s+/gu,' ');
  if(!text||truncated||text.includes(PUBLIC_WEB_NEEDED))return true;
+ // Recover deflections and missing facts even without the explicit model signal.
+ if(/(?:אין באפשרותי (?:לספק|לבדוק|לאתר|לאשר|לענות|לאמת)|(?:הנתון|התאריך|המידע|המספר|התשובה) (?:הזה |הזאת )?(?:לא מופיע|אינו זמין|לא זמין|אינה זמינה|לא ידוע|לא נמצא)|(?:לא בטוח|לא ברור לי) (?:מה|מתי|מי|כמה)|(?:צריך|אצטרך|נדרש) (?:לבדוק|לחפש|לאמת) (?:באינטרנט|ברשת|במקור חיצוני)|\bI (?:would need|need|have) to (?:check|consult|look up|search)|\b(?:the|that) (?:figure|date|information|data) (?:is|was) (?:missing|unavailable|not (?:included|provided|available)))/iu.test(text))return true;
+ if(text.length<240&&/(?:כדאי שתבדוק|תוכל לבדוק|מומלץ לבדוק|חפש בעצמך|בדוק באתר החברה|(?:please|you (?:should|can)) (?:check|look up|search|consult) (?:the |an )?(?:issuer|company|web|internet|official|latest))/iu.test(text))return true;
  // Missing evidence is different from normal uncertainty about an outcome.
  // Remove only a prediction clause; any missing-evidence clause that follows
  // must still trigger research.

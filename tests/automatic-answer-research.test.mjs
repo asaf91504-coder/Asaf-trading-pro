@@ -190,3 +190,25 @@ test('member automatic recovery keeps consent, credit reservation, idempotency a
   const quote=await (await ask()).json(),response=await ask(question,{creditConsent:quote.maxCredits});assert.equal(response.status,402);assert.equal(calls.length,0);assert.equal(searches.length,0);
  },{member:true,noCredits:true});
 });
+
+test('issuer figures, leadership and market moves go directly to research',async()=>{
+ for(const message of ['מה ההכנסות של MU','מה המכפיל של AAPL','מה שווי השוק של PLTR','מי המנכ"ל של NVDA','מה הסיבה לירידה של IREN','What is the market cap of NVDA?']){
+  await runCase(async({ask,calls,searches})=>{
+   const response=await ask(message);
+   assert.equal(response.status,200,message);
+   assert.equal(calls.length,0,message);
+   assert.deepEqual(searches.map(s=>s.input),[message]);
+  });
+ }
+});
+
+test('indirect nonanswers trigger research without asking the customer to search',async()=>{
+ for(const model of ['כדאי שתבדוק באתר החברה.','אין באפשרותי לספק תשובה מדויקת.','הנתון לא מופיע בהקשר שקיבלתי.','לא בטוח מה התשובה.','I would need to check an external source.','Please check the issuer website.']){
+  await runCase(async({ask,searches,calls})=>{
+   const data=await (await ask(question)).json();
+   assert.equal(calls.length,1);
+   assert.deepEqual(searches.map(s=>s.input),[question],model);
+   assert.equal(data.webSearch?.kind,'owner-hosted-search');
+  },{model});
+ }
+});
