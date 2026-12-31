@@ -190,3 +190,24 @@ test('member automatic recovery keeps consent, credit reservation, idempotency a
   const quote=await (await ask()).json(),response=await ask(question,{creditConsent:quote.maxCredits});assert.equal(response.status,402);assert.equal(calls.length,0);assert.equal(searches.length,0);
  },{member:true,noCredits:true});
 });
+
+test('issuer references use just the selected public ticker, never a default chart or unrelated conversation',async()=>{
+ await runCase(async({ask,searches,calls})=>{
+  const q='מה המניה הזאת עושה';
+  const missing=await ask(q,{symbol:'SPY',source:'none'});
+  assert.equal(missing.status,422);
+  assert.equal((await missing.json()).code,'issuer_required');
+  assert.equal(searches.length,0);
+  assert.equal(calls.length,0);
+  for(const [fields,expected] of [
+   [{symbol:'INDO',receivedAt:'2026-12-30T18:00:00Z',history:[{role:'user',content:'NVDA'}]},'INDO'],
+   [{history:[{role:'user',content:'NVDA'},{role:'assistant',content:'PRIVATE_ASSISTANT_MARKER'}]},'NVDA']
+  ]){
+   const response=await ask(q,fields);
+   assert.equal(response.status,200,JSON.stringify(await response.clone().json()));
+   assert.equal(searches.at(-1).input,q+' ('+expected+')');
+   assert.doesNotMatch(JSON.stringify(searches.at(-1)),/PRIVATE_ASSISTANT_MARKER|2026-12-30T18:00:00Z/);
+  }
+  assert.equal(searches.length,2);
+ });
+});

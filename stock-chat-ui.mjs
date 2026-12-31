@@ -12,7 +12,7 @@ import {resolveDiscoveryContext} from './chat-discovery-context.mjs';
 import {chatAnswerText} from './chat-answer-presentation.mjs';
 import {chatPresentationCopy} from './chat-presentation-copy.mjs';
 import {isLearningQuestion,mergeResearchActions} from './chat-request-intent.mjs';
-import {publicMarketFreshIntent,publicMarketResearchEligible,publicMarketCorrectionIntent,publicResearchHistory} from './chat-public-research-intent.mjs';
+import {issuerContext,publicMarketFreshIntent,publicMarketResearchEligible,publicMarketCorrectionIntent,publicResearchHistory} from './chat-public-research-intent.mjs';
 import {currentUSMarketIntent} from './chat-market-intent.mjs';
 import {chatThrottleDisplay} from './chat-throttle-copy.mjs';
 import {localizedChatReply,renderChatReply} from './chat-reply-ui.mjs';
@@ -319,6 +319,23 @@ async function ask(q,extra={}){
  if(chatBusy)return;
  let question=String(q||"").trim();
  if(!question)return;
+ const pendingIssuer=ask.pendingIssuer;
+ ask.pendingIssuer=null;
+ let contextualIssuer=false;
+ if(!extra.retryPayload&&!extra.newsArticleId&&!extra.image&&!extra.checkRequest&&!extra.resendRequest){
+  const replySymbol=pendingIssuer?.epoch===conversationEpoch&&/^[A-Z0-9:.-]{1,25}$/iu.test(question)?question:null;
+  const active=normSymbol();
+  const chosen=active&&(loaded?.symbol===active||new URL(location.href).searchParams.get('symbol')===active);
+  const original=replySymbol?pendingIssuer.question:question;
+  const bound=issuerContext(original,{symbol:replySymbol||(chosen?active:null),history:conversation});
+  if(bound?.missing){
+   ask.pendingIssuer={epoch:conversationEpoch,question:original};
+   say('user',question);
+   say('bot',languageCode(document.documentElement.lang)==='he'?'על איזו מניה מדובר? כתוב רק את הסימול, למשל NVDA, ואבדוק את השאלה שלך.':'Which stock do you mean? Reply with just the ticker, for example NVDA.');
+   return;
+  }
+  if(bound){question=bound.message;contextualIssuer=true;}
+ }
  const pending=ask.comparisonClarification;
  ask.comparisonClarification=null;
  if(pending&&pending.epoch===conversationEpoch&&!extra.retryPayload&&!extra.newsArticleId&&!extra.image&&!extra.checkRequest){
@@ -442,7 +459,7 @@ async function ask(q,extra={}){
   const stockOpinion=!!selectedAsset.symbol&&/(?:מה דעתך|מה אתה חושב|ו?מה (?:עם|לגבי)|\b(?:what do you think|what about|your opinion|your take)\b)/iu.test(intentQuestion);
   const currentStockReference=/(?:מניה (?:הזו|הזאת|הנוכחית)|\b(?:this stock|that stock|current stock)\b)/iu.test(intentQuestion);
   const bareCrypto=/^(?:(?:COINLORE:)?(?:BTC|ETH)(?:[-/]?USD)?|ה?ביטקוין|bitcoin|ethereum|אתריום)$/iu.test(intentQuestion.trim());
-  textResearch=giftOnly||!technicalRequest&&!cryptoEntry&&!bareCrypto&&!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&!stockOpinion&&!currentStockReference&&!selectedAsset.followup&&publicMarketResearchEligible(intentQuestion);
+  textResearch=giftOnly||contextualIssuer||!technicalRequest&&!cryptoEntry&&!bareCrypto&&!extra.newsArticleId&&!extra.image&&!discovery&&!broadMarket&&!stockOpinion&&!currentStockReference&&!selectedAsset.followup&&publicMarketResearchEligible(intentQuestion);
   if(!broadMarket&&!discovery&&!extra.retryPayload&&!extra.newsArticleId&&!cryptoEntry&&journalIntent(question)){
    waiting.textContent='טיוטה ליומן המסחר';
    const answer='נפתחה טיוטת עסקה לבדיקה. השמירה מתבצעת רק בכפתור השמירה בטיוטה.';

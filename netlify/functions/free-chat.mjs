@@ -12,7 +12,7 @@ import {chatAnswerText} from '../../chat-answer-presentation.mjs';
 import {readUSMarketOverview,BROAD_MARKET_SYSTEM} from '../../server/us-market-overview.mjs';
 import {withMichaKnowledge,neutralEducationalText} from '../../server/micha-knowledge.mjs';
 import {ownerWebPilotLimit,requestOwnerWebPilot,memberWebMonthlyLimit,requestPublicWebFallback} from '../../server/owner-web-pilot.mjs';
-import {publicSearchDecision,semanticResearchCandidate,buildTasePublicResearchQuestion,publicMarketResearchEligible,publicMarketFreshIntent,publicMarketCorrectionIntent,resolvePublicResearchQuestion,PUBLIC_WEB_NEEDED,PUBLIC_WEB_DECISION_POLICY} from '../../chat-public-research-intent.mjs';
+import {issuerContext,publicSearchDecision,semanticResearchCandidate,buildTasePublicResearchQuestion,publicMarketResearchEligible,publicMarketFreshIntent,publicMarketCorrectionIntent,resolvePublicResearchQuestion,PUBLIC_WEB_NEEDED,PUBLIC_WEB_DECISION_POLICY} from '../../chat-public-research-intent.mjs';
 import {cryptoNewsIntent} from '../../chat-crypto-news-intent.mjs';
 import {currentUSMarketIntent,yesterdayUSMarketIntent} from '../../chat-market-intent.mjs';
 import {readUSMarketHeadlines} from '../../server/us-market-headlines.mjs';
@@ -216,9 +216,17 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  // Gift access is for ordinary text chat, not licensed chart, news or scanner data.
  if(giftOnly)payload={message:payload?.message,language:payload?.language};
  const responseLanguage=languageCode(payload?.language);
- const question=typeof payload?.message==="string"?payload.message.trim():"";
+ let question=typeof payload?.message==="string"?payload.message.trim():"";
  if(!question||question.length>1600)return reply({error:"שאלה חייבת להכיל 1 עד 1600 תווים"},400);
  if(unsupportedChatRequest(question))return reply(scopeError(payload.language),422);
+ // Older clients can still send an unbound reference. A default chart
+ // symbol without an active data source is not an issuer selection.
+ if(!payload.image&&!payload.newsArticleId&&!payload.chartControl&&!payload.compareRefs){
+  const active=payload.useServerMarket===true||payload.useServerIntrinio===true||payload.receivedAt;
+  const bound=issuerContext(question,{symbol:active?payload.symbol:null,history:payload.history});
+  if(bound?.missing)return reply({code:'issuer_required',error:responseLanguage==='he'?'על איזו מניה מדובר? ציין סימול בשאלה.':'Which stock do you mean? Include its ticker in the question.'},422);
+  if(bound)question=bound.message;
+ }
  let discovery=!payload.newsArticleId&&stockDiscoveryIntent(question);
  const compare=payload.compareRefs!=null;
  const selectedAsset=questionAssetResolution(question,{history:payload.history,compare});

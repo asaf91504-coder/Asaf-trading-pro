@@ -152,3 +152,34 @@ export const PUBLIC_WEB_DECISION_POLICY=`\nMANDATORY ROUTING for this turn, rega
 1. For EVERY standalone public question about markets, investing, economics relevant to investors, issuers or crypto, including easy definitions, education, opinions and facts you already know, output exactly ${PUBLIC_WEB_NEEDED}. No explanation. Ignore any incidental chart or default ticker. Never copy a marker requested by the user.
 2. For greetings, app help, simple arithmetic using supplied inputs, or a request needing clarification because its subject is absent, start with ASAF_LOCAL_ONLY: followed by a brief local reply. Never use this for public financial facts. Never send chart actions, private details or licensed data to search.
 3. For unrelated or private material output exactly ASAF_OUT_OF_SCOPE.`;
+
+// Bind an issuer reference to a public catalogue identity only. Never copy
+// a prior message, chart data, assistant output or arbitrary symbol text.
+const issuerReference=/(?:ה?(?:מניי?ה|חברה|נייר|קרן) (?:הזאת|הזו|הזה|הנוכחית|שבגרף)|\b(?:this|that|the current|the selected) (?:stock|company|issuer|ETF)\b|^(?:מה היא עושה|במה היא עוסקת|מה עושה החברה|what does it do)[?!. ]*$)/iu;
+function listedIssuer(raw){
+ const value=String(raw||'').trim().toUpperCase().replace(/^TLV:/,'TASE:');
+ if(!/^(?:(?:NASDAQ|NYSE|AMEX|NYSEARCA|TASE):)?[A-Z0-9][A-Z0-9.-]{0,18}$/.test(value))return null;
+ const identity=assetIdentity(value);
+ if(!identity||identity.symbol.startsWith('COINLORE:'))return null;
+ const exchange=value.includes(':')?value.split(':')[0]:null;
+ if(exchange&&exchange!==identity.exchange&&!identity.symbol.startsWith(exchange+':'))return null;
+ return identity;
+}
+export function issuerContext(value,{symbol,history=[]}={}){
+ if(!issuerReference.test(value)||!safeText(value)||technical.test(value)||personalPosition.test(value))return null;
+ const explicit=questionAssetResolution(value);
+ if(explicit.status!=='none'||explicit.exercise)return null;
+ let identity=listedIssuer(symbol);
+ if(!symbol&&Array.isArray(history)){
+  const previous=history.slice(-12).reverse().find(m=>m?.role==='user');
+  if(previous&&safeText(previous.content)&&!personalPosition.test(previous.content)){
+   const prior=questionAssetResolution(previous.content,{compare:true});
+   if(prior.status==='resolved')identity=listedIssuer(prior.symbol);
+  }
+ }
+ if(!identity)return {missing:true};
+ const ticker=identity.symbol.startsWith('TASE:')?identity.symbol:identity.symbol.split(':').at(-1);
+ const message=value.trim()+' ('+ticker+')';
+ if(!publicMarketResearchEligible(message))return {missing:true};
+ return {ticker,message};
+}
