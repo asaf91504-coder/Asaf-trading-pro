@@ -166,7 +166,7 @@ function listedIssuer(raw){
  return identity;
 }
 export function issuerContext(value,{symbol,history=[]}={}){
- if(!issuerReference.test(value)||!safeText(value)||technical.test(value)||personalPosition.test(value))return null;
+ if(/(?:איך זה קשור|איך זה משפיע|מה הקשר|how does (?:this|that) (?:affect|relate))/iu.test(value)||!issuerReference.test(value)||!safeText(value)||technical.test(value)||personalPosition.test(value))return null;
  const explicit=questionAssetResolution(value);
  if(explicit.status!=='none'||explicit.exercise)return null;
  let identity=listedIssuer(symbol);

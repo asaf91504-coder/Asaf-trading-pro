@@ -325,13 +325,13 @@ async function ask(q,extra={}){
  if(!extra.retryPayload&&!extra.newsArticleId&&!extra.image&&!extra.checkRequest&&!extra.resendRequest){
   const replySymbol=pendingIssuer?.epoch===conversationEpoch&&/^[A-Z0-9:.-]{1,25}$/iu.test(question)?question:null;
   const active=normSymbol();
-  const chosen=active&&(loaded?.symbol===active||new URL(location.href).searchParams.get('symbol')===active);
+  const chosen=active&&(loaded?.symbol===active||window.location?.href&&new URL(window.location.href).searchParams.get('symbol')===active);
   const original=replySymbol?pendingIssuer.question:question;
   const bound=issuerContext(original,{symbol:replySymbol||(chosen?active:null),history:conversation});
   if(bound?.missing){
    ask.pendingIssuer={epoch:conversationEpoch,question:original};
    say('user',question);
-   say('bot',languageCode(document.documentElement.lang)==='he'?'על איזו מניה מדובר? כתוב רק את הסימול, למשל NVDA, ואבדוק את השאלה שלך.':'Which stock do you mean? Reply with just the ticker, for example NVDA.');
+   say('bot',languageCode(document.documentElement?.lang)==='he'?'על איזו מניה מדובר? כתוב רק את הסימול, למשל NVDA, ואבדוק את השאלה שלך.':'Which stock do you mean? Reply with just the ticker, for example NVDA.');
    return;
   }
   if(bound){question=bound.message;contextualIssuer=true;}

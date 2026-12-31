@@ -7,7 +7,7 @@ import {resolveDiscoveryContext} from '../chat-discovery-context.mjs';
 import {chatAnswerText} from '../chat-answer-presentation.mjs';
 import {chatPresentationCopy} from '../chat-presentation-copy.mjs';
 import {isLearningQuestion} from '../chat-request-intent.mjs';
-import {publicMarketFreshIntent,publicMarketResearchEligible,publicMarketCorrectionIntent,publicResearchHistory} from '../chat-public-research-intent.mjs';
+import {issuerContext,publicMarketFreshIntent,publicMarketResearchEligible,publicMarketCorrectionIntent,publicResearchHistory} from '../chat-public-research-intent.mjs';
 import {currentUSMarketIntent} from '../chat-market-intent.mjs';
 import {chatThrottleCopy,chatThrottleDisplay} from '../chat-throttle-copy.mjs';
 import {launchTranslations} from "../launch-translations.mjs";
@@ -35,7 +35,7 @@ function setup({draft='',unavailable=false,cancelDuringAuth=false}={}){
  ctx.chatRequests=createChatRequestTracker({storage:null});ctx.chatRequestCopy=chatRequestCopy;
  ctx.chatPresentationCopy=chatPresentationCopy;
  ctx.publicMarketCorrectionIntent=publicMarketCorrectionIntent;ctx.publicResearchHistory=publicResearchHistory;ctx.eventStockMention=eventStockMention;
- ctx.resolveDiscoveryContext=resolveDiscoveryContext;ctx.questionAsset=questionAsset;ctx.questionAssetResolution=questionAssetResolution;ctx.chatAssetClarification=chatAssetClarification;ctx.chatAssetDataUnavailable=chatAssetDataUnavailable;ctx.sameChatAsset=sameChatAsset;ctx.stockDiscoveryIntent=stockDiscoveryIntent;ctx.chatAnswerText=chatAnswerText;ctx.isLearningQuestion=isLearningQuestion;ctx.currentUSMarketIntent=currentUSMarketIntent;ctx.publicMarketFreshIntent=publicMarketFreshIntent;ctx.publicMarketResearchEligible=publicMarketResearchEligible;ctx.languageCode=languageCode;ctx.entryStopText=entryStopText;ctx.compactEntryStopText=compactEntryStopText;ctx.withoutScenarioText=withoutScenarioText;ctx.analysisReceipts=new Map();ctx.appendScenario=()=>{};ctx.chatThrottleDisplay=chatThrottleDisplay;ctx.localizedChatReply=localizedChatReply;ctx.renderChatReply=(el,parts)=>{ctx.lastReplyParts=parts;ctx.renderChatText(el,localizedChatReply(parts,ctx.window.asafTranslate))};
+ ctx.resolveDiscoveryContext=resolveDiscoveryContext;ctx.questionAsset=questionAsset;ctx.questionAssetResolution=questionAssetResolution;ctx.chatAssetClarification=chatAssetClarification;ctx.chatAssetDataUnavailable=chatAssetDataUnavailable;ctx.sameChatAsset=sameChatAsset;ctx.stockDiscoveryIntent=stockDiscoveryIntent;ctx.chatAnswerText=chatAnswerText;ctx.isLearningQuestion=isLearningQuestion;ctx.currentUSMarketIntent=currentUSMarketIntent;ctx.issuerContext=issuerContext;ctx.publicMarketFreshIntent=publicMarketFreshIntent;ctx.publicMarketResearchEligible=publicMarketResearchEligible;ctx.languageCode=languageCode;ctx.entryStopText=entryStopText;ctx.compactEntryStopText=compactEntryStopText;ctx.withoutScenarioText=withoutScenarioText;ctx.analysisReceipts=new Map();ctx.appendScenario=()=>{};ctx.chatThrottleDisplay=chatThrottleDisplay;ctx.localizedChatReply=localizedChatReply;ctx.renderChatReply=(el,parts)=>{ctx.lastReplyParts=parts;ctx.renderChatText(el,localizedChatReply(parts,ctx.window.asafTranslate))};
  ctx.journalIntent=journalIntent;ctx.mountJournalDraft=()=>{};ctx.isChatNearBottom=isChatNearBottom;ctx.recentAIBars=recentAIBars;
  ctx.requestsChartAnalysis=requestsChartAnalysis;ctx.hasAnalysisCandles=hasAnalysisCandles;
  ctx.renderSearchSources=renderSearchSources;ctx.historyForModel=historyForModel;ctx.selectConversationMessages=selectConversationMessages;ctx.renderChatText=(el,text)=>{el.textContent=text};
@@ -926,4 +926,21 @@ test('a historical event and both follow-ups send only the subject and time clar
   assert.deepEqual(requests[2].history,[{role:'user',content:first},{role:'user',content:last}]);
   assert.doesNotMatch(JSON.stringify(requests),/PRIVATE_|MSFT|Intrinio|chartContext|chartToolReceipt|bars/);
  }
+});
+
+test('issuer question clarifies an unselected default and accepts a ticker-only reply',async()=>{
+ const s=setup();
+ s.ctx.document.documentElement={lang:'he'};
+ await s.ctx.ask('מה המניה הזאת עושה');
+ assert.equal(s.calls(),0);
+ await s.ctx.ask('INDO');
+ assert.equal(s.payloads[0].message,'מה המניה הזאת עושה (INDO)');
+ assert.ok(!s.payloads[0].bars);
+});
+test('issuer question includes selected ticker without forwarding the chart',async()=>{
+ const s=setup();
+ s.ctx.loaded=analysisData('AAPL');
+ await s.ctx.ask('מה המניה הזאת עושה');
+ assert.equal(s.payloads[0].message,'מה המניה הזאת עושה (AAPL)');
+ assert.ok(!s.payloads[0].bars);
 });
