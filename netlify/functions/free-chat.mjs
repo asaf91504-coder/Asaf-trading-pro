@@ -12,7 +12,7 @@ import {chatAnswerText} from '../../chat-answer-presentation.mjs';
 import {readUSMarketOverview,BROAD_MARKET_SYSTEM} from '../../server/us-market-overview.mjs';
 import {withMichaKnowledge,neutralEducationalText} from '../../server/micha-knowledge.mjs';
 import {ownerWebPilotLimit,requestOwnerWebPilot,memberWebMonthlyLimit,requestPublicWebFallback} from '../../server/owner-web-pilot.mjs';
-import {buildTasePublicResearchQuestion,publicMarketResearchEligible,publicMarketFreshIntent,publicMarketCorrectionIntent,resolvePublicResearchQuestion,shouldResearchUnclearAnswer,PUBLIC_WEB_NEEDED,PUBLIC_WEB_DECISION_POLICY} from '../../chat-public-research-intent.mjs';
+import {semanticResearchCandidate,buildTasePublicResearchQuestion,publicMarketResearchEligible,publicMarketFreshIntent,publicMarketCorrectionIntent,resolvePublicResearchQuestion,shouldResearchUnclearAnswer,PUBLIC_WEB_NEEDED,PUBLIC_WEB_DECISION_POLICY} from '../../chat-public-research-intent.mjs';
 import {cryptoNewsIntent} from '../../chat-crypto-news-intent.mjs';
 import {currentUSMarketIntent,yesterdayUSMarketIntent} from '../../chat-market-intent.mjs';
 import {readUSMarketHeadlines} from '../../server/us-market-headlines.mjs';
@@ -256,11 +256,11 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  const freshResearch=automaticResearch&&publicMarketFreshIntent(researchQuestion);
  const correctiveResearch=automaticResearch&&publicMarketCorrectionIntent(question);
  let publicSearchRequest;
- const searchThisQuestion=(ownerBurstReserved=false)=>{
+ const searchThisQuestion=(ownerBurstReserved=false,semantic=false)=>{
   // No customer search allowance can be used until this exact request
   // reserves credits for the same authenticated member.
   if(memberSearchConfigured&&!memberCreditReserved)return Promise.resolve(reply({error:responseLanguage==='he'?'חיפוש אוטומטי דורש חשבון עם קרדיטים זמינים. לא בוצע חיפוש.':'Automatic search requires available chat credits. No search was made.',code:'web_search_credits_required',credits:{charged:0}},403));
-  return publicSearchRequest??=requestPublicWebFallback({member,question:researchQuestion,language:responseLanguage,ownerBurstReserved,deadlineAt:startedAt+AUTO_RESEARCH_TOTAL_MS,signal:request.signal})
+  return publicSearchRequest??=requestPublicWebFallback({member,semantic,question:semantic?question:researchQuestion,language:responseLanguage,ownerBurstReserved,deadlineAt:startedAt+AUTO_RESEARCH_TOTAL_MS,signal:request.signal})
    .then(result=>publicSearchReply(result,{language:responseLanguage,owner:ownerChat,ai,crypto:cryptoNews}));
  };
  if((tasePublicResearch&&automaticResearch)||(correctiveResearch&&canAutoSearch)||(freshResearch&&(canAutoSearch||!broadMarket))){
@@ -449,11 +449,15 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  // Keep the complete function below the host's 60-second execution ceiling.
  // Only the screened public question goes to search. A chart in the
  // background must not suppress research for a factual question.
- const canSignalWeb=automaticResearch&&!webResearch&&!payload.chartControl&&!needsScenario&&!image;
- const canFallbackOnDelay=canSignalWeb&&canAutoSearch;
+ const plainQuestion=!webResearch&&!payload.chartControl&&!needsScenario&&!image;
+ // No lexical match: a server-only decision can authorize one lookup of
+ // the original screened question. Never infer scope from a failed draft.
+ const semanticCandidate=plainQuestion&&canAutoSearch&&!researchQuestion&&!exercise&&!compare&&!discovery&&!payload.newsArticleId&&semanticResearchCandidate(question);
+ const canSignalWeb=plainQuestion&&(automaticResearch||semanticCandidate);
+ const canFallbackOnDelay=automaticResearch&&canSignalWeb&&canAutoSearch;
  const elapsedMs=Date.now()-startedAt;
  if(canFallbackOnDelay&&elapsedMs>=AUTO_RESEARCH_MODEL_MS)return await searchThisQuestion(ownerChat);
- const remainingMs=canFallbackOnDelay?AUTO_RESEARCH_MODEL_MS-elapsedMs:Math.min(45000,50000-elapsedMs);
+ const remainingMs=canFallbackOnDelay?AUTO_RESEARCH_MODEL_MS-elapsedMs:Math.min(semanticCandidate?20000:45000,50000-elapsedMs);
  if(remainingMs<=0)return fallbackResponse()||reply({error:'הכנת הנתונים התעכבה. השאלה נשמרה ואפשר לנסות שוב.',code:'preparation_timeout'},504);
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),remainingMs);
  const modelSignal=AbortSignal.any([controller.signal,request.signal]);
@@ -476,12 +480,13 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
   const answer=chatAnswerText(neutralEducationalText(result.answer,responseLanguage));
   const ownerState=ownerChat?{ownerChatNoAppCredits:true}:{};
   if(answer.includes(SCOPE_MARKER))return reply(scopeError(payload.language),422);
-  if(canSignalWeb&&!request.signal.aborted&&!truncated&&answer===PUBLIC_WEB_NEEDED){
+  if(canSignalWeb&&!request.signal.aborted&&!truncated&&result.answer.trim()===PUBLIC_WEB_NEEDED){
    // The search has its own time limit and never receives model output.
-   return await searchThisQuestion(ownerChat);
+   return await searchThisQuestion(ownerChat,semanticCandidate);
   }
   if(canFallbackOnDelay&&!request.signal.aborted&&shouldResearchUnclearAnswer(answer,{truncated}))return await searchThisQuestion(ownerChat);
 
+  if(answer.includes(PUBLIC_WEB_NEEDED))return reply({code:'public_research_unavailable',error:responseLanguage==='he'?'לא ניתן היה לאמת את המידע במקורות ציבוריים.':'Could not verify this information from public sources.'},503);
   if(payload.chartControl===true){const parsed=parseChartToolResponse(result.answer,{truncated,language:responseLanguage});return reply({...ownerState,...parsed,answer:chatAnswerText(neutralEducationalText(parsed.answer,responseLanguage))+scenarioSuffix,tradeScenario,responseLanguage,truncated,historyRestricted,analysisContext,...(webSearch?{webSearch}:{}),...(discoverySnapshot?{scannerDiscovery:{scanned:discoverySnapshot.scanned,total:discoverySnapshot.total,updatedAt:discoverySnapshot.updatedAt,candidates:discoverySnapshot.candidates.map(c=>({symbol:c.symbol,side:c.side,status:c.status,asOf:c.asOf,receivedAt:c.receivedAt}))}}:{}),provider:result.provider,model:result.model,source:context?.source||(discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length?"Twelve Data":"none"),latestBarTime:context?.lastCandleTime||null,...(newsArticle?{newsArticle}:{})})};
   const text=answer.slice(0,7500)+(truncated?"\n\n⚠️ "+assistantReplyCopy(responseLanguage).textTruncated:"");
   return reply({...ownerState,answer:text+scenarioSuffix+atrSuffix,tradeScenario,responseLanguage,truncated,historyRestricted,analysisContext,...(webSearch?{webSearch}:{}),...(discoverySnapshot?{scannerDiscovery:{scanned:discoverySnapshot.scanned,total:discoverySnapshot.total,updatedAt:discoverySnapshot.updatedAt,candidates:discoverySnapshot.candidates.map(c=>({symbol:c.symbol,side:c.side,status:c.status,asOf:c.asOf,receivedAt:c.receivedAt}))}}:{}),provider:result.provider,model:result.model,source:context?.source||(discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length?"Twelve Data":"none"),latestBarTime:context?.lastCandleTime||null,...(newsArticle?{newsArticle}:{})});

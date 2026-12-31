@@ -7,7 +7,7 @@ import {storeConfigured,command,storageKey} from './storage.mjs';
 import {responseLanguageInstruction} from '../interface-language.mjs';
 import {unsupportedChatRequest} from './chat-scope.mjs';
 import {historicalMarketEvent} from '../chat-market-events.mjs';
-import {publicMarketResearchEligible} from '../chat-public-research-intent.mjs';
+import {publicMarketResearchEligible,semanticResearchCandidate} from '../chat-public-research-intent.mjs';
 import {cryptoNewsIntent} from '../chat-crypto-news-intent.mjs';
 import {currentUSMarketIntent,yesterdayUSMarketIntent} from '../chat-market-intent.mjs';
 import {CONCISE_CHAT_POLICY,responseDepthPolicy} from '../chat-request-intent.mjs';
@@ -81,10 +81,13 @@ redis.call('EXPIRE',KEYS[1],3456000)
 redis.call('INCR',KEYS[2])
 redis.call('EXPIRE',KEYS[2],172800)
 return 1`;
-export async function requestPublicWebFallback({member,question,language,env=process.env,run=command,fetcher=fetch,now=Date.now(),ownerBurstReserved=false,deadlineAt=Infinity,signal}={}){
+function eligibleForSearch(question,semantic){
+ return publicMarketResearchEligible(question)||(semantic===true&&semanticResearchCandidate(question));
+}
+export async function requestPublicWebFallback({member,question,semantic=false,language,env=process.env,run=command,fetcher=fetch,now=Date.now(),ownerBurstReserved=false,deadlineAt=Infinity,signal}={}){
  if(signal?.aborted||Date.now()>=deadlineAt)return {code:'web_search_time_budget',status:504};
- if(!member?.id||unsupportedChatRequest(question)||!publicMarketResearchEligible(question)||forbidden.test(question)||Buffer.byteLength(question,'utf8')>MAX_BYTES)return {code:'owner_web_question_not_supported',status:422};
- if(isChatOwner(member,env))return requestOwnerWebPilot({member,question,language,env,run,fetcher,now,automatic:true,ownerBurstReserved,deadlineAt,signal});
+ if(!member?.id||unsupportedChatRequest(question)||!eligibleForSearch(question,semantic)||forbidden.test(question)||Buffer.byteLength(question,'utf8')>MAX_BYTES)return {code:'owner_web_question_not_supported',status:422};
+ if(isChatOwner(member,env))return requestOwnerWebPilot({member,question,language,env,run,fetcher,now,automatic:true,semantic,ownerBurstReserved,deadlineAt,signal});
  const limit=memberWebMonthlyLimit(env);
  if(!limit)return {code:'search_cost_unverified',status:503};
  const day=new Date(now).toISOString().slice(0,10);
@@ -93,11 +96,11 @@ export async function requestPublicWebFallback({member,question,language,env=pro
  }catch{return {code:'owner_web_quota_unavailable',status:503};}
  return callHostedPublicSearch({question,language,env,fetcher,now,deadlineAt,signal});
 }
-export async function requestOwnerWebPilot({member,question,language,env=process.env,run=command,fetcher=fetch,now=Date.now(),automatic=false,ownerBurstReserved=false,deadlineAt=Infinity,signal}={}){
+export async function requestOwnerWebPilot({member,question,language,env=process.env,run=command,fetcher=fetch,now=Date.now(),automatic=false,semantic=false,ownerBurstReserved=false,deadlineAt=Infinity,signal}={}){
  if(signal?.aborted||Date.now()>=deadlineAt)return {code:'web_search_time_budget',status:504};
  const limit=ownerWebPilotLimit(env);
  if(!limit||!isChatOwner(member,env))return {code:'search_cost_unverified',status:503};
- if(!ownerWebPilotQuestion(question)&&!(automatic&&publicMarketResearchEligible(question)&&!unsupportedChatRequest(question)&&!forbidden.test(question)&&Buffer.byteLength(question,'utf8')<=MAX_BYTES))return {code:'owner_web_question_not_supported',status:422};
+ if(!ownerWebPilotQuestion(question)&&!(automatic&&eligibleForSearch(question,semantic)&&!unsupportedChatRequest(question)&&!forbidden.test(question)&&Buffer.byteLength(question,'utf8')<=MAX_BYTES))return {code:'owner_web_question_not_supported',status:422};
  try{
   if(!ownerBurstReserved&&!await reserveOwnerChatBurst(member,{env,run,now}))return {code:'owner_chat_burst_limited',status:429};
   // No rotation, TTL, refund on uncertain provider use, or automatic retries.

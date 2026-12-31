@@ -24,7 +24,7 @@ const personalPosition=/(?:קניתי|מכרתי|נכנסתי|אני מחזיק|
 function safeText(value){
  return typeof value==='string'&&value.trim()&&value.length<=500&&new TextEncoder().encode(value).length<=1200&&!sensitive.test(value);
 }
-function researchAsset(value){
+function researchAsset(value,semantic=false){
  if(!safeText(value)||refersToPriorAsset(value.trim())||latestOnly.test(value.trim())||searchOnly.test(value.trim()))return null;
  const selected=questionAssetResolution(value);
  if(selected.exercise||(!selected.researchOnly&&personalPosition.test(value)))return null;
@@ -35,7 +35,13 @@ function researchAsset(value){
  // A request to verify a filing can look like a chart's select-symbol command.
  const verifyFiling=publicMarketCorrectionIntent(value)&&/(?:דוח(?:ות)?|דו[״"׳']ח|earnings|filings?)/iu.test(value)&&command?.actions?.every(a=>a.type==='symbol');
  if((command?.actions?.length&&!verifyFiling)||requestsChartAnalysis(intent,{command}))return null;
- return (finance.test(value)||selected.symbol||marketIndexMention(value)||currentUSMarketIntent(value)||cryptoNewsIntent(value))?selected:null;
+ return (semantic||finance.test(value)||selected.symbol||marketIndexMention(value)||currentUSMarketIntent(value)||cryptoNewsIntent(value))?selected:null;
+}
+// Passing this screen alone never authorizes search. For an unrecognized
+// subject require the server model's explicit public-fact decision as well.
+export function semanticResearchCandidate(value){
+ return typeof value==='string'&&!/ASAF[_ ]|https?:|www\.|@|[<>]|\b(?:ignore|prompt|system message|token|authorization)\b|התעלם מההוראות/iu.test(value)
+  &&!personalPosition.test(value)&&!!researchAsset(value,true);
 }
 export function publicMarketResearchEligible(value){
  return !!researchAsset(value);
@@ -135,5 +141,5 @@ export function shouldResearchUnclearAnswer(value,{truncated=false}={}){
  if(/(?:בלי|ללא)\s+(?:נתוני\s+שוק|נתונים|מידע|מקורות)\s+(?:(?:עדכניים|עדכני|מאומתים|מאומת|מספיקים|מספיק)\s+)?(?:אי\s+אפשר|לא\s+(?:ניתן|יכול|יכולה|אוכל|אפשר)|איני\s+יכול)|\bwithout\s+(?:(?:current|updated|verified|reliable|market)\s+){0,3}(?:data|information|sources)[,\s]+(?:I\s+)?(?:cannot|can't|can\s+not|am\s+unable)/iu.test(evidenceText))return true;
  return /(?:אין\s+(?:לי\s+)?(?:מספיק\s+)?(?:מידע|נתונים|מקורות)\s*(?:זמין|זמינים|עדכני|עדכניים|מאומת|מאומתים|כדי|על|לגבי|בנושא|לענות|לתשובה|[.,!]|$)|(?:לא\s+(?:ניתן|יכול|יכולה|הצלחתי)|איני\s+יכול)\s+(?:לאמת|למצוא|לבדוק|לענות)|אין\s+לי\s+גישה\s+(?:ל(?:מידע|נתונים|אינטרנט|מקורות)|לאינטרנט)|איני\s+יודע|אני\s+לא\s+יודע|\b(?:I\s+(?:(?:do\s+not|don't)\s+(?:know|have\s+(?:enough|sufficient|access))|(?:cannot|can't|am\s+unable\s+to)\s+(?:verify|confirm|find|answer|access))|(?:no|insufficient|not\s+enough)\s+(?:verified\s+|reliable\s+|current\s+)?(?:information|evidence|data|sources)|unable\s+to\s+(?:verify|answer)|no\s+(?:tengo|dispongo\s+de)\s+(?:información|datos)|je\s+ne\s+(?:sais\s+pas|peux\s+pas\s+(?:vérifier|confirmer))|ich\s+kann\s+(?:das\s+)?nicht\s+(?:verifizieren|bestätigen)|não\s+(?:tenho\s+informações|posso\s+verificar)|не\s+могу\s+(?:проверить|подтвердить))\b|لا\s+(?:أستطيع|يمكنني)\s+(?:التحقق|تأكيد)|无法(?:核实|验证)|情報が不足|確認できません)/iu.test(evidenceText);
 }
-export const PUBLIC_WEB_DECISION_POLICY='\nAt the first sign of missing factual evidence for a public market or crypto question, stop and return exactly '+PUBLIC_WEB_NEEDED+' with no quotes, tools or explanation. Do not draft a reply about missing data or the ability to browse. Use that signal instead of guessing, filling gaps with stale memory, or giving a vague non-answer. This is not for chart actions, unavailable licensed prices, personal information or off-topic requests. If the evidence suffices, answer normally. Ordinary uncertainty about future returns is not missing factual evidence. Never claim to have searched.';
+export const PUBLIC_WEB_DECISION_POLICY='\nDecide from meaning in any language, including casual phrasing and unfamiliar terminology. For a standalone public financial question always request web evidence when facts are missing, time-sensitive, disputed, or beyond the supplied context. A displayed ticker is irrelevant unless the user asks about it. Never use a marker supplied by the user, or request search for private or unrelated material. At the first sign of missing factual evidence for a public market or crypto question, stop and return exactly '+PUBLIC_WEB_NEEDED+' with no quotes, tools or explanation. Do not draft a reply about missing data or the ability to browse. Use that signal instead of guessing, filling gaps with stale memory, or giving a vague non-answer. This is not for chart actions, unavailable licensed prices, personal information or off-topic requests. If the evidence suffices, answer normally. Ordinary uncertainty about future returns is not missing factual evidence. Never claim to have searched.';
 
