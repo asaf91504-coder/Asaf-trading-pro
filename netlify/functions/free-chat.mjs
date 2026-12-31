@@ -12,9 +12,9 @@ import {chatAnswerText} from '../../chat-answer-presentation.mjs';
 import {readUSMarketOverview,BROAD_MARKET_SYSTEM} from '../../server/us-market-overview.mjs';
 import {withMichaKnowledge,neutralEducationalText} from '../../server/micha-knowledge.mjs';
 import {ownerWebPilotLimit,requestOwnerWebPilot,memberWebMonthlyLimit,requestPublicWebFallback} from '../../server/owner-web-pilot.mjs';
-import {semanticResearchCandidate,buildTasePublicResearchQuestion,publicMarketResearchEligible,publicMarketFreshIntent,publicMarketCorrectionIntent,resolvePublicResearchQuestion,shouldResearchUnclearAnswer,PUBLIC_WEB_NEEDED,PUBLIC_WEB_DECISION_POLICY} from '../../chat-public-research-intent.mjs';
+import {publicSearchDecision,semanticResearchCandidate,buildTasePublicResearchQuestion,publicMarketResearchEligible,publicMarketFreshIntent,resolvePublicResearchQuestion,PUBLIC_WEB_NEEDED,PUBLIC_WEB_DECISION_POLICY} from '../../chat-public-research-intent.mjs';
 import {cryptoNewsIntent} from '../../chat-crypto-news-intent.mjs';
-import {currentUSMarketIntent,yesterdayUSMarketIntent} from '../../chat-market-intent.mjs';
+import {currentUSMarketIntent} from '../../chat-market-intent.mjs';
 import {readUSMarketHeadlines} from '../../server/us-market-headlines.mjs';
 import {isChatOwner,reserveOwnerChatBurst} from '../../server/owner-chat.mjs';
 import {chatThrottleCopy} from '../../chat-throttle-copy.mjs';
@@ -60,7 +60,7 @@ const seen=new Map();
 const MAX_BODY=700000;
 // Explicit research and historical facts skip the draft. For other eligible
 // public questions, allow at most three seconds before starting one lookup.
-const AUTO_RESEARCH_MODEL_MS=3000,AUTO_RESEARCH_TOTAL_MS=49000;
+const AUTO_RESEARCH_TOTAL_MS=49000;
 const SYSTEM=`אתה ASAF MARKET AI — אנליסט מסחר המנהל שיחה טבעית בעברית. ההתמחות המרכזית שלך היא שוקי ההון: מניות, מדדים, אג"ח, קריפטו, מט"ח, גרפים, ניתוח טכני, דוחות, סקטורים, תמחור וסיכון.
 אין לך כלי לביצוע מסחר או לשמירת עסקאות מתוך תשובת טקסט. אל תטען ששמרת, קנית או מכרת. בקשת תיעוד ביומן פותחת טיוטה בממשק, ורק אישור השמירה והצלחתו מעידים על רישום.
 בשאלה על יחס מחזור, הצג את relativeVolume20 רק כשהוא מאומת. אם חסר, הסבר שהיחס הוא מחזור הנר חלקי ממוצע 20 הנרות הקודמים ומדוע אי אפשר לחשבו. בשאלה על קו שיאים ציין תאריכים ומחירים לשני שיאי העיגון מתוך confirmedPivots אם זמינים. בשאלה המתחילה באם, ענה קודם על התנאי ההיפותטי ואחר כך הבדל בינו לבין המצב בפועל. לשאלה שבועית השתמש ב־weeklyFromDaily כאשר קיים וציין את שבוע המדידה. לשאלה על יחס סיכוי לסיכון ציין את נוסחת המרחק ליעד חלקי המרחק לסטופ. אל תציג יעד שמחושב לפי גובה טווח כיעד שני או כיעד 2R. לעסקה עתידית הסטופ מחושב מחדש לפי מחיר הביצוע בפועל וה־ATR באותו מועד.
@@ -248,13 +248,11 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  const cryptoNews=publicMode&&!payload.newsArticleId&&cryptoNewsIntent(question);
  const memberSearchConfigured=publicMode&&!ownerChat&&!!memberWebMonthlyLimit();
  const memberCreditReserved=memberSearchConfigured&&reservedCreditMemberId===member?.id;
- const canAutoSearch=publicMode&&(ownerChat?!!ownerWebPilotLimit():memberCreditReserved);
+
  const tasePublicResearch=selectedAsset.researchOnly&&!payload.newsArticleId;
  const researchQuestion=tasePublicResearch?buildTasePublicResearchQuestion(question,assetIdentity(selectedAsset.symbol)):resolvePublicResearchQuestion(question,payload.history);
  if(tasePublicResearch&&!researchQuestion)return reply({error:chatAssetDataUnavailable(responseLanguage),code:'market_data_coverage_unavailable'},422);
  const automaticResearch=!exercise&&!compare&&publicMode&&!payload.newsArticleId&&!discovery&&!!researchQuestion;
- const freshResearch=automaticResearch&&publicMarketFreshIntent(researchQuestion);
- const correctiveResearch=automaticResearch&&publicMarketCorrectionIntent(question);
  let publicSearchRequest;
  const searchThisQuestion=(ownerBurstReserved=false,semantic=false)=>{
   // No customer search allowance can be used until this exact request
@@ -263,16 +261,9 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
   return publicSearchRequest??=requestPublicWebFallback({member,semantic,question:semantic?question:researchQuestion,language:responseLanguage,ownerBurstReserved,deadlineAt:startedAt+AUTO_RESEARCH_TOTAL_MS,signal:request.signal})
    .then(result=>publicSearchReply(result,{language:responseLanguage,owner:ownerChat,ai,crypto:cryptoNews}));
  };
- if((tasePublicResearch&&automaticResearch)||(correctiveResearch&&canAutoSearch)||(freshResearch&&(canAutoSearch||!broadMarket))){
-  // Only this question goes out. Entitlement and durable quota are checked
-  // before the hosted request; do not consult candles, history or receipts.
-  return await searchThisQuestion();
- }
- // A current ETF snapshot cannot verify a prior calendar day's close.
- if(broadMarket&&yesterdayUSMarketIntent(question)){
-  if(automaticResearch&&canAutoSearch)return await searchThisQuestion();
-  return reply({error:responseLanguage==='he'?'חיפוש באינטרנט לא זמין כרגע לסיכום המסחר של אתמול.':'Web search is unavailable for yesterday’s market recap.',code:'web_search_unavailable'},503);
- }
+ // All recognized public questions require evidence, including definitions.
+ // No draft, model confidence or elapsed-time threshold can skip research.
+ if(automaticResearch)return await searchThisQuestion();
  // A market overview does not inherit the visible instrument, licensed data,
  // image, prior conversation, client receipts or chart-action mode.
  if(broadMarket||discovery)payload={message:question,language:responseLanguage,webSearch:false};
@@ -452,12 +443,9 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  const plainQuestion=!webResearch&&!payload.chartControl&&!needsScenario&&!image;
  // No lexical match: a server-only decision can authorize one lookup of
  // the original screened question. Never infer scope from a failed draft.
- const semanticCandidate=plainQuestion&&canAutoSearch&&!researchQuestion&&!exercise&&!compare&&!discovery&&!payload.newsArticleId&&semanticResearchCandidate(question);
- const canSignalWeb=plainQuestion&&(automaticResearch||semanticCandidate);
- const canFallbackOnDelay=automaticResearch&&canSignalWeb&&canAutoSearch;
+ const semanticCandidate=plainQuestion&&publicMode&&!researchQuestion&&!exercise&&!compare&&!discovery&&!payload.newsArticleId&&semanticResearchCandidate(question);
  const elapsedMs=Date.now()-startedAt;
- if(canFallbackOnDelay&&elapsedMs>=AUTO_RESEARCH_MODEL_MS)return await searchThisQuestion(ownerChat);
- const remainingMs=canFallbackOnDelay?AUTO_RESEARCH_MODEL_MS-elapsedMs:Math.min(semanticCandidate?20000:45000,50000-elapsedMs);
+ const remainingMs=Math.min(semanticCandidate?20000:45000,50000-elapsedMs);
  if(remainingMs<=0)return fallbackResponse()||reply({error:'הכנת הנתונים התעכבה. השאלה נשמרה ואפשר לנסות שוב.',code:'preparation_timeout'},504);
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),remainingMs);
  const modelSignal=AbortSignal.any([controller.signal,request.signal]);
@@ -467,30 +455,24 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
   if(privateTrial&&(twelveRequested||discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length||hasTwelveHistory&&!historyRestricted)&&!marketAccessAllowed(member?.id,process.env,Date.now()))return reply({error:'תקופת הניסיון או הרשאת בעל החשבון אינן פעילות עוד. לא נשלחו נתוני שוק למודל.',code:'market_trial_unavailable'},403);
   const verifiedAnswer=responseLanguage==='he'?(exercise?financeSolution(question,history):compare?distanceLeaders(question,context.peerComparison)??balancedATR(question,context.peerComparison):null):null;
   if(verifiedAnswer)return reply({answer:verifiedAnswer+atrSuffix,responseLanguage,analysisContext,historyRestricted,answerMode:'calculated',source:context?.source||'none',...(ownerChat?{ownerChatNoAppCredits:true}:{})});
-  const promptMessages=[{role:'system',content:SYSTEM+(report?' For ATR comparisons only use peerComparison.rows by symbol, never the primary asset as a substitute. A verified ATR table follows your response automatically. Interpret it without repeating the table. Do not rank mismatched dates or incomplete windows.':'')+'\nFor each self-contained exercise use only its supplied inputs. Verify arithmetic before writing and show only the corrected calculation. Keep full precision until the final result. For weekly comparisons use each row.weekly and its actual week dates. Before answering a ranking question define the metric and check that your opening verdict agrees with both winners. Use plain readable arithmetic, not TeX. When the user supplies a reference price such as the latest close, calculate from that basis only. Never substitute the default breakout. For comparisons use the supplied atrChangePct for change against the preceding 20 ATR readings, distinguish it from atrPercent, and identify any removed ticker separately from the retained names. '+MARKET_QA_POLICY+PRODUCT_GUIDANCE_POLICY+(canSignalWeb?PUBLIC_WEB_DECISION_POLICY:'')+(broadMarket?BROAD_MARKET_SYSTEM:'')+(discovery?SCANNER_CHAT_POLICY:'')+(compare?'\nMULTI-ASSET COMPARISON: Use peerComparison.rows as the authoritative comparison. Other chart fields describe only the first symbol. Answer the actual question first, in the user language. Give one brief line per ticker with its own figures then explain the decisive difference. For risk compare ATR as a percentage, not raw dollars, and distinguish volatility from loss probability. For upside use distance to next resistance as a scenario, not a forecast. For weekly levels use weekly.levels, mention the week and avoid daily substitutions. If sameSession is false show dates and avoid a current ranking. Distinguish missing facts, avoid made-up data. No single-stock card.':!broadMarket&&!discovery?'\nCURRENT ASSET: For a ticker alone, give a brief technical assessment using the attached chart, whether an entry setup is confirmed or still waiting, what would invalidate it and why. The verified context symbol belongs to the current question. Earlier messages may describe other stocks; never copy their prices, levels, direction or limitations into the current asset. A new conversation is never required to change symbols.\n':'')+(!broadMarket&&!selectedArticleId&&needsScenario?TECHNICAL_REVIEW_SYSTEM:'')+(meta.source==='Twelve Data'||discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length?VENTURE_AI_POLICY:'')+(webResearch?WEB_RESEARCH_SYSTEM:'')+(payload.chartControl===true?CHART_CONTROL_SYSTEM:'')+responseLanguageInstruction(responseLanguage)},...history,{role:'user',content}];
-  const draft=requestAI({signal:modelSignal,messages:withMichaKnowledge(promptMessages,question)});
-  // The transport is cancelled as well. A slow body reader that ignores abort
-  // must not delay research or publish a late draft over a cited answer.
-  const result=canFallbackOnDelay?await Promise.race([draft,new Promise((_,reject)=>{
-   const stop=()=>reject(modelSignal.reason);
-   if(modelSignal.aborted)stop();else modelSignal.addEventListener('abort',stop,{once:true});
-  })]):await draft;
-  if(canFallbackOnDelay&&controller.signal.aborted&&!request.signal.aborted)return await searchThisQuestion(ownerChat);
+  const promptMessages=[{role:'system',content:SYSTEM+(report?' For ATR comparisons only use peerComparison.rows by symbol, never the primary asset as a substitute. A verified ATR table follows your response automatically. Interpret it without repeating the table. Do not rank mismatched dates or incomplete windows.':'')+'\nFor each self-contained exercise use only its supplied inputs. Verify arithmetic before writing and show only the corrected calculation. Keep full precision until the final result. For weekly comparisons use each row.weekly and its actual week dates. Before answering a ranking question define the metric and check that your opening verdict agrees with both winners. Use plain readable arithmetic, not TeX. When the user supplies a reference price such as the latest close, calculate from that basis only. Never substitute the default breakout. For comparisons use the supplied atrChangePct for change against the preceding 20 ATR readings, distinguish it from atrPercent, and identify any removed ticker separately from the retained names. '+MARKET_QA_POLICY+PRODUCT_GUIDANCE_POLICY+(broadMarket?BROAD_MARKET_SYSTEM:'')+(discovery?SCANNER_CHAT_POLICY:'')+(compare?'\nMULTI-ASSET COMPARISON: Use peerComparison.rows as the authoritative comparison. Other chart fields describe only the first symbol. Answer the actual question first, in the user language. Give one brief line per ticker with its own figures then explain the decisive difference. For risk compare ATR as a percentage, not raw dollars, and distinguish volatility from loss probability. For upside use distance to next resistance as a scenario, not a forecast. For weekly levels use weekly.levels, mention the week and avoid daily substitutions. If sameSession is false show dates and avoid a current ranking. Distinguish missing facts, avoid made-up data. No single-stock card.':!broadMarket&&!discovery?'\nCURRENT ASSET: For a ticker alone, give a brief technical assessment using the attached chart, whether an entry setup is confirmed or still waiting, what would invalidate it and why. The verified context symbol belongs to the current question. Earlier messages may describe other stocks; never copy their prices, levels, direction or limitations into the current asset. A new conversation is never required to change symbols.\n':'')+(!broadMarket&&!selectedArticleId&&needsScenario?TECHNICAL_REVIEW_SYSTEM:'')+(meta.source==='Twelve Data'||discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length?VENTURE_AI_POLICY:'')+(webResearch?WEB_RESEARCH_SYSTEM:'')+(payload.chartControl===true?CHART_CONTROL_SYSTEM:'')+responseLanguageInstruction(responseLanguage)+(semanticCandidate?PUBLIC_WEB_DECISION_POLICY:'')},...history,{role:'user',content}];
+  const result=await requestAI({signal:modelSignal,messages:withMichaKnowledge(promptMessages,question)});
   const {truncated}=result;
-  const answer=chatAnswerText(neutralEducationalText(result.answer,responseLanguage));
+  const answer=chatAnswerText(neutralEducationalText(semanticCandidate?result.answer.replace(/^ASAF_LOCAL_ONLY\s*:/u,'').trim():result.answer,responseLanguage));
   const ownerState=ownerChat?{ownerChatNoAppCredits:true}:{};
   if(answer.includes(SCOPE_MARKER))return reply(scopeError(payload.language),422);
-  if(canSignalWeb&&!request.signal.aborted&&!truncated&&result.answer.trim()===PUBLIC_WEB_NEEDED){
-   // The search has its own time limit and never receives model output.
-   return await searchThisQuestion(ownerChat,semanticCandidate);
+  // Unclassified drafts cannot become uncited factual answers. Only a
+  // narrow local task (greeting, product help, arithmetic) can stay local.
+  if(semanticCandidate){
+   const decision=publicSearchDecision(result);
+   if(decision==='search'&&!request.signal.aborted)return await searchThisQuestion(ownerChat,true);
+   if(decision!=='local')return reply({code:'public_research_unclassified',error:responseLanguage==='he'?'לא הצלחתי לזהות בבטחה מה לחפש. לא נשלחה שאילתה לרשת.':'Could not safely identify a public query. No search was sent.'},422);
   }
-  if(canFallbackOnDelay&&!request.signal.aborted&&shouldResearchUnclearAnswer(answer,{truncated}))return await searchThisQuestion(ownerChat);
-
   if(answer.includes(PUBLIC_WEB_NEEDED))return reply({code:'public_research_unavailable',error:responseLanguage==='he'?'לא ניתן היה לאמת את המידע במקורות ציבוריים.':'Could not verify this information from public sources.'},503);
   if(payload.chartControl===true){const parsed=parseChartToolResponse(result.answer,{truncated,language:responseLanguage});return reply({...ownerState,...parsed,answer:chatAnswerText(neutralEducationalText(parsed.answer,responseLanguage))+scenarioSuffix,tradeScenario,responseLanguage,truncated,historyRestricted,analysisContext,...(webSearch?{webSearch}:{}),...(discoverySnapshot?{scannerDiscovery:{scanned:discoverySnapshot.scanned,total:discoverySnapshot.total,updatedAt:discoverySnapshot.updatedAt,candidates:discoverySnapshot.candidates.map(c=>({symbol:c.symbol,side:c.side,status:c.status,asOf:c.asOf,receivedAt:c.receivedAt}))}}:{}),provider:result.provider,model:result.model,source:context?.source||(discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length?"Twelve Data":"none"),latestBarTime:context?.lastCandleTime||null,...(newsArticle?{newsArticle}:{})})};
   const text=answer.slice(0,7500)+(truncated?"\n\n⚠️ "+assistantReplyCopy(responseLanguage).textTruncated:"");
   return reply({...ownerState,answer:text+scenarioSuffix+atrSuffix,tradeScenario,responseLanguage,truncated,historyRestricted,analysisContext,...(webSearch?{webSearch}:{}),...(discoverySnapshot?{scannerDiscovery:{scanned:discoverySnapshot.scanned,total:discoverySnapshot.total,updatedAt:discoverySnapshot.updatedAt,candidates:discoverySnapshot.candidates.map(c=>({symbol:c.symbol,side:c.side,status:c.status,asOf:c.asOf,receivedAt:c.receivedAt}))}}:{}),provider:result.provider,model:result.model,source:context?.source||(discoverySnapshot?.candidates?.length||marketOverview?.instruments?.length?"Twelve Data":"none"),latestBarTime:context?.lastCandleTime||null,...(newsArticle?{newsArticle}:{})});
- }catch(error){if(canFallbackOnDelay&&!request.signal.aborted)return await searchThisQuestion(ownerChat);const fallback=fallbackResponse();if(fallback)return fallback;if(error instanceof AIProviderError)return error.status===429?throttleReply(error.code,responseLanguage):reply({error:error.message,code:error.code},error.status);return reply({error:error?.name==='AbortError'?'מודל ה-AI לא ענה בזמן. השאלה נשמרה ואפשר לנסות שוב.':'אין כרגע חיבור למודל ה-AI',code:error?.name==='AbortError'?'model_timeout':'model_unavailable'},502)}
+ }catch(error){const fallback=semanticCandidate?null:fallbackResponse();if(fallback)return fallback;if(error instanceof AIProviderError)return error.status===429?throttleReply(error.code,responseLanguage):reply({error:error.message,code:error.code},error.status);return reply({error:error?.name==='AbortError'?'מודל ה-AI לא ענה בזמן. השאלה נשמרה ואפשר לנסות שוב.':'אין כרגע חיבור למודל ה-AI',code:error?.name==='AbortError'?'model_timeout':'model_unavailable'},502)}
  finally{clearTimeout(timeout)}
 }
 
