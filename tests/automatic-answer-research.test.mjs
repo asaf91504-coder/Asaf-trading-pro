@@ -206,6 +206,7 @@ test('issuer references use just the selected public ticker, never a default cha
    const response=await ask(q,fields);
    assert.equal(response.status,200,JSON.stringify(await response.clone().json()));
    assert.equal(searches.at(-1).input,q+' ('+expected+')');
+   assert.match(searches.at(-1).instructions,/business profile/);
    assert.doesNotMatch(JSON.stringify(searches.at(-1)),/PRIVATE_ASSISTANT_MARKER|2026-12-30T18:00:00Z/);
   }
   assert.equal(searches.length,2);
