@@ -123,7 +123,7 @@ test('cited answer renders an inline link, rejecting model-written or unsafe lin
  assert.ok(target.children.some(x=>x.text==='[3]'));
 });
 
-test('automatic public research applies to unknown market facts, not well-known answers, charts or personal requests',async()=>{
+test('automatic public research covers known and unknown market facts, preserving consent and privacy',async()=>{
  const oldEnv=process.env,oldFetch=globalThis.fetch,state=fixture(),all=[],searches=[];
  const owner=seed(state,'owner@example.test',id,'d'.repeat(64));
  const other=seed(state,'other@example.test','fedcbafe-fedc-fedc-fedc-fedcbafedcba','e'.repeat(64));
@@ -157,8 +157,8 @@ test('automatic public research applies to unknown market facts, not well-known 
  try{
   const ask=(q,actor=owner,fields={})=>chat(request('free-chat',{message:q,language:'en',...fields},actor.cookie));
   const q1='What is ATR?';
-  assert.match((await (await ask(q1)).json()).answer,/average true range/);
-  assert.equal(searches.length,0);
+  assert.equal((await (await ask(q1)).json()).webSearch.kind,'owner-hosted-search');assert.equal(searches[0].input,q1);
+  assert.equal(searches.length,1);
   const q2='How do bonds described as make-whole callable differ from standard callable bonds?';
   const priorBursts=bursts;
   const fallback=await (await ask(q2,owner,{history:[{role:'user',content:'LICENSED_HISTORY_MARKER'}]})).json();
@@ -171,29 +171,29 @@ test('automatic public research applies to unknown market facts, not well-known 
   const needed=await ask(q3,other,fields);
   assert.equal(needed.status,428);
   const {maxCredits}=await needed.json();
-  assert.equal(searches.length,1);
+  assert.equal(searches.length,2);
   const success=await (await ask(q3,other,{...fields,creditConsent:maxCredits})).json();
   assert.equal(success.webSearch.kind,'market-hosted-search');assert.equal(success.credits.charged,maxCredits);
   assert.equal(searches.at(-1).input,q3);
   assert.doesNotMatch(JSON.stringify(searches.at(-1)),/CoinLore|BTCUSD/);
   const replay=await (await ask(q3,other,{...fields,creditConsent:maxCredits})).json();
   assert.equal(replay.webSearch.kind,'market-hosted-search');
-  assert.equal(searches.length,2);assert.equal(reservations,1);assert.equal(creditReservations,1);
+  assert.equal(searches.length,3);assert.equal(reservations,1);assert.equal(creditReservations,1);
   const legacyResponse=await ask(q3,legacy,{creditConsent:maxCredits});
   assert.equal(legacyResponse.status,403);assert.equal((await legacyResponse.json()).code,'web_search_credits_required');
   assert.equal(reservations,1);
   memberAvailable=false;
   assert.equal((await ask(q3,other,{creditConsent:maxCredits})).status,429);
-  assert.equal(searches.length,2);assert.equal(refunds,1);
+  assert.equal(searches.length,3);assert.equal(refunds,1);
   availableCredits=0;memberAvailable=true;
   const noCredit=await ask(q3,other,{creditConsent:maxCredits});
   assert.equal(noCredit.status,402);assert.equal((await noCredit.json()).credits.charged,0);
-  assert.equal(reservations,2);assert.equal(searches.length,2);
+  assert.equal(reservations,2);assert.equal(searches.length,3);
   delete process.env.ASAF_MEMBER_OPENAI_WEB_APPROVED;
   assert.equal((await ask(q3,other)).status,503);
-  assert.equal(searches.length,2);
+  assert.equal(searches.length,3);
   assert.equal((await ask('Help me with my relationship and Bitcoin')).status,422);
-  assert.equal(all.length,4);
+  assert.equal(all.length,5);
  }finally{process.env=oldEnv;globalThis.fetch=oldFetch;}
 });
 

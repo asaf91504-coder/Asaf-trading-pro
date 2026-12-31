@@ -54,9 +54,9 @@ test('empty responses and model service failures use a single search, and a fail
  },{model:'provider-error',searchFails:true});
 });
 
-test('normal clear answers ignore client quality flags and do not trigger research',async()=>{
+test('public facts require one cited lookup even for a confident draft, regardless of client flags',async()=>{
  await runCase(async({ask,calls,searches})=>{
-  const response=await ask(question,{answerClear:false,needsResearch:true,forceWebSearch:true}),data=await response.json();assert.equal(response.status,200);assert.match(data.answer,/redeem/);assert.equal(calls.length,1);assert.equal(searches.length,0);
+  const response=await ask(question,{answerClear:false,needsResearch:true,forceWebSearch:true}),data=await response.json();assert.equal(response.status,200);assert.match(data.answer,/redeem/);assert.equal(calls.length,1);assert.equal(searches.length,1);assert.equal(searches[0].input,question);assert.equal(data.webSearch.kind,"owner-hosted-search");
  },{model:'Callable bonds let the issuer redeem the debt before maturity, creating reinvestment risk for investors.'});
 });
 
