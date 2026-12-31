@@ -21,5 +21,13 @@ export function currentUSMarketIntent(value){
  // Accept a bounded request for the same market metrics after the question.
  // Keep ticker, chart-control and regional follow-ups out of this route.
  const q=normalizeMarketQuestion(normalizeMarketQuestion(value).replace(/(?:[?!.]\s*|[,،]\s*)(?:תן|הצג|תציג)(?: לי)? (?:שינוי באחוזים(?: במדדים)?|עליות וירידות|תמיכות והתנגדויות)(?:[,،] תמיכות והתנגדויות)?(?: בקצרה)?$/u,''));
- return localizedStarter.has(q)||broadMarketPatterns.some(pattern=>pattern.test(q));
+ return yesterdayUSMarketIntent(value)||localizedStarter.has(q)||broadMarketPatterns.some(pattern=>pattern.test(q));
+}
+
+const yesterdayPatterns=[
+ /^(?:מה (?:היה|קרה) (?:אתמול בשוק(?: המניות)?(?: האמריקאי)?|בשוק(?: המניות)?(?: האמריקאי)? אתמול)|איך (?:היה|נסגר) השוק(?: האמריקאי)? אתמול|(?:תן לי )?(?:סקירת השוק|סיכום המסחר) (?:של )?אתמול)$/u,
+ /^(?:what happened in (?:the )?(?:us )?(?:stock )?market yesterday|how did (?:the )?(?:us )?(?:stock )?market close yesterday|yesterday's (?:us )?market recap)$/iu,
+];
+export function yesterdayUSMarketIntent(value){
+ return typeof value==='string'&&value.length<=220&&yesterdayPatterns.some(re=>re.test(normalizeMarketQuestion(value)));
 }

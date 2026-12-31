@@ -14,7 +14,7 @@ import {withMichaKnowledge,neutralEducationalText} from '../../server/micha-know
 import {ownerWebPilotLimit,requestOwnerWebPilot,memberWebMonthlyLimit,requestPublicWebFallback} from '../../server/owner-web-pilot.mjs';
 import {buildTasePublicResearchQuestion,publicMarketResearchEligible,publicMarketFreshIntent,publicMarketCorrectionIntent,resolvePublicResearchQuestion,shouldResearchUnclearAnswer,PUBLIC_WEB_NEEDED,PUBLIC_WEB_DECISION_POLICY} from '../../chat-public-research-intent.mjs';
 import {cryptoNewsIntent} from '../../chat-crypto-news-intent.mjs';
-import {currentUSMarketIntent} from '../../chat-market-intent.mjs';
+import {currentUSMarketIntent,yesterdayUSMarketIntent} from '../../chat-market-intent.mjs';
 import {readUSMarketHeadlines} from '../../server/us-market-headlines.mjs';
 import {isChatOwner,reserveOwnerChatBurst} from '../../server/owner-chat.mjs';
 import {chatThrottleCopy} from '../../chat-throttle-copy.mjs';
@@ -268,6 +268,11 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
   // before the hosted request; do not consult candles, history or receipts.
   return await searchThisQuestion();
  }
+ // A current ETF snapshot cannot verify a prior calendar day's close.
+ if(broadMarket&&yesterdayUSMarketIntent(question)){
+  if(automaticResearch&&canAutoSearch)return await searchThisQuestion();
+  return reply({error:responseLanguage==='he'?'חיפוש באינטרנט לא זמין כרגע לסיכום המסחר של אתמול.':'Web search is unavailable for yesterday’s market recap.',code:'web_search_unavailable'},503);
+ }
  // A market overview does not inherit the visible instrument, licensed data,
  // image, prior conversation, client receipts or chart-action mode.
  if(broadMarket||discovery)payload={message:question,language:responseLanguage,webSearch:false};
@@ -442,7 +447,9 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
   return reply({...fallback,answer:fallback.answer+(fallbackScenario||custom?scenarioSuffix:''),responseLanguage,tradeScenario:fallbackScenario,analysisContext,source:context?.source||'Twelve Data',provider:ai.provider,model:ai.model,...(ownerChat?{ownerChatNoAppCredits:true}:{}),...(discoverySnapshot?{scannerDiscovery:{scanned:discoverySnapshot.scanned,total:discoverySnapshot.total,updatedAt:discoverySnapshot.updatedAt,candidates:discoverySnapshot.candidates.map(c=>({symbol:c.symbol,side:c.side,status:c.status,asOf:c.asOf,receivedAt:c.receivedAt}))}}:{})});
  };
  // Keep the complete function below the host's 60-second execution ceiling.
- const canSignalWeb=automaticResearch&&!webResearch&&!payload.chartControl&&!needsScenario&&!bars&&!image;
+ // Only the screened public question goes to search. A chart in the
+ // background must not suppress research for a factual question.
+ const canSignalWeb=automaticResearch&&!webResearch&&!payload.chartControl&&!needsScenario&&!image;
  const canFallbackOnDelay=canSignalWeb&&canAutoSearch;
  const elapsedMs=Date.now()-startedAt;
  if(canFallbackOnDelay&&elapsedMs>=AUTO_RESEARCH_MODEL_MS)return await searchThisQuestion(ownerChat);

@@ -9,7 +9,7 @@ import {unsupportedChatRequest} from './chat-scope.mjs';
 import {historicalMarketEvent} from '../chat-market-events.mjs';
 import {publicMarketResearchEligible} from '../chat-public-research-intent.mjs';
 import {cryptoNewsIntent} from '../chat-crypto-news-intent.mjs';
-import {currentUSMarketIntent} from '../chat-market-intent.mjs';
+import {currentUSMarketIntent,yesterdayUSMarketIntent} from '../chat-market-intent.mjs';
 import {CONCISE_CHAT_POLICY,responseDepthPolicy} from '../chat-request-intent.mjs';
 
 const MAX_QUESTIONS=1000,MAX_BYTES=1200;
@@ -105,8 +105,14 @@ export async function requestOwnerWebPilot({member,question,language,env=process
  }catch{return {code:'owner_web_quota_unavailable',status:503}}
  return callHostedPublicSearch({question,language,env,fetcher,now,deadlineAt,signal});
 }
+export function previousIsraelDate(now){
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+ return new Date(Date.parse(today+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+}
 async function callHostedPublicSearch({question,language,env,fetcher,now,deadlineAt,signal}){
- const marketScope=currentUSMarketIntent(question)?' For this broad market overview, default to the U.S. stock market. Research the latest available U.S. session and dated market-moving developments. On weekends and holidays, distinguish the latest completed session from today; do not imply that markets are currently trading. Do not ask which market when the question is unqualified.':'';
+ const marketScope=yesterdayUSMarketIntent(question)
+  ?' Report the US stock market session for '+previousIsraelDate(now)+'. Start with that date. Verify the closing percentage changes for S&P 500, Nasdaq Composite and Dow Jones Industrial Average from dated reporting and one or two reported drivers. Do not substitute ETFs or a different session. If closed, say why and label any prior session separately. If still trading, state that explicitly. Omit unverified figures.'
+  :currentUSMarketIntent(question)?' For this broad market overview, default to the U.S. stock market. Research the latest available U.S. session and dated market-moving developments. On weekends and holidays, distinguish the latest completed session from today; do not imply that markets are currently trading. Do not ask which market when the question is unqualified.':'';
  const historyScope=historicalMarketEvent(question)?' For a historical event, verify the date and requested threshold for the named security or index. Use Nasdaq Composite for an unspecified Nasdaq and label it. For drawdowns default to closing levels from a prior peak, distinguish intraday moves and the first threshold crossing in an episode from later days below it. Verify subsequent history before saying “most recent”. Give the date and supported percentage, never a raw quote or price series.':'';
  const remaining=Math.min(25000,deadlineAt-Date.now());
  if(signal?.aborted||remaining<500)return {code:'web_search_time_budget',status:504};
