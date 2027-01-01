@@ -4,8 +4,27 @@ const num=(s,re)=>{const m=s.match(re);return m?Number(m[1]):NaN};
 const ok=(...a)=>a.every(x=>Number.isFinite(x)&&x>0&&x<1e12);
 const f=(x,d=2)=>x.toLocaleString('en-US',{maximumFractionDigits:d});
 const magnitude=(s,re)=>{const m=s.match(re);return m?Number(m[1])*(m[2]==='אלף'?1000:m[2]==='מיליון'?1e6:1):NaN};
+// Fixed-price stops, independent of operand order. Restrict to exactly
+// three quoted dollar amounts so fees, extra targets or currencies cannot
+// be silently dropped. Use integer price ticks at the supplied precision.
+function fixedStopSize(q){
+ if(!/(?:כמות|כמה|מספר מניות)/u.test(q)||!/(?:מניות|יחידות|כמות)/u.test(q)||!/(?:דולר|\$)/u.test(q)||
+   /(?:חוזים|אופציות|קריפטו|ביטקוין|אירו|ש״ח|ש"ח|אחוז|[%₪]|שקל|סנט|אלף|מיליון|עמל|עלות|עלויות|החלקה|יעד|מרווח|מינוף|מס |פי |סיכון לסיכוי|atr|[-−]\s*\d|\d,\d)/iu.test(q))return null;
+ const amounts=q.match(/\d+(?:\.\d+)?/gu)||[];
+ if(amounts.length!==3||amounts.some(x=>(x.split('.')[1]?.length||0)>4))return null;
+ const entry=num(q,/(?:כניסה|נכנס|לונג|שורט)(?: שלי)?\s*(?:היא|הוא|ב|מ|:|=)?\s*\$?(\d+(?:\.\d+)?)/u);
+ const stop=num(q,/(?:סטופ|מחיר עצירה)(?: שלי)?\s*(?:הוא|ב|:|=)?\s*\$?(\d+(?:\.\d+)?)/u);
+ const budget=num(q,/(?:סיכון|מסכן|להפסיד|לסכן)(?: שלי)?\s*(?:עד|של|הוא|:|=)?\s*\$?(\d+(?:\.\d+)?)/u);
+ if(!ok(entry,stop,budget)||entry===stop||/שורט/.test(q)!==(stop>entry)||(/לונג/.test(q)&&stop>entry))return null;
+ const ticks=[entry,stop,budget].map(v=>Math.round(v*10000));
+ if(!ticks.every(Number.isSafeInteger))return null;
+ const risk=Math.abs(ticks[0]-ticks[1]),quantity=Math.floor(ticks[2]/risk);
+ return 'לפי תקציב הסיכון בלבד, עד '+f(quantity)+' מניות. המרחק מהכניסה לסטופ הוא '+f(risk/10000,4)+' דולר למניה. ההפסד המתוכנן בביצוע בסטופ הוא '+f(quantity*risk/10000,4)+' דולר, לפני עמלות והחלקה.';
+}
 export function financeSolution(question,history=[]){
  const q=clean(question);
+ const size=fixedStopSize(q);
+ if(size)return size;
  const inflation=/דפוס זה יחזור|אותו דפוס/u.test(q)&&/שנתי/u.test(q)&&q.match(/^מדד המחירים עלה (\d+(?:\.\d+)?)% ברבעון הראשון וירד (\d+(?:\.\d+)?)% ברבעון השני/u);
  if(inflation&&ok(+inflation[1],+inflation[2])&&+inflation[2]<100){
   const half=(1+inflation[1]/100)*(1-inflation[2]/100);

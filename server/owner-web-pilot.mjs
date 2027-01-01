@@ -113,6 +113,9 @@ export function previousIsraelDate(now){
  return new Date(Date.parse(today+'T00:00:00Z')-86400000).toISOString().slice(0,10);
 }
 async function callHostedPublicSearch({question,language,env,fetcher,now,deadlineAt,signal}){
+ // Apply the date anchor to every approved search, including requests
+ // routed semantically. Do not override a specific country or instrument.
+ const calendar=' For relative dates in any language, yesterday in Israel was '+previousIsraelDate(now)+'. Resolve relative dates even in colloquial phrasing. Respect the requested country and asset. For a general stock market recap with no region specified, default to US equities, report the date and closing percentage moves of the S&P 500, Nasdaq Composite and Dow Jones from dated sources. Distinguish closed days from previous sessions and reported events from inferred causes.';
  const marketScope=yesterdayUSMarketIntent(question)
   ?' Report the US stock market session for '+previousIsraelDate(now)+'. Start with that date. Verify the closing percentage changes for S&P 500, Nasdaq Composite and Dow Jones Industrial Average from dated reporting and one or two reported drivers. Do not substitute ETFs or a different session. If closed, say why and label any prior session separately. If still trading, state that explicitly. Omit unverified figures.'
   :currentUSMarketIntent(question)?' For this broad market overview, default to the U.S. stock market. Research the latest available U.S. session and dated market-moving developments. On weekends and holidays, distinguish the latest completed session from today; do not imply that markets are currently trading. Do not ask which market when the question is unqualified.':'';
@@ -126,7 +129,7 @@ async function callHostedPublicSearch({question,language,env,fetcher,now,deadlin
  try{
   const result=await fetcher('https://api.openai.com/v1/responses',{
    method:'POST',signal:searchSignal,headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},
-   body:JSON.stringify({model:OPENAI_MODEL,instructions:instructions+marketScope+historyScope,input:question,store:false,stream:false,service_tier:'default',reasoning:{effort:'low'},max_output_tokens:700,max_tool_calls:1,tool_choice:'required',tools:[{type:'web_search',search_context_size:'low',filters:{blocked_domains:restrictedResearchDomains}}]})
+   body:JSON.stringify({model:OPENAI_MODEL,instructions:instructions+calendar+marketScope+historyScope,input:question,store:false,stream:false,service_tier:'default',reasoning:{effort:'low'},max_output_tokens:700,max_tool_calls:1,tool_choice:'required',tools:[{type:'web_search',search_context_size:'low',filters:{blocked_domains:restrictedResearchDomains}}]})
   });
   if(!result.ok)console.warn('ASAF_SEARCH_HTTP',result.status);
   if(!result.ok)return {code:'owner_web_unavailable',status:result.status===429?429:502};

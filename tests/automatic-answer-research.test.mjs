@@ -235,3 +235,72 @@ test('detailed index recap uses the same dated research as the short version',as
   assert.equal(calls.length,0);
  });
 });
+
+import {yesterdayUSMarketIntent} from '../chat-market-intent.mjs';
+import {financeExercise} from '../finance-exercise.mjs';
+import {financeSolution} from '../server/checked-finance.mjs';
+import {stockDiscoveryIntent} from '../chat-asset-intent.mjs';
+
+test('session meaning survives reordered words, conversational Hebrew and English',async()=>{
+ for(const message of [
+  "אחי מה נסגר אתמול בוול סטריט ולמה?",
+  "תעשה לי סדר במה שקרה בבורסה האמריקאית אתמול",
+  "אתמול בארה״ב, אדום או ירוק? מה עשו המדדים ולמה?",
+  "מה עבר על וול סטריט אתמול? תפרט לי גם על הדאו והנאסדק",
+  "למה אתמול השוק בארהב ירד?",
+  "איך נגמר יום המסחר אתמול בארצות הברית?",
+  "מה עשו אתמול ה-S&P 500, הנאסד״ק והדאו?",
+  "Yesterday, how did US stocks finish and why?"
+]) {
+  assert.equal(yesterdayUSMarketIntent(message),true,message);
+  await runCase(async({ask,searches,calls})=>{
+   const response=await ask(message,{language:'he'});
+   assert.equal(response.status,200,JSON.stringify(await response.json()));
+   assert.equal(calls.length,0,message);
+   assert.equal(searches.length,1,message);
+   assert.match(searches[0].instructions,/Report the US stock market session for/);
+  });
+ }
+});
+test('sizing, currency and buybacks are not stock screens or requests for news',async()=>{
+ for(const message of [
+  "יש לי 200 דולר לסיכון, נכנס ב־25 עם ATR של 0.7 ומרחק עצירה של פי 2 ממנו. מה הכמות המקסימלית?",
+  "אם הנייר איבד 15% והדולר עלה ב־8% מול השקל, איפה אני עומד בשקלים?",
+  "שער הכניסה שלי 50, הסטופ 48, מוכן להפסיד 180 דולר. תן כמות מניות",
+  "נניח שהחברה הרוויחה 90 מיליון ויש לה 30 מיליון מניות. היא רכשה בחזרה 5 מיליון בלי שינוי ברווח. בכמה יעלה ה-EPS?",
+  "שורט מ־80 עם סטופ ב־83, סיכון 210 דולר. כמה יחידות?",
+  "Risk budget $300, entry $50, stop $48, fee $0.20 per share round trip. How many shares can I buy?",
+  "אם שמתי 10000 שקל והנייר עלה 10 אחוז והדולר ירד 5 אחוז כמה נשאר לי בשקלים"
+]){
+  assert.equal(financeExercise(message),true,message);
+  assert.equal(stockDiscoveryIntent(message),null,message);
+  await runCase(async({ask,searches})=>{
+   const response=await ask(message,{language:'he'});
+   assert.equal(response.status,200,JSON.stringify(await response.json()));
+   assert.equal(searches.length,0,message);
+  },{model:'Calculation using the provided inputs.'});
+ }
+});
+test('scanner, private and mixed-region questions retain their separate routing',()=>{
+ const controls=[
+  "תן לי 5 מניות עם סטופ עד 3% ומכפיל מתחת ל־20",
+  "מה היה בשוק אתמול ביפן?",
+  "מה עשתה מניית NVDA אתמול מול S&P 500?",
+  "מה המניה הזאת עושה",
+  "מה היה בשוק אתמול? תוסיף לגרף MA20",
+  "מה היה אתמול בתיק שלי? יש לי 50 מניות ב־100 דולר",
+  "מה הרווח למניה של אפל ב־2025 בהשוואה ל־2024?",
+  "מה היה בשוק אתמול? מספר חשבון 123456789"
+];
+ for(const message of controls){
+  assert.equal(yesterdayUSMarketIntent(message),false,message);
+  assert.equal(financeExercise(message),false,message);
+ }
+ assert.ok(stockDiscoveryIntent(controls[0]));
+});
+test('fixed stop sizing floors shares, handles shorts and leaves fees and contradictions to the model',()=>{
+ assert.match(financeSolution('שער הכניסה שלי 50, הסטופ 48, מוכן להפסיד 180 דולר. תן כמות מניות'),/90 מניות/);
+ assert.match(financeSolution('שורט מ־80 עם סטופ ב־83, סיכון 210 דולר. כמה יחידות?'),/70 מניות/);
+ assert.match(financeSolution('סיכון 10 דולר, סטופ 19.9, כניסה 20, כמה מניות?'),/100 מניות/);
+ for(const q of ['סיכון 100 דולר, סטופ 48, שורט מ־50, כמה מניות?', 'כניסה 50 סטופ 48 סיכון 100 דולר עם עמלות, כמה מניות?', 'סיכון 100 דולר, סטופ 48, כמה מניות?'])assert.equal(financeSolution(q),null);
+});

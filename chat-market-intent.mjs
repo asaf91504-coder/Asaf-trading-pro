@@ -47,10 +47,28 @@ function hebrewSession(value){
  if(!/^(?:(?:מה (?:היה|קרה|קורה|המצב|מצב|התרחש|עבר על|הניע את|השפיע על)|איך(?: היה| עבר| נסגר| הסתיים| התנהל| מתנהג)?|סקירת|סיכום|סקירה (?:של|על)|למה|מדוע) MARKET(?: (?:עלה|ירד|עלו|ירדו|נסגר|הסתיים|זינק|נפל))?|MARKET)$/u.test(market))return null;
  return dates[0].endsWith('אתמול')?'yesterday':'current';
 }
+// Recognize a session by its subject and date in any order. Restrict the
+// vocabulary here because this route imposes US scope even on a blank chart.
+// Leave mixed topics, other regions and named assets to ordinary research.
+function sessionBySubject(value){
+ const words=normalizeMarketQuestion(value).toLowerCase()
+  .replace(/[\u200e\u200f\u2066-\u2069]/gu,'')
+  .replace(/ארה["״׳']?ב|ארצות הברית|\bu\.s\.?\b|united states/gu,' us ')
+  .replace(/s\s*&\s*p\s*500|אס אנד פי 500/gu,' sp500 ')
+  .replace(/וול סטריט|wall street/gu,' wallstreet ')
+  .replace(/נאסד[״"׳']?ק/gu,'נאסדק').replace(/[?!,.،:־–-]/gu,' ').trim().split(/\s+/u);
+ if(words.filter(w=>/^(?:אתמול|yesterday)$/u.test(w)).length!==1)return false;
+ let subject=false;
+ for(const word of words){
+  if(/^(?:[ובלה]{0,2}(?:שוק|מדדים|מסחר|בורסה|בורסת|נאסדק|דאו)|sp500|wallstreet|stocks|market|indexes|indices|nasdaq|dow)$/u.test(word)){subject=true;continue}
+  if(!/^(?:אתמול|yesterday|אחי|היי|אפשר|בבקשה|לי|את|של|על|ל|ו|ב|ה|וב|ול|או|גם|עם|מול|מה|ומה|איך|ואיך|למה|ולמה|מדוע|ומדוע|מתי|סגר|סגרו|נסגר|נסגרו|ננעל|ננעלו|נגמר|הסתיים|הלך|קרה|היה|היו|עשו|עבר|עלה|עלו|ירד|ירדו|נפל|נפלו|ירוק|אדום|תעשה|סדר|במה|שקרה|תסכם|תן|ספר|תפרט|סיכום|סקירת|בקצרה|מניות|המניות|ההון|יום|ביום|אמריקה|האמריקאי|האמריקאית|האמריקאיים|האמריקאים|קומפוזיט|ג[׳']ונס|us|the|in|did|how|was|what|happened|and|why|finish|perform|close|closed|move|fall|rise|recap|stock|american|jones|composite)$/u.test(word))return false;
+ }
+ return subject;
+}
 const yesterdayPatterns=[
  /^(?:מה (?:היה|קרה) (?:אתמול בשוק(?: המניות)?(?: האמריקאי)?|בשוק(?: המניות)?(?: האמריקאי)? אתמול)|איך (?:היה|נסגר) השוק(?: האמריקאי)? אתמול|(?:תן לי )?(?:סקירת השוק|סיכום המסחר) (?:של )?אתמול)$/u,
  /^(?:what happened in (?:the )?(?:us )?(?:stock )?market yesterday|how did (?:the )?(?:us )?(?:stock )?market close yesterday|yesterday's (?:us )?market recap)$/iu,
 ];
 export function yesterdayUSMarketIntent(value){
- return typeof value==='string'&&value.length<=220&&(hebrewSession(value)==='yesterday'||yesterdayPatterns.some(re=>re.test(normalizeMarketQuestion(value))));
+ return typeof value==='string'&&value.length<=220&&(sessionBySubject(value)||hebrewSession(value)==='yesterday'||yesterdayPatterns.some(re=>re.test(normalizeMarketQuestion(value))));
 }
