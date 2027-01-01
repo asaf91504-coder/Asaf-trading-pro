@@ -32,6 +32,14 @@ function hebrewSession(value){
   .replace(/[,،?!]/gu,' ').replace(/\s+/gu,' ').trim()
   .replace(/^(?:בבקשה |תוכל |אפשר |תן לי |תעשה לי |תגיד לי |תסכם לי )+/u,'')
   .replace(/ (?:בבקשה|בקצרה|ולמה|ומה השפיע עליו)$/u,'');
+ // Only discard a tail consisting entirely of index names and recap fields.
+ // Unknown words (tickers, other countries, chart commands) keep their own route.
+ const tail=q.search(/ (?:תן|תציג|הצג|כולל|עם|פרט|ציין) /u);
+ if(tail>0){
+  const rest=q.slice(tail).replace(/[.־-]/gu," ").replace(/(?:s\s*&\s*p\s*500|nasdaq(?: composite)?|dow(?: jones)?|[ולב]*נאסד[״"]?ק|קומפוזיט|[ולב]*דאו|ג[׳']ונס)/giu,' ')
+   .replace(/(?:^|\s)(?:ו?(?:תן|לי|הצג|תציג|פרט|ציין|כולל|עם|את|תאריך|שינוי|שינויים|יומי|באחוזים|אחוזים|המדדים|במדדים|מה|לפי|הדיווחים|הניע|השפיע|על|המסחר|מקורות|ומקורות|ל|ב))(?=\s|$)/gu,' ');
+  if(!rest.replace(/[.־%\s-]/gu,''))return hebrewSession(q.slice(0,tail));
+ }
  const dates=q.match(/(?:^| )(?:של )?(?:אתמול|היום|עכשיו|כרגע)(?= |$)/gu);
  if(q.includes('MARKET')||!dates||dates.length!==1)return null;
  const core=q.replace(dates[0],'').trim();

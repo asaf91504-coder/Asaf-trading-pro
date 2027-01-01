@@ -212,3 +212,26 @@ test('issuer references use just the selected public ticker, never a default cha
   assert.equal(searches.length,2);
  });
 });
+
+test('supplied operands beat ticker guesses, scanner filters and hosted search',async()=>{
+ await runCase(async({ask,calls,searches})=>{
+  for(const [message,values] of [["מניה ב־100 דולר יורדת ב־20% ובאותו זמן הדולר מתחזק ב־12% מול השקל. איזו תשואה שקלית נוצרה וכמה על המניה לעלות בדולרים כדי לחזור לאיזון בשקלים אם המטבע לא משתנה עוד?", ["-10.4%", "11.6071%"]], ["סוחר מסכן 250 דולר בעסקת לונג. כניסה 50, ATR של 1.4, סטופ 2 ATR מתחת לכניסה ועלות הלוך חזור 0.15 דולר למניה. כמה מניות שלמות לכל היותר ומה ההפסד אם הביצוע בפועל ב־46?", ["84 מניות", "348.6"]], ["חברה עם רווח נקי 120 מיליון ו־60 מיליון מניות קונה בחזרה 10 מיליון מניות באמצעות חוב של 300 מיליון בריבית 8% לשנה. מס 25%, הריבית מוכרת. מה הרווח למניה אחרי שנה שלמה ובכמה אחוזים השתנה?", ["2.04", "2%"]], ["סוחר מסכן 100 דולר בעסקת לונג. כניסה 50, ATR של 1.4, סטופ 2 ATR מתחת לכניסה ועלות הלוך חזור 0.15 דולר למניה. כמה מניות שלמות לכל היותר ומה ההפסד אם הביצוע בפועל ב־46?", ["33 מניות", "136.95"]], ["מניה ב־100 דולר יורדת ב־20% ובאותו זמן הדולר מתחזק ב־10% מול השקל. איזו תשואה שקלית נוצרה וכמה על המניה לעלות בדולרים כדי לחזור לאיזון בשקלים אם המטבע לא משתנה עוד?", ["-12%", "13.6364%"]], ["חברה עם רווח נקי 120 מיליון ו־60 מיליון מניות קונה בחזרה 10 מיליון מניות באמצעות חוב של 300 מיליון בריבית 10% לשנה. מס 25%, הריבית מוכרת. מה הרווח למניה אחרי שנה שלמה ובכמה אחוזים השתנה?", ["1.95", "-2.5%"]]]){
+   const response=await ask(message,{language:'he'}),data=await response.json();
+   assert.equal(data.answerMode,'calculated',JSON.stringify(data));
+   for(const value of values)assert.ok(data.answer.includes(value),data.answer);
+  }
+  assert.equal(calls.length+searches.length,0);
+ });
+});
+test('detailed index recap uses the same dated research as the short version',async()=>{
+ await runCase(async({ask,searches,calls})=>{
+  for(const message of ["מה היה בשוק אתמול? תן תאריך, שינוי יומי ב־S&P 500, בנאסד״ק קומפוזיט ובדאו, ומה לפי הדיווחים הניע את המסחר. ציין מקורות.", "מה היה בשוק אתמול", "איך נסגר השוק אתמול? כולל שינוי באחוזים ב־S&P 500 ובדאו"]){
+   const response=await ask(message,{language:'he',history:[{role:'user',content:'NVDA'}]});
+   assert.equal(response.status,200,JSON.stringify(await response.json()));
+   assert.equal(searches.at(-1)?.input,message);
+   assert.match(searches.at(-1).instructions,/Report the US stock market session for/);
+  }
+  assert.equal(searches.length,3);
+  assert.equal(calls.length,0);
+ });
+});

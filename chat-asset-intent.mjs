@@ -74,7 +74,7 @@ export function questionAssetResolution(value,{history=[],compare=false}={}){
  const eventStock=eventStockMention(input);
  const historical=historicalMarketEvent(input);
  const subjectText=eventStock?.masked??input;
- const noRatios=(historical?subjectText.replace(/\bS\s*&\s*P\s*500\b/giu,' מדד '):subjectText).replace(/(?<![$:\w])(?:P\s*\/\s*(?:E|S|B|FCF)|EV\s*\/\s*(?:EBITDA|EBIT|SALES)|10[-‑– ](?:Q|K)|8[-‑– ]K)(?!\w)/giu,' מדד ');
+ const noRatios=subjectText.replace(/\bS\s*&\s*P\s*500\b/giu,' מדד ').replace(/(?<![$:\w])(?:P\s*\/\s*(?:E|S|B|FCF)|EV\s*\/\s*(?:EBITDA|EBIT|SALES)|10[-‑– ](?:Q|K)|8[-‑– ]K)(?!\w)/giu,' מדד ');
  const metricContext=/(?:\b(?:meta|facebook)\b|מטא|פייסבוק|מכפיל|תזרים|ממוצע|יחס|הכנסו|רווח|שיעור|שולי|תשואה|שווי|נתוני|תחזית|מרווח|ערך|השוואה ל|מחיר יעד)/iu.test(noRatios);
  const text=metricContext?noRatios.replace(/(?<![$:\w])(?:FCF|PEG|EMA|PB|EPS|PE|DCF|EBITDA|ROE|ROA|ROIC|CAGR)(?!\w)/giu,(token,index)=>/(?:מול|לעומת|מניית|סימול|טיקר|ticker|vs\.?|versus|השווה בין)\s+$/iu.test(noRatios.slice(0,index))?token:' מדד '):noRatios;
  if(!text||text.length>6000||isLearningQuestion(text))return {status:'none',symbol:null,candidates:[]};

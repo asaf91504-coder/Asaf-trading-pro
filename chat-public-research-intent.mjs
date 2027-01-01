@@ -1,5 +1,5 @@
 import {cryptoNewsIntent} from './chat-crypto-news-intent.mjs';
-import {currentUSMarketIntent} from './chat-market-intent.mjs';
+import {currentUSMarketIntent,yesterdayUSMarketIntent} from './chat-market-intent.mjs';
 import {bareResearchSymbol,eventStockMention,historicalMarketEvent,marketIndexMention,issuerFollowup} from './chat-market-events.mjs';
 import {assetIdentity} from './asset-search.mjs';
 import {questionAssetResolution} from './chat-asset-intent.mjs';
@@ -28,6 +28,7 @@ function researchAsset(value,semantic=false){
  if(!safeText(value)||refersToPriorAsset(value.trim())||latestOnly.test(value.trim())||searchOnly.test(value.trim()))return null;
  const selected=questionAssetResolution(value);
  if(selected.exercise||(!selected.researchOnly&&personalPosition.test(value)))return null;
+ if(yesterdayUSMarketIntent(value))return selected;
  const intent=eventStockMention(value)?.masked??value;
  if(technical.test(intent)&&!isIndicatorDefinition(value))return null;
  if(selected.researchOnly)return /(?:הוסף|תוסיף|סמן|תסמן|צייר|תצייר|\b(?:draw|plot|add|MA\s*\d|SMA\s*\d|EMA\s*\d)\b)/iu.test(intent)?null:selected;

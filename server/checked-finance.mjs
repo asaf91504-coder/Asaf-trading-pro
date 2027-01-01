@@ -6,6 +6,37 @@ const f=(x,d=2)=>x.toLocaleString('en-US',{maximumFractionDigits:d});
 const magnitude=(s,re)=>{const m=s.match(re);return m?Number(m[1])*(m[2]==='אלף'?1000:m[2]==='מיליון'?1e6:1):NaN};
 export function financeSolution(question,history=[]){
  const q=clean(question);
+ const inflation=/דפוס זה יחזור|אותו דפוס/u.test(q)&&/שנתי/u.test(q)&&q.match(/^מדד המחירים עלה (\d+(?:\.\d+)?)% ברבעון הראשון וירד (\d+(?:\.\d+)?)% ברבעון השני/u);
+ if(inflation&&ok(+inflation[1],+inflation[2])&&+inflation[2]<100){
+  const half=(1+inflation[1]/100)*(1-inflation[2]/100);
+  return 'האינפלציה השנתית היא '+f((half**2-1)*100,4)+'%. מכפילים את גורמי השינוי של שני הרבעונים, מעלים את המכפלה בריבוע ומחסרים 1.';
+ }
+ // Answer only when every required operand is explicitly bound to its role.
+ // Other self-contained problems continue through the arithmetic model.
+ if(/לונג/.test(q)&&/מתחת לכניסה/.test(q)&&/הלוך חזור/.test(q)&&/מניות (?:שלמות|לכל היותר)/.test(q)&&!/שורט|מימוש חלקי|מס רווח|החלקה/.test(q)){
+  const budget=num(q,/(?:מסכן|סיכון של) (\d+(?:\.\d+)?) דולר/);
+  const entry=num(q,/כניסה (?:ב ?)?(\d+(?:\.\d+)?)/),atr=num(q,/ATR (?:של )?(\d+(?:\.\d+)?)/i);
+  const factor=num(q,/סטופ (?:של )?(\d+(?:\.\d+)?) ATR/i),fees=num(q,/הלוך חזור (\d+(?:\.\d+)?) דולר למניה/);
+  const fill=num(q,/ביצוע בפועל ב ?(\d+(?:\.\d+)?)/),risk=atr*factor+fees;
+  if(ok(budget,entry,atr,factor,fill,risk)&&fees>=0&&entry>atr*factor&&fill<entry&&Number.isSafeInteger(Math.floor(budget/risk))){
+   const n=Math.floor(budget/risk+1e-10);
+   if(n*risk<=budget+1e-8)return 'לפי מגבלת הסיכון בלבד אפשר לקנות עד '+f(n)+' מניות שלמות. הסטופ הוא '+f(entry-atr*factor,4)+' דולר. הסיכון למניה כולל עלויות הוא '+f(risk,4)+' דולר, ובסך הכול '+f(n*risk)+' דולר בסטופ. בביצוע ב־'+f(fill,4)+' ההפסד כולל העלויות הוא '+f(n*(entry-fill+fees))+' דולר.';
+  }
+ }
+ if(/מניה/.test(q)&&/מול השקל/.test(q)&&/איזון בשקלים/.test(q)&&/המטבע לא משתנה/.test(q)&&!/עמל|דיבידנד|מס |גידור/.test(q)){
+  const loss=num(q,/יורדת ב ?(\d+(?:\.\d+)?)%/),gain=num(q,/הדולר מתחזק ב ?(\d+(?:\.\d+)?)%/);
+  const scale=(1-loss/100)*(1+gain/100);
+  if(ok(loss,gain,scale)&&scale<1)return 'התשואה השקלית היא '+f((scale-1)*100,4)+'%. אחרי שילוב שינוי המניה ושינוי המטבע נשארו '+f(scale*100,4)+'% מהשווי המקורי. בשער חליפין קבוע נדרשת עלייה של '+f((1/scale-1)*100,4)+'% במחיר המניה בדולרים כדי לחזור לאיזון.';
+ }
+ if(/קונה בחזרה/.test(q)&&/הריבית מוכרת/.test(q)&&/שנה שלמה/.test(q)&&/רווח למניה/.test(q)&&!/דילול|צמיחה|שינוי ברווח/.test(q)){
+  const profit=num(q,/רווח נקי (\d+(?:\.\d+)?) מיליון/),shares=num(q,/(\d+(?:\.\d+)?) מיליון מניות קונה/);
+  const bought=num(q,/קונה בחזרה (\d+(?:\.\d+)?) מיליון מניות/),debt=num(q,/חוב של (\d+(?:\.\d+)?) מיליון/);
+  const rate=num(q,/בריבית (\d+(?:\.\d+)?)% לשנה/),tax=num(q,/מס (\d+(?:\.\d+)?)%/);
+  if(ok(profit,shares,bought,debt,rate)&&shares>bought&&tax>=0&&tax<=100){
+   const cost=debt*rate/100*(1-tax/100),eps=(profit-cost)/(shares-bought);
+   return 'בהנחת רכישה בתחילת השנה ושאר התנאים קבועים, הרווח למניה הוא '+f(eps,4)+' לעומת '+f(profit/shares,4)+' לפני הרכישה. השינוי הוא '+f((eps*shares/profit-1)*100,4)+'%. עלות הריבית אחרי מס היא '+f(cost,4)+' מיליון. מחלקים רווח של '+f(profit-cost,4)+' מיליון ב־'+f(shares-bought,4)+' מיליון מניות.';
+  }
+ }
  if(/מתחת לממוצע/.test(q)&&/הממוצע קבוע/.test(q)){
   const prices=q.match(/חשב לפי (\d+(?:\.\d+)?) ו ?(\d+(?:\.\d+)?)(?:\.(?!\d)|[? ]|$)/u);
   const pct=num(q,/עלייה של (\d+(?:\.\d+)?)%/);
