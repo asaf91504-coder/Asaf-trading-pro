@@ -304,3 +304,15 @@ test('fixed stop sizing floors shares, handles shorts and leaves fees and contra
  assert.match(financeSolution('סיכון 10 דולר, סטופ 19.9, כניסה 20, כמה מניות?'),/100 מניות/);
  for(const q of ['סיכון 100 דולר, סטופ 48, שורט מ־50, כמה מניות?', 'כניסה 50 סטופ 48 סיכון 100 דולר עם עמלות, כמה מניות?', 'סיכון 100 דולר, סטופ 48, כמה מניות?'])assert.equal(financeSolution(q),null);
 });
+test('a previous dollar example cannot supply currency for a new EPS calculation',async()=>{
+ const question='נניח שהחברה הרוויחה 90 מיליון ויש לה 30 מיליון מניות. היא רכשה בחזרה 5 מיליון בלי שינוי ברווח. בכמה יעלה ה-EPS?';
+ await runCase(async({ask,searches,calls})=>{
+  const res=await ask(question,{language:'he',history:[{role:'user',content:'כניסה 50 סטופ 48 סיכון 100 דולר, כמה מניות?'}]});
+  const data=await res.json();
+  assert.equal(data.answerMode,'calculated');
+  assert.match(data.answer,/20%/);
+  assert.doesNotMatch(data.answer,/דולר|שקל|USD|[$₪]/u);
+  assert.match(financeSolution(question.replace('5 מיליון','6 מיליון')),/25%/);
+  assert.equal(searches.length+calls.length,0);
+ });
+});

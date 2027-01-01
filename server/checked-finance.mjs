@@ -23,6 +23,18 @@ function fixedStopSize(q){
 }
 export function financeSolution(question,history=[]){
  const q=clean(question);
+ // Unchanged net earnings: currency cancels from the percentage. No
+ // currency label can be inferred from the chart or a preceding example.
+ if(/(?:EPS|רווח למניה)/iu.test(q)&&/(?:בלי שינוי ברווח|ללא שינוי ברווח|הרווח (?:נשאר קבוע|לא השתנה))/u.test(q)&&
+    (q.match(/\d+(?:\.\d+)?/gu)||[]).length===3&&!/(?:ריבית|מס |דילול|מיליארד|אלף|באמצע|רבעון|הנפקה|חוב|הפסד|%|[-−]\s*\d)/u.test(q)){
+  const profit=num(q,/(?:הרוויחה|רווח נקי|הרווח הוא) (?:של )?(\d+(?:\.\d+)?) מיליון/u);
+  const shares=num(q,/(?:יש לה|עם|בעלת|היו לה|לחברה) (\d+(?:\.\d+)?) מיליון מניות/u);
+  const retired=num(q,/(?:רכשה|קנתה|קונה|רוכשת) (?:בחזרה|חזרה) (\d+(?:\.\d+)?) מיליון/u);
+  if(ok(profit,shares,retired)&&retired<shares){
+   const left=shares-retired;
+   return 'בהנחה שהרכישה משפיעה על כל התקופה, הרווח למניה עולה ב־'+f(100*retired/left,4)+'%. מספר המניות יורד מ־'+f(shares,4)+' מיליון ל־'+f(left,4)+' מיליון. באותן יחידות מטבע, הרווח למניה עולה מ־'+f(profit/shares,4)+' ל־'+f(profit/left,4)+'.';
+  }
+ }
  const size=fixedStopSize(q);
  if(size)return size;
  const inflation=/דפוס זה יחזור|אותו דפוס/u.test(q)&&/שנתי/u.test(q)&&q.match(/^מדד המחירים עלה (\d+(?:\.\d+)?)% ברבעון הראשון וירד (\d+(?:\.\d+)?)% ברבעון השני/u);
