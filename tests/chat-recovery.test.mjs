@@ -963,3 +963,14 @@ test('a completed no-citation result is not displayed as pending',async()=>{
  assert.equal(s.ctx.chatRequests.find('owner','מה היה בשוק אתמול'),undefined);
  assert.doesNotMatch(s.bubbles[1].children.map(c=>c.textContent).join(' '),/בדוק את מצב|עדיין בעיבוד/);
 });
+
+test('clarifications preserve the issuer through a third market question',async()=>{
+ const s=setup(),sent=[];
+ s.ctx.fetch=async(url,options)=>{sent.push(JSON.parse(options.body));return Response.json({answer:'PRIVATE_DRAFT',source:'none'})};
+ const first='מה יקרה למניית LMT אם תפרוץ מלחמה?',detail='המלחמה שפרצה היום עם אירן';
+ for(const q of [first,detail,'ומה יקרה לשאר השוק'])await s.ctx.ask(q);
+ assert.equal(sent.length,3,s.bubbles.at(-1)?.textContent);
+ assert.deepEqual(sent[1].history,[{role:'user',content:first}]);
+ assert.deepEqual(sent[2].history,[first,detail].map(content=>({role:'user',content})));
+ assert.doesNotMatch(JSON.stringify(sent.slice(1)),/PRIVATE_DRAFT|chartContext|AAPL|bars/);
+});

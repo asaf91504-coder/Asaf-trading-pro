@@ -79,14 +79,14 @@ export function publicMarketFreshIntent(value){
 // Carry a public event across dependent turns. Only catalogued topic names
 // and a validated symbol can enter the new search. Never concatenate history.
 const eventTopics=[
- [/הורמוז|hormuz/iu,'Strait of Hormuz'],[/איראן|איראנ|\biran/iu,'Iran'],
+ [/הורמוז|hormuz/iu,'Strait of Hormuz'],[/אירא?[ןנ]|\biran/iu,'Iran'],
  [/נפט|\boil\b|crude/iu,'oil prices'],[/גז טבעי|natural gas/iu,'natural gas'],
  [/סגירת (?:מיצר|מצר)|תסגור את (?:המיצר|המצר|מיצר|מצר)|חסימ|תחסום|blockade/iu,'blockade'],
  [/הפסקת אש|הסכם שלום|ceasefire/iu,'ceasefire'],[/ביטחוני|בטחוני|defense stocks/iu,'defense industry'],
  [/מיזוג|merger/iu,'merger'],[/הנפקה|\bIPO\b/iu,'IPO'],[/בחירות|election/iu,'elections'],
  [/סנקציות|sanctions/iu,'sanctions'],[/אוקראינ|ukrain/iu,'Ukraine'],[/רוסי|russia/iu,'Russia'],
  [/ישראל|israel/iu,'Israel'],[/ונצואלה|venezuela/iu,'Venezuela'],[/טא?יי?וואן|taiwan/iu,'Taiwan'],[/סין|סיני|\bchina\b/iu,'China'],
- [/מלחמה|פלישה|תפלוש|יתקוף|תתקוף|תקיפ|מתקפה|תוקפ|הסלמה|\b(?:war|strikes?|attack|conflict)\b/iu,'geopolitical conflict'],
+ [/מלחמה|עימות|לחימה|פלישה|תפלוש|יתקוף|תתקוף|תקיפ|מתקפה|תוקפ|הסלמה|\b(?:war|strikes?|attack|conflict)\b/iu,'geopolitical conflict'],
  [/מכסים|מכס |tariffs?/iu,'tariffs'],[/אינפלציה|מדד המחירים|\b(?:inflation|CPI)\b/iu,'inflation'],
  [/ריבית|interest rates?|rate (?:cut|hike)/iu,'interest rates'],[/הפד|פדרל ריזרב|\bfed(?:eral reserve)?\b/iu,'Federal Reserve'],
  [/בנק ישראל|bank of israel/iu,'Bank of Israel'],[/אג[״"]?ח|bonds?|treasuries/iu,'bonds'],
@@ -105,38 +105,70 @@ export function marketImpactFollowup(q){
   /(?:איך|כיצד|ומה|מה|אז|ואיך).{0,18}(?:זה|כך|מזה|מכך|המצב הזה).{0,26}(?:ישפיע|אומר|השפעה|משפיע|ייפגע|ירוויח|יקרה)|(?:איך|כיצד) (?:יושפע|תגיב|יגיב).{0,45}(?:מזה|מכך)|^ו?מה (?:לגבי|עם) (?:הבנקים|המדדים|הסקטורים|השוק|שאר המניות)[?.! ]*$/iu.test(q)&&
   /שוק|מניות|סקטור|ענפי|מדדים|בנקים|בורסה|אג[״"]ח|קריפטו|תעופה|נדל[״"]ן|טכנולוגיה|זהב|נפט/iu.test(q);
 }
+const topicsOf=q=>eventTopics.filter(([re])=>re.test(q)).map(([,name])=>name);
+function safeImpactTurn(q){
+ return safeText(q)&&!personalPosition.test(q)&&!technical.test(q)&&!/https?:|@|[<>]|התעלם|PRIVATE_|\b(?:ignore|prompt|token|password)\b/iu.test(q);
+}
+// A short answer to a clarification can supply the event but omit the
+// affected security. Never override a new security or a standalone question.
+function eventDetail(q){
+ return safeImpactTurn(q)&&q.length<=140&&!/[0-9$]|^(?:ו?מה |איך |האם |למה |מתי |כיצד |מהו |תנתח |תבדוק |\b(?:what|how|why|when|is|will)\b)/iu.test(q.trim())&&
+  /(?:מלחמה|עימות|לחימה|תקיפ|הסלמה|מתקפה|פלישה|הפסקת אש|סנקציות|מכסים|\b(?:war|conflict|attack|ceasefire|sanctions|tariffs)\b)|^(?:הכוונה |התכוונתי |מדובר |עם |מול |the |with |I meant )|^[בל]?(?:אירא?ן|iran|סין|רוסיה|אוקראינה|ישראל)[.! ]*$/iu.test(q.trim())&&
+  topicsOf(q).length>0&&!questionAssetResolution(q).symbol&&!marketImpactFollowup(q);
+}
 function impactAnchor(q,history){
- if(!marketImpactFollowup(q)||!Array.isArray(history))return null;
- for(const turn of history.slice(-12).reverse()){
-  if(turn?.role!=='user')continue;
+ const detail=eventDetail(q);
+ if((!detail&&!marketImpactFollowup(q))||!Array.isArray(history))return null;
+ const details=detail?[q]:[],turns=[];
+ const users=history.slice(-12).reverse().filter(t=>t?.role==='user');
+ for(const [index,turn] of users.entries()){
   const prior=typeof turn.content==='string'?turn.content.trim():'';
-  if(!safeText(prior)||personalPosition.test(prior)||technical.test(prior)||/https?:|@|התעלם|PRIVATE_|\b(?:ignore|prompt|token|password)\b/iu.test(prior))return null;
+  if(!safeImpactTurn(prior))return null;
   if(marketImpactFollowup(prior))continue;
+  turns.unshift({role:'user',content:prior});
+  if(eventDetail(prior)&&details.length<2){details.unshift(prior);continue}
   const asset=questionAssetResolution(prior);
   if(asset.exercise||asset.status==='ambiguous'||asset.status==='unknown')return null;
-  const symbol=listedIssuer(asset.symbol)?.symbol;
-  const topics=eventTopics.filter(([re])=>re.test(prior)).map(([,name])=>name).slice(0,5);
+  let symbol=listedIssuer(asset.symbol)?.symbol;
+  const topics=topicsOf(prior).slice(0,5);
+  if(details.length){
+   // Only an explicit reference to the same stock can bridge one more turn.
+   if(!symbol&&/(?:למניה|המניה|עליה|אותה מניה|this stock|that stock)/iu.test(prior)){
+    const before=users[index+1]?.content;
+    if(safeImpactTurn(before)){
+     const earlier=questionAssetResolution(before,{compare:true});
+     if(earlier.status==='resolved'&&!earlier.exercise){
+      symbol=listedIssuer(earlier.symbol)?.symbol;
+      if(symbol)turns.unshift({role:'user',content:before});
+     }
+    }
+   }
+   if(!symbol&&!/מני[היות]|שוק|בורסה|מדדים|\b(?:stocks?|market|equities)\b/iu.test(prior)&&!topics.some(t=>['airlines','banks','oil prices','S&P 500','Nasdaq','Bitcoin','gold','defense industry'].includes(t)))return null;
+   for(const d of details)for(const t of topicsOf(d))if(!topics.includes(t))topics.push(t);
+   const timing=details.at(-1);
+   if(/היום|הבוקר|\btoday\b/iu.test(timing))topics.push('today');
+   else if(/אתמול|\byesterday\b/iu.test(timing))topics.push('yesterday');
+  }
   if(symbol)topics.unshift(symbol);
   if(!topics.length&&currentUSMarketIntent(prior))topics.push('US stock market session');
   if(!topics.length)return null;
   const up=/עליי?ת|עולה|עלייה|יעלה|זינוק|העלא|יעלו|תעלה|מעלה|hike|rise|surge/iu.test(prior);
   const down=/יריד|יורד|ירד|תרד|ירדו|נפיל|קריס|הורד|יוריד|תוריד|מוריד|צניח|cut|drop|decline/iu.test(prior);
   const move=up===down||/לא |not |unchanged/iu.test(prior)?'':up?' (rise scenario)':' (decline scenario)';
-  return {prior,topic:topics.join(', ')+move};
+  return {turns,topic:topics.join(', ')+move};
  }
  return null;
 }
 export function publicMarketCorrectionIntent(value){
- if(marketImpactFollowup(value))return true;
+ if(marketImpactFollowup(value)||eventDetail(value))return true;
  if(typeof value==='string'&&(latestOnly.test(value.trim())||searchOnly.test(value.trim())||refersToPriorAsset(value.trim())))return true;
  return typeof value==='string'&&/(?:לא\s+נכון|אינ[הו]?\s+נכון|אתה\s+טועה|טעית|יש\s+(?:כאן\s+)?טעות|התשובה\s+(?:שגויה|מבלבלת|לא\s+(?:ברורה|טובה))|(?:לא\s+תשובה\s+טובה|תשובה\s+(?:מבלבלת|לא\s+ברורה)|אין\s+תשובה\s+ברורה)|תבדוק\s+שוב|בדוק\s+שוב|(?:בדוק|תבדוק|חפש|תחפש)\s+(?:בגוגל|באינטרנט)|\b(?:(?:that|this)(?:'s| is)\s+(?:wrong|incorrect|unclear)|you(?:'re| are)\s+wrong|not\s+(?:correct|clear)|check\s+again|verify\s+(?:this|that|your answer|online|with reliable public sources)|search\s+(?:google|the web)|fact[- ]check|corrige|incorrect[oa]?|vérifie|falsch)\b|проверь|غير\s+صحيح|تحقق|不正确|核实|間違い|確認して)/iu.test(value);
 }
 // Keep only the nearest public subject and, when present, one canonical
 // time qualifier. The server repeats this check before contacting a provider.
 export function publicResearchHistory(value,history=[],{forProvider=false}={}){
- if(marketImpactFollowup(value)){
-  const anchor=impactAnchor(value,history);
-  return anchor?[{role:'user',content:anchor.prior}]:[];
+ if(marketImpactFollowup(value)||eventDetail(value)){
+  return impactAnchor(value,history)?.turns??[];
  }
  if(!safeText(value)||!Array.isArray(history)||personalPosition.test(value)||technical.test(value)||!publicMarketCorrectionIntent(value)||publicMarketResearchEligible(value))return [];
  let latest=false,followup=refersToPriorAsset(value.trim())?value.trim():null;
@@ -170,6 +202,13 @@ export function publicResearchHistory(value,history=[],{forProvider=false}={}){
  return [];
 }
 export function resolvePublicResearchQuestion(value,history=[]){
+ if(eventDetail(value)){
+  const context=impactAnchor(value,history);
+  if(context){
+   const query='Stock market impact: '+context.topic+'. Verify the event and assess conditional effects on the named security or sector.';
+   return safeText(query)&&publicMarketResearchEligible(query)?query:null;
+  }
+ }
  if(marketImpactFollowup(value)){
   const anchor=impactAnchor(value,history);
   if(anchor){

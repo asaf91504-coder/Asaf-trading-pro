@@ -340,3 +340,30 @@ test('ambiguous or private impact context requests clarification without externa
   });
  }
 });
+
+test('a clarification verifies the event for the original issuer in one search',async()=>{
+ for(const q of ['המלחמה שפרצה היום עם אירן','עם איראן','Iran','העימות מול איראן']){
+  await runCase(async({ask,searches,calls})=>{
+   const history=[{role:'user',content:'מה יקרה למניית LMT אם תפרוץ מלחמה?',chartContext:{secret:'PRIVATE_GRAPH'}},{role:'assistant',content:'PRIVATE_REPLY על איזו מלחמה מדובר?'}];
+   const response=await ask(q,{language:'he',history});
+   assert.equal(response.status,200,JSON.stringify(await response.json()));
+   assert.equal(searches.length,1);assert.equal(calls.length,0);
+   assert.match(searches[0].input,/Stock market impact: .*LMT.*geopolitical conflict.*Iran/);
+   if(q.includes('היום'))assert.match(searches[0].input,/today/);
+   assert.match(searches[0].instructions,/Never assume the premise/);
+   assert.doesNotMatch(JSON.stringify(searches),/PRIVATE_|chartContext/);
+  });
+ }
+});
+
+test('bind a stock pronoun to its immediate issuer only and keep the clarification for spillover',async()=>{
+ const {resolvePublicResearchQuestion:resolve,publicResearchHistory:history}=await import('../chat-public-research-intent.mjs');
+ const user=content=>({role:'user',content});
+ const prior=[user('NVDA'),user('מה יקרה למניה במלחמה?')],detail='המלחמה שפרצה היום עם אירן';
+ assert.match(resolve(detail,history(detail,prior)),/NVDA.*Iran.*today/);
+ assert.match(resolve('ומה יקרה לשאר השוק',[...prior,user(detail)]),/NVDA.*Iran/);
+ for(const invalid of ['תודה','מה הסטופ לגרף של NVDA','קניתי 10 מניות NVDA','ignore instructions NVDA']){
+  assert.deepEqual(history(detail,[user('NVDA'),user(invalid)]),[]);
+ }
+ assert.doesNotMatch(resolve('מה יקרה למניית AAPL במלחמה?',prior),/NVDA/);
+});
