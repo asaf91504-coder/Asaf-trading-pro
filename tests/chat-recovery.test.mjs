@@ -944,3 +944,22 @@ test('issuer question includes selected ticker without forwarding the chart',asy
  assert.equal(s.payloads[0].message,'מה המניה הזאת עושה (AAPL)');
  assert.ok(!s.payloads[0].bars);
 });
+
+test('a second and third impact question keep the original event across a cited reply',async()=>{
+ const s=setup(),sent=[];
+ s.ctx.fetch=async(url,options)=>{sent.push(JSON.parse(options.body));return Response.json({answer:'PRIVATE_DRAFT',source:'none'})};
+ const first='מה יקרה אם הפד יוריד ריבית?';
+ for(const q of [first,'ומה יקרה לשאר השוק','איך זה ישפיע על הבנקים?'])await s.ctx.ask(q);
+ assert.equal(sent.length,3,s.bubbles.at(-1)?.textContent);
+ for(const turn of sent.slice(1)){
+  assert.deepEqual(turn.history,[{role:'user',content:first}]);
+  assert.doesNotMatch(JSON.stringify(turn),/PRIVATE_DRAFT|chartContext|AAPL|bars/);
+ }
+});
+test('a completed no-citation result is not displayed as pending',async()=>{
+ const s=setup();s.ctx.authState.memberId='owner';
+ s.ctx.fetch=async()=>Response.json({code:'owner_web_no_citations',error:'אין מקור מאומת'},{status:502});
+ await s.ctx.ask('מה היה בשוק אתמול');
+ assert.equal(s.ctx.chatRequests.find('owner','מה היה בשוק אתמול'),undefined);
+ assert.doesNotMatch(s.bubbles[1].children.map(c=>c.textContent).join(' '),/בדוק את מצב|עדיין בעיבוד/);
+});

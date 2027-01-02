@@ -625,6 +625,17 @@ async function ask(q,extra={}){
   }
   if(response.status===402){const billingError=subscriptionAccessError(response,data);if(billingError)throw billingError;if(data?.code==='credits_exhausted')showCreditPlans();}
   if(!response.ok){
+   // A provider response without usable citations is final. Never advertise
+   // a status check for a finished owner request, or retry it automatically.
+   if(data?.code==='owner_web_no_citations'&&!data.request){
+    chatRequests.resolve(preparedPayload.requestId,authState.memberId);
+    preparedPayload={...preparedPayload,requestId:undefined};
+   }
+   if(data?.code==='market_context_required'){
+    chatRequests.resolve(preparedPayload.requestId,authState.memberId);
+    waiting.textContent=data.error;
+    return;
+   }
    if(response.status===401)sessionStorage.removeItem(freeAiAccessKey);
    const creditError=data?.code==='credits_exhausted'&&typeof data.error==='string'?window.asafTranslate?.(data.error):null;
    if(response.status>=400&&response.status<500&&!data?.request&&response.status!==409)chatRequests.resolve(preparedPayload.requestId,authState.memberId);

@@ -114,7 +114,7 @@ export function questionAssetResolution(value,{history=[],compare=false}={}){
  if(found.size===1){const symbol=candidates[0].symbol,identity=assetIdentity(symbol);if(symbol.startsWith('TASE:')&&!identity)return {status:'unknown',symbol:null,candidates:[]};return {status:'resolved',symbol,candidates,...(identity?.researchOnly?{researchOnly:true,market:identity.market}: {})};}
  if(found.size>1)return {status:'ambiguous',symbol:null,candidates:candidates.slice(0,8)};
  // Public reports and market moves use the isolated public history resolver.
- if(issuerFollowup(input))return {status:'none',symbol:null,candidates:[]};
+ if(issuerFollowup(input)||/\b(?:rest of the (?:stock )?market|broader market|other sectors)\b/iu.test(input))return {status:'none',symbol:null,candidates:[]};
  if(followupQuestion(input)&&Array.isArray(history)){
   for(const turn of history.slice(-40).reverse()){
    if(turn?.role!=='user'||typeof turn.content!=='string')continue;

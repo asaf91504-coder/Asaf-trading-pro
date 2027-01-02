@@ -316,3 +316,27 @@ test('a previous dollar example cannot supply currency for a new EPS calculation
   assert.equal(searches.length+calls.length,0);
  });
 });
+
+test('market spillover follow-ups use a screened event, never drafts, chart data or stale subjects',async()=>{
+ for(const follow of ['ומה יקרה לשאר השוק','איך זה ישפיע על הבנקים?','ומה עם המדדים?','What about the rest of the market?']){
+  await runCase(async({ask,searches,calls})=>{
+   const history=[{role:'user',content:'מה קורה עם NVDA?'},{role:'user',content:'מה יקרה אם הפד יוריד ריבית בחצי אחוז?',chartContext:{secret:'PRIVATE_GRAPH'}},{role:'assistant',content:'PRIVATE_DRAFT'},{role:'user',content:'ומה יקרה לשאר השוק'},{role:'assistant',content:'PRIVATE_REPLY'}];
+   const response=await ask(follow,{language:'he',history});
+   assert.equal(response.status,200,JSON.stringify(await response.json()));
+   assert.equal(searches.length,1);assert.equal(calls.length,0);
+   assert.match(searches[0].input,/Federal Reserve.*decline scenario/);
+   assert.ok(searches[0].input.endsWith(follow));
+   assert.doesNotMatch(JSON.stringify(searches),/PRIVATE|NVDA|בחצי אחוז/);
+  });
+ }
+});
+test('ambiguous or private impact context requests clarification without external calls',async()=>{
+ for(const prior of ['','קניתי 10 מניות NVDA','מה הסטופ לגרף של NVDA','מספר החשבון שלי 123456789','תודה']){
+  await runCase(async({ask,searches,calls})=>{
+   const history=prior?[{role:'user',content:'מה צפי הריבית?'},{role:'user',content:prior}]:[];
+   const response=await ask('ומה יקרה לשאר השוק',{language:'he',history});
+   assert.equal((await response.json()).code,'market_context_required');
+   assert.equal(calls.length+searches.length,0);
+  });
+ }
+});

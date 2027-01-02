@@ -12,7 +12,7 @@ import {chatAnswerText} from '../../chat-answer-presentation.mjs';
 import {readUSMarketOverview,BROAD_MARKET_SYSTEM} from '../../server/us-market-overview.mjs';
 import {withMichaKnowledge,neutralEducationalText} from '../../server/micha-knowledge.mjs';
 import {ownerWebPilotLimit,requestOwnerWebPilot,memberWebMonthlyLimit,requestPublicWebFallback} from '../../server/owner-web-pilot.mjs';
-import {issuerContext,publicSearchDecision,semanticResearchCandidate,buildTasePublicResearchQuestion,publicMarketResearchEligible,publicMarketFreshIntent,publicMarketCorrectionIntent,resolvePublicResearchQuestion,PUBLIC_WEB_NEEDED,PUBLIC_WEB_DECISION_POLICY} from '../../chat-public-research-intent.mjs';
+import {marketImpactFollowup,issuerContext,publicSearchDecision,semanticResearchCandidate,buildTasePublicResearchQuestion,publicMarketResearchEligible,publicMarketFreshIntent,publicMarketCorrectionIntent,resolvePublicResearchQuestion,PUBLIC_WEB_NEEDED,PUBLIC_WEB_DECISION_POLICY} from '../../chat-public-research-intent.mjs';
 import {cryptoNewsIntent} from '../../chat-crypto-news-intent.mjs';
 import {currentUSMarketIntent,yesterdayUSMarketIntent} from '../../chat-market-intent.mjs';
 import {readUSMarketHeadlines} from '../../server/us-market-headlines.mjs';
@@ -259,6 +259,9 @@ async function handler(request,{requireOwner=false,reservedCreditMemberId=null,g
  const canAutoSearch=publicMode&&(ownerChat?!!ownerWebPilotLimit():memberCreditReserved);
  const tasePublicResearch=selectedAsset.researchOnly&&!payload.newsArticleId;
  const researchQuestion=tasePublicResearch?buildTasePublicResearchQuestion(question,assetIdentity(selectedAsset.symbol)):resolvePublicResearchQuestion(question,payload.history);
+ if(!researchQuestion&&publicMode&&!payload.newsArticleId&&!payload.image&&!payload.chartControl&&!compare&&!discovery&&marketImpactFollowup(question)){
+  return reply({code:'market_context_required',error:responseLanguage==='he'?'לאיזה אירוע או מניה אתה מתכוון? כתוב את הנושא כדי שאוכל לבדוק את ההשפעה על שאר השוק.':'Which event or stock do you mean? Please name it so I can check broader market effects.'},422);
+ }
  if(tasePublicResearch&&!researchQuestion)return reply({error:chatAssetDataUnavailable(responseLanguage),code:'market_data_coverage_unavailable'},422);
  const automaticResearch=!exercise&&!compare&&publicMode&&!payload.newsArticleId&&!discovery&&!!researchQuestion;
  const freshResearch=automaticResearch&&publicMarketFreshIntent(researchQuestion);
